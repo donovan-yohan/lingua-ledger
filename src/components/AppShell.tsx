@@ -220,9 +220,8 @@ const AppShell = ({
               </span>
               <span className="account-copy">
                 <strong>{displayName}</strong>
-                <small>{user.isDemo ? 'Local demo' : user.email}</small>
+                <small>{user.email}</small>
               </span>
-              {user.isDemo ? <span className="demo-badge">Demo</span> : null}
             </div>
 
             <button

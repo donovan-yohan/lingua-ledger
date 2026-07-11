@@ -130,8 +130,8 @@ the React app run locally.
   policies and there is deliberately no anonymous grant. The signed-in client
   should upsert `{ user_id: session.user.id, schema_version, state }`, load only
   after auth session recovery, and clear in-memory account data on sign-out.
-  This avoids the local demo snapshot being shared across Google accounts while
-  the repository mapping to normalized tables is completed.
+  This prevents browser-cached state from being shared across Google accounts
+  while the repository mapping to normalized tables is completed.
 - `public_collection_snapshots` and `public_profile_snapshots` are deliberately
   separate anonymous-read projections. They never contain an `AppState`, auth
   token, preferences, timer, media progress, private note, follower identity, or
@@ -215,11 +215,11 @@ coverage is complete, migrate each user's snapshot and retire this seam.
   `fetchPublicProfileProjection(username)` return a discriminated result with
   `status: 'unconfigured'`, `status: 'not-found'`, or
   `status: 'found'`. Provider/network errors and corrupt hosted projections throw
-  rather than silently falling back to a different user's local demo data.
+  rather than silently falling back to browser-local account data.
 
 The signed-out `/c/:slug` and `/profile/:username` loaders use these fetch
-helpers whenever Supabase is configured. Local seed lookup is used only for an
-explicitly unconfigured demo build; it is never a hosted sharing fallback.
+helpers. An unconfigured build reports that public sharing is unavailable; it
+never substitutes fixture or browser-local data.
 
 When creating a finalized activity log, send the parent log with
 `duration_seconds` first, then insert its allocation rows in the same database

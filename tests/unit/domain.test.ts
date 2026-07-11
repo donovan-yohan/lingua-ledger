@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildHeatmap,
@@ -13,9 +13,6 @@ import { createSeedState, seedState } from '../../src/lib/seed';
 import {
   exportState,
   importState,
-  loadState,
-  resetState,
-  saveState,
   StorageValidationError,
   validateAppState,
 } from '../../src/lib/storage';
@@ -265,32 +262,14 @@ describe('analytics', () => {
   });
 });
 
-describe('local persistence', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
-  it('loads seed data, saves edits, and resets cleanly', () => {
-    expect(loadState(window.localStorage).currentProfileId).toBe('profile-maya');
-
-    const edited = createSeedState();
-    edited.profiles[0].displayName = 'Maya Updated';
-    saveState(edited, window.localStorage);
-    expect(loadState(window.localStorage).profiles[0].displayName).toBe('Maya Updated');
-
-    const reset = resetState(window.localStorage);
-    expect(reset.profiles[0].displayName).toBe('Maya Chen');
-    expect(loadState(window.localStorage).profiles[0].displayName).toBe('Maya Chen');
-  });
-
+describe('portable state validation', () => {
   it('round-trips portable JSON exports', () => {
     const edited = createSeedState();
     edited.preferences.theme = 'dark';
     const serialized = exportState(edited);
-    const imported = importState(serialized, window.localStorage);
+    const imported = importState(serialized);
 
     expect(imported.preferences.theme).toBe('dark');
-    expect(loadState(window.localStorage).preferences.theme).toBe('dark');
     expect(JSON.parse(serialized) as AppState).toMatchObject({ schemaVersion: 1 });
   });
 
@@ -315,23 +294,17 @@ describe('local persistence', () => {
       unknown
     >;
     wrongSchema.schemaVersion = 99;
-    expect(() => importState(wrongSchema, window.localStorage)).toThrow(
+    expect(() => importState(wrongSchema)).toThrow(
       /schemaVersion must be 1/,
     );
   });
 
-  it('rejects a profile time zone that would crash analytics before persisting it', () => {
+  it('rejects a profile time zone that would crash analytics', () => {
     const invalid = createSeedState();
     invalid.profiles[0].timezone = 'Not/A_Real_Zone';
 
-    expect(() => importState(invalid, window.localStorage)).toThrow(
+    expect(() => importState(invalid)).toThrow(
       /valid IANA time zone/,
     );
-    expect(window.localStorage.getItem('lingua-ledger:app-state:v1')).toBeNull();
-  });
-
-  it('falls back to a fresh seed when local JSON is corrupt', () => {
-    window.localStorage.setItem('lingua-ledger:app-state:v1', '{not-json');
-    expect(loadState(window.localStorage).languages).toHaveLength(3);
   });
 });

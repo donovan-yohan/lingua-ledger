@@ -350,7 +350,7 @@ const Journal = ({ state, selectedLanguage, onCreate }: JournalProps) => {
         <div className="card-header">
           <div>
             <h2 id={`${formId}-heading`}>New reflection</h2>
-            <p>Demo images stay local; signed-in image files upload privately.</p>
+            <p>Image files upload privately to your account.</p>
           </div>
           <Plus aria-hidden="true" />
         </div>

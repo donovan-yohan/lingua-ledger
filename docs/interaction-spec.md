@@ -22,12 +22,11 @@ A log has one real elapsed duration and one or more language allocations. A
 French. Analytics use the allocations for language totals and the real duration
 for overall time, preventing double counting.
 
-### Demo and account modes
+### Account mode
 
-- Demo mode is immediately usable, local-first, and visibly labelled.
-- Live mode uses Supabase Google OAuth and per-user row-level security.
+- The app uses Supabase Google OAuth and per-user row-level security.
 - The sign-in screen never implies live Google auth when environment variables
-  are missing; it offers a clearly labelled demo instead.
+  are missing; it explains that account configuration is required.
 
 ## Primary flows
 
@@ -80,8 +79,8 @@ Single-language mode shows that language's allocated minutes and media.
 ### 5. Capture a journal entry
 
 Journal entries support multiple languages, a title, body, mood, visibility,
-and one or more images with alt text. Demo mode stores image data/URLs locally;
-live mode uses the authenticated Supabase storage path.
+and one or more images with alt text. Images use the authenticated Supabase
+storage path.
 
 ### 6. Build and share a collection
 
@@ -143,7 +142,7 @@ and media list with per-item notes. Copying the vanity URL yields
   languages.
 - Public preview with badge, aggregate metrics, heatmap, library/content/social
   tabs, and copyable profile URL.
-- Import, export, and reset demo data are explicit secondary actions.
+- Import, export, and account reset are explicit secondary actions.
 
 ## Accessibility and responsive acceptance
 

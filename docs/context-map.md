@@ -28,8 +28,7 @@ are:
 - **Goal** — a time, consistency, or completion target.
 - **Dashboard insight** — a derived summary such as streak, study time,
   progress, or medium mix; it is not a second source of truth.
-- **Backend mode** — Supabase for authenticated hosted data, or the local demo
-  adapter when public Supabase configuration is absent.
+- **Backend** — Supabase authentication, hosted account data, and RLS.
 
 ## Repository routing
 
@@ -40,7 +39,7 @@ are:
 | Screens and reusable UI | `src/components/` | Component tests and lint |
 | Domain types and calculations | `src/lib/types.ts`, `src/lib/analytics.ts`, or the colocated module that owns the behavior | Focused unit tests; avoid duplicating calculations in components |
 | YouTube URL normalization and metadata | `src/lib/youtube.ts` | Focused URL-variant and malformed-input tests |
-| Demo fixtures and local persistence | `src/lib/seed.ts`, `src/lib/storage.ts` | Tests covering empty, seeded, reload, and mutation behavior |
+| Deterministic test fixtures and import validation | `src/lib/seed.ts`, `src/lib/storage.ts` | Unit tests covering validation and fixture-backed domain behavior |
 | Supabase client and authentication | `src/lib/supabase.ts`, `src/lib/auth.tsx` | Adapter tests and configured hosted smoke |
 | Hosted schema and row-level security | `supabase/migrations/` | Migration review plus cross-user RLS verification |
 | Static assets | `public/` or imported assets under `src/assets/` | Build and browser smoke |
@@ -61,21 +60,19 @@ parallel implementations solely to satisfy the map.
 React UI
    |
    v
-domain operations / persistence interface
-   |--------------------------|
-   v                          v
-local demo adapter       Supabase adapter
-(browser-local data)     (Auth + Postgres RLS)
-                              |
-                              v
-                    user-owned rows only
+domain operations / authenticated repository
+   |
+   v
+Supabase adapter (Auth + Postgres RLS)
+   |
+   v
+user-owned rows only
 
 YouTube URL -> parser -> normalized video ID + public metadata -> tracked item
 ```
 
 - Components consume domain operations, not Supabase-specific response shapes.
-- Demo data is explicitly local and carries no claim of authenticated privacy
-  or cross-device synchronization.
+- Seed data is test-only and never becomes a runtime account.
 - The browser may receive a Supabase URL and publishable key. Elevated keys are
   server-only and are prohibited by the repository harness.
 - Google OAuth establishes identity. It does not grant YouTube access unless a
@@ -84,10 +81,10 @@ YouTube URL -> parser -> normalized video ID + public metadata -> tracked item
 
 ## Change-impact guide
 
-- **Domain calculation or session shape:** update focused unit tests and any
-  demo/Supabase adapters, then run all four release wrappers.
+- **Domain calculation or session shape:** update focused unit tests and the
+  authenticated repository seam, then run all four release wrappers.
 - **Persistence or authentication:** review ownership defaults, RLS policies,
-  sign-out behavior, demo fallback, and secret boundaries.
+  sign-out behavior, failure handling, and secret boundaries.
 - **YouTube parsing or metadata:** test canonical URLs, shorts, embeds,
   `youtu.be` links, malformed input, and duplicate IDs.
 - **Styling or responsive layout:** run build/smoke and inspect narrow and wide
@@ -99,6 +96,5 @@ YouTube URL -> parser -> normalized video ID + public metadata -> tracked item
 
 The production artifact is the Vite build in `dist/`. A static host or a
 Next-compatible platform is not required by the app runtime. Configure public
-Supabase values in the host environment when hosted mode is desired; omit them
-to retain demo mode. Deployment-specific URLs and live credentials do not
+Supabase values in the host environment. Deployment-specific URLs and live credentials do not
 belong in this document.

@@ -7,7 +7,6 @@ import {
   authenticatedStateCacheKey,
   createAuthenticatedStateRepository,
   createCleanStateForUser,
-  createDemoStateRepository,
   createSupabaseSnapshotStore,
   type StateSnapshotStore,
 } from '../../src/lib/stateRepository';
@@ -20,7 +19,6 @@ const account = (id: string, name: string): LedgerUser => ({
   email: `${name.toLowerCase()}@example.com`,
   name,
   avatarUrl: `https://images.example/${id}.png`,
-  isDemo: false,
 });
 
 const clone = <Value,>(value: Value): Value =>
@@ -63,10 +61,19 @@ describe('state repositories', () => {
       }),
     ]);
     expect(state.profiles.some((profile) => profile.id === 'profile-maya')).toBe(false);
-    expect(state.languages).toHaveLength(3);
-    expect(state.languages.every((language) => language.level === 'Unspecified')).toBe(
-      true,
-    );
+    const serialized = JSON.stringify(state);
+    for (const fixtureMarker of [
+      'profile-maya',
+      'Maya Chen',
+      'maya-polyglot-weekend',
+      'A Polyglot Weekend',
+      'media-sombra',
+      'La sombra del viento',
+    ]) {
+      expect(serialized).not.toContain(fixtureMarker);
+    }
+    expect(state.languages).toEqual([]);
+    expect(state.profiles[0].languageIds).toEqual([]);
     expect({
       logs: state.activityLogs,
       media: state.media,
@@ -276,14 +283,5 @@ describe('state repositories', () => {
     expect(recovered.profiles[0].bio).toBe('Keep this hosted history.');
     expect(store.rows.get(alex.id)?.profiles[0].bio).toBe('Keep this hosted history.');
     expect(store.upsert).not.toHaveBeenCalled();
-  });
-
-  it('preserves the existing local-state behavior for demo mode', async () => {
-    const repository = createDemoStateRepository(window.localStorage);
-    const demo = createSeedState();
-    demo.profiles[0].displayName = 'Demo Updated';
-
-    await repository.save(demo);
-    expect((await repository.load()).profiles[0].displayName).toBe('Demo Updated');
   });
 });

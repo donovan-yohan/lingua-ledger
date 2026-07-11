@@ -70,6 +70,20 @@ const ManagerHarness = ({ initialState }: { initialState?: AppState }) => {
 };
 
 describe('language and goal management', () => {
+  it('searches a broad catalog and fills a language without limiting additions', async () => {
+    const user = userEvent.setup();
+    render(<ManagerHarness />);
+
+    await user.type(screen.getByLabelText('Find a language'), 'Korean');
+    await user.click(screen.getByRole('button', { name: /Korean.*한국어.*ko/i }));
+
+    expect(screen.getByLabelText('Language name')).toHaveValue('Korean');
+    expect(screen.getByLabelText('Native name')).toHaveValue('한국어');
+    expect(screen.getByLabelText('Language code')).toHaveValue('ko');
+    await user.click(screen.getByRole('button', { name: 'Add language' }));
+    expect(await screen.findByRole('heading', { name: 'Korean' })).toBeVisible();
+  });
+
   it('adds a fourth language, edits its weekly target, and creates/deletes a multi-language goal', async () => {
     const user = userEvent.setup();
     render(<ManagerHarness />);

@@ -15,7 +15,6 @@ export interface AuthScreenProps {
   loading: boolean;
   error?: string | null;
   onGoogleSignIn: () => void | Promise<void>;
-  onEnterDemo: () => void | Promise<void>;
 }
 
 const AuthScreen = ({
@@ -23,7 +22,6 @@ const AuthScreen = ({
   loading,
   error,
   onGoogleSignIn,
-  onEnterDemo,
 }: AuthScreenProps) => (
   <main className="auth-screen">
     <a className="skip-link" href="#auth-actions">
@@ -87,10 +85,10 @@ const AuthScreen = ({
           <BookOpenCheck />
         </span>
         <p className="eyebrow">Welcome to your ledger</p>
-        <h2 id="auth-panel-title">Start with an account or explore first.</h2>
+        <h2 id="auth-panel-title">Start your private learning record.</h2>
         <p className="auth-panel-intro">
-          Google sign-in keeps your record synced. Demo mode is local to this
-          browser and is ready immediately.
+          Google sign-in keeps your languages, sessions, and library synced
+          across devices.
         </p>
 
         {loading ? (
@@ -110,7 +108,7 @@ const AuthScreen = ({
         {!configured ? (
           <div className="auth-config-note" role="note">
             <strong>Google sign-in is not configured on this build.</strong>
-            <span>Use the clearly labelled local demo below; no account is created.</span>
+            <span>This preview needs its Supabase environment variables before accounts can be tested.</span>
           </div>
         ) : null}
 
@@ -126,20 +124,11 @@ const AuthScreen = ({
             <ArrowRight aria-hidden="true" />
           </button>
 
-          <button
-            className="auth-demo-button"
-            type="button"
-            disabled={loading}
-            onClick={() => void onEnterDemo()}
-          >
-            Explore the local demo
-            <ArrowRight aria-hidden="true" />
-          </button>
         </div>
 
         <p className="auth-fine-print">
-          Demo data stays on this device. Google mode uses your private hosted
-          record and can be signed out at any time.
+          Your account uses a private hosted record protected by row-level
+          security, and you can sign out at any time.
         </p>
       </div>
     </section>

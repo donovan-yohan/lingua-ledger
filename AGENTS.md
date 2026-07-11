@@ -20,10 +20,9 @@ routing in `docs/context-map.md`.
 - React 19, TypeScript, and Vite.
 - npm is the package manager; keep `package-lock.json` authoritative.
 - Local development defaults to `http://localhost:5175`.
-- Supabase is optional. The app must remain usable in local demo mode when
-  public Supabase configuration is absent.
-- Google sign-in belongs to the Supabase-backed path. Never fake an
-  authenticated production session in demo mode.
+- Supabase is required for runtime accounts and persistence. An unconfigured
+  build remains signed out and must explain the missing configuration.
+- Never fake an authenticated production session.
 
 ## Canonical commands
 
@@ -44,8 +43,7 @@ Pass extra command arguments after the wrapper. Override local ports with
 - A tracked item and each learning session have an explicit owner in hosted
   mode. User-owned Supabase tables require row-level security keyed to that
   owner.
-- Demo persistence and Supabase persistence implement the same domain
-  behavior; components should not branch on backend details.
+- Runtime persistence is authenticated and user-scoped through Supabase.
 - YouTube support stores links and public metadata. Do not download or proxy
   video media, and do not request YouTube account scopes for simple URL
   tracking.
@@ -53,8 +51,7 @@ Pass extra command arguments after the wrapper. Override local ports with
   service-role credentials must never enter the repository or client bundle.
 - Preserve accessibility basics: labeled controls, keyboard reachability,
   visible focus, sufficient contrast, and reduced-motion behavior.
-- Do not silently replace user-authored data when demo fixtures or schema
-  shapes change.
+- Do not silently replace user-authored data when fixtures or schema shapes change.
 
 ## Delivery contract
 

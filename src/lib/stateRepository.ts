@@ -1,8 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LedgerUser } from './auth';
 import { buildPublicSharingProjections } from './publicSharing';
-import { createSeedState } from './seed';
-import { loadState, saveState, validateAppState } from './storage';
+import { validateAppState } from './storage';
 import { supabase } from './supabase';
 import { canonicalizeJournalImageUrlsForStorage } from './journalImages';
 import {
@@ -20,7 +19,7 @@ interface CachedSnapshot {
 }
 
 export interface StateRepository {
-  readonly mode: 'demo' | 'authenticated';
+  readonly mode: 'authenticated';
   load(): Promise<AppState>;
   save(state: AppState): Promise<AppState>;
   clearCache(): void;
@@ -76,29 +75,19 @@ const safeUsername = (user: LedgerUser): string => {
 };
 
 /**
- * Produce a valid first-run state for an authenticated account without copying
- * Maya's demo history or any other demo profile into the account.
+ * Produce an empty, valid first-run state for an authenticated account without
+ * copying fixture history or another profile into the account.
  */
 export const createCleanStateForUser = (
   user: LedgerUser,
   now: Date = new Date(),
 ): AppState => {
-  if (user.isDemo) {
-    throw new Error('An authenticated repository requires a non-demo user.');
-  }
-
-  const seed = createSeedState();
-  const languageIds = seed.languages.map((language) => language.id);
-  return validateAppState({
-    ...seed,
-    updatedAt: now.toISOString(),
+  const createdAt = now.toISOString();
+  const state = {
+    schemaVersion: APP_STATE_SCHEMA_VERSION,
+    updatedAt: createdAt,
     currentProfileId: user.id,
-    languages: seed.languages.map((language) => ({
-      ...language,
-      level: 'Unspecified' as const,
-      goalMinutes: 0,
-      active: true,
-    })),
+    languages: [],
     profiles: [
       {
         id: user.id,
@@ -107,9 +96,9 @@ export const createCleanStateForUser = (
         avatarUrl: user.avatarUrl ?? '',
         bio: '',
         timezone: 'UTC',
-        languageIds,
+        languageIds: [],
         isPro: true,
-        joinedAt: now.toISOString(),
+        joinedAt: createdAt,
       },
     ],
     activityShortcuts: [],
@@ -124,12 +113,17 @@ export const createCleanStateForUser = (
     challenges: [],
     communityUpdates: [],
     preferences: {
-      ...seed.preferences,
-      defaultLanguageIds: languageIds,
+      theme: 'system',
+      weekStartsOn: 1,
+      defaultLanguageIds: [],
+      hideLeaderboards: false,
       profileVisibility: 'private',
+      timeFormat: '12-hour',
     },
     activeTimer: undefined,
-  });
+  } satisfies AppState;
+
+  return validateAppState(state);
 };
 
 const readAuthenticatedCache = (
@@ -238,29 +232,10 @@ export const createSupabaseSnapshotStore = (
   };
 };
 
-export const createDemoStateRepository = (
-  storage: Storage | null = browserStorage(),
-): StateRepository => ({
-  mode: 'demo',
-  async load() {
-    return loadState(storage);
-  },
-  async save(state) {
-    return saveState(state, storage);
-  },
-  clearCache() {
-    // Demo persistence is the canonical local state, not a disposable cache.
-  },
-});
-
 export const createAuthenticatedStateRepository = (
   user: LedgerUser,
   options: AuthenticatedRepositoryOptions = {},
 ): StateRepository => {
-  if (user.isDemo) {
-    throw new Error('An authenticated repository requires a non-demo user.');
-  }
-
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const snapshotStore = options.snapshotStore ?? createSupabaseSnapshotStore();
   const now = options.now ?? (() => new Date());

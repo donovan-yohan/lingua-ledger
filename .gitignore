@@ -11,3 +11,5 @@ coverage/
 playwright-report/
 test-results/
 .evidence/
+.vercel
+supabase/.temp/

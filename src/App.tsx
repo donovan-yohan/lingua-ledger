@@ -23,7 +23,6 @@ import {
   Clock3,
   ListOrdered,
   LoaderCircle,
-  UserRound,
 } from 'lucide-react';
 import AppShell, {
   type AppShellRoute,
@@ -39,6 +38,7 @@ import HostedPublicCollection from './components/HostedPublicCollection';
 import HostedPublicProfile from './components/HostedPublicProfile';
 import Insights from './components/Insights';
 import Journal from './components/Journal';
+import LanguageGoalsManager from './components/LanguageGoalsManager';
 import Library from './components/Library';
 import Profile from './components/Profile';
 import PublicProfile from './components/PublicProfile';
@@ -51,16 +51,15 @@ import {
   createCleanStateForUser,
   CloudSyncPendingError,
   createAuthenticatedStateRepository,
-  createDemoStateRepository,
   type StateRepository,
 } from './lib/stateRepository';
-import { exportState, importState, resetState } from './lib/storage';
+import { exportState, importState } from './lib/storage';
 import {
   canonicalizeJournalImageUrlsForStorage,
   refreshJournalImageUrls,
   uploadJournalEntryImages,
 } from './lib/journalImages';
-import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { supabase } from './lib/supabase';
 import type {
   ActiveTimer,
   ActivityLog,
@@ -215,7 +214,7 @@ const OAuthCallback = ({ mode }: { mode: AuthMode }) => {
   return (
     <ErrorScreen
       title="Google sign-in did not finish"
-      message="No authenticated session was returned. You can try Google sign-in again or use the explicit local demo."
+      message="No authenticated session was returned. Please try Google sign-in again."
     />
   );
 };
@@ -346,92 +345,6 @@ const PublicCollectionContent = ({
   );
 };
 
-const StandalonePublicCollection = () => {
-  const repository = useMemo(() => createDemoStateRepository(), []);
-  const [result, setResult] = useState<
-    { state?: AppState; error?: string } | undefined
-  >();
-
-  useEffect(() => {
-    let active = true;
-    void repository.load().then(
-      (state) => {
-        if (active) setResult({ state });
-      },
-      (error: unknown) => {
-        if (active) setResult({ error: messageForError(error) });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [repository]);
-
-  if (!result) return <LoadingScreen label="Loading public collection" />;
-  if (result.error) {
-    return <ErrorScreen title="Could not load this collection" message={result.error} />;
-  }
-  if (!result.state) {
-    return <ErrorScreen title="Collection unavailable" message="No collection data was returned." />;
-  }
-
-  return (
-    <main className="public-page-shell">
-      <Link className="brand-lockup public-brand" to="/">
-        <BookOpenText aria-hidden="true" />
-        <span>
-          <strong>Lingua Ledger</strong>
-          <small>Every language. One living record.</small>
-        </span>
-      </Link>
-      <PublicCollectionContent state={result.state} />
-    </main>
-  );
-};
-
-const StandalonePublicProfile = () => {
-  const repository = useMemo(() => createDemoStateRepository(), []);
-  const [result, setResult] = useState<
-    { state?: AppState; error?: string } | undefined
-  >();
-
-  useEffect(() => {
-    let active = true;
-    void repository.load().then(
-      (state) => {
-        if (active) setResult({ state });
-      },
-      (error: unknown) => {
-        if (active) setResult({ error: messageForError(error) });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [repository]);
-
-  if (!result) return <LoadingScreen label="Loading public profile" />;
-  if (result.error) {
-    return <ErrorScreen title="Could not load this profile" message={result.error} />;
-  }
-  if (!result.state) {
-    return <ErrorScreen title="Profile unavailable" message="No profile data was returned." />;
-  }
-
-  return (
-    <main className="public-page-shell">
-      <Link className="brand-lockup public-brand" to="/">
-        <UserRound aria-hidden="true" />
-        <span>
-          <strong>Lingua Ledger</strong>
-          <small>Every language. One living record.</small>
-        </span>
-      </Link>
-      <PublicProfile state={result.state} />
-    </main>
-  );
-};
-
 const NotFound = () => (
   <section className="page empty-state" aria-labelledby="not-found-title">
     <AlertCircle aria-hidden="true" />
@@ -447,7 +360,7 @@ const App = (): ReactElement => {
   const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [authAction, setAuthAction] = useState<'google' | 'demo' | null>(null);
+  const [authAction, setAuthAction] = useState<'google' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loaded, setLoaded] = useState<LoadedSnapshot | null>(null);
@@ -468,7 +381,6 @@ const App = (): ReactElement => {
   const latestSaveIdRef = useRef(0);
 
   const repository = useMemo(() => {
-    if (auth.mode === 'demo') return createDemoStateRepository();
     if (auth.mode === 'authenticated' && auth.user) {
       return createAuthenticatedStateRepository(auth.user);
     }
@@ -1044,7 +956,7 @@ const App = (): ReactElement => {
   const importData = useCallback(
     async (file: File): Promise<void> => {
       const serialized = await file.text();
-      const imported = importState(serialized, null);
+      const imported = importState(serialized);
       await replaceState(imported, 'Imported workspace saved.');
     },
     [replaceState],
@@ -1053,13 +965,11 @@ const App = (): ReactElement => {
   const resetData = useCallback((): void => {
     let replacement: AppState;
     if (auth.mode === 'authenticated') {
-      if (!auth.user || auth.user.isDemo) {
+      if (!auth.user) {
         throw new Error('An authenticated user is required to reset this record.');
       }
       replacement = createCleanStateForUser(auth.user, new Date());
-    } else {
-      replacement = resetState(null);
-    }
+    } else return;
     commitState(() => replacement, 'Workspace reset complete.');
     setSelectedLanguage('all');
     writeLanguageScope('all');
@@ -1110,18 +1020,6 @@ const App = (): ReactElement => {
     }
   };
 
-  const handleEnterDemo = async (): Promise<void> => {
-    setAuthError(null);
-    setAuthAction('demo');
-    try {
-      await auth.enterDemo();
-    } catch (error) {
-      setAuthError(messageForError(error));
-    } finally {
-      setAuthAction(null);
-    }
-  };
-
   const handleSignOut = async (): Promise<void> => {
     setPersistence({ phase: 'idle', message: '' });
     try {
@@ -1149,11 +1047,7 @@ const App = (): ReactElement => {
         <Route
           path="/c/:slug"
           element={
-            isSupabaseConfigured ? (
-              <HostedPublicCollection />
-            ) : (
-              <StandalonePublicCollection />
-            )
+            <HostedPublicCollection />
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -1170,11 +1064,7 @@ const App = (): ReactElement => {
         <Route
           path="/profile/:username"
           element={
-            isSupabaseConfigured ? (
-              <HostedPublicProfile />
-            ) : (
-              <StandalonePublicProfile />
-            )
+            <HostedPublicProfile />
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -1189,7 +1079,6 @@ const App = (): ReactElement => {
         loading={auth.mode === 'loading' || authAction !== null}
         error={authError}
         onGoogleSignIn={handleGoogleSignIn}
-        onEnterDemo={handleEnterDemo}
       />
     );
   }
@@ -1198,7 +1087,7 @@ const App = (): ReactElement => {
     return (
       <ErrorScreen
         title="No persistence mode is available"
-        message="Sign out and choose either the explicit local demo or a configured Google account."
+        message="Sign out, then sign in again with a configured Google account."
       />
     );
   }
@@ -1224,6 +1113,37 @@ const App = (): ReactElement => {
         title="Your profile is missing"
         message="The stored record does not contain its active profile."
       />
+    );
+  }
+
+  if (auth.mode === 'authenticated' && appState.languages.length === 0) {
+    return (
+      <main className="onboarding-screen">
+        <section className="onboarding-header">
+          <div className="brand-lockup">
+            <span className="brand-mark" aria-hidden="true"><BookOpenText /></span>
+            <span><strong>Lingua Ledger</strong><small>Every language. One living record.</small></span>
+          </div>
+          <p className="eyebrow">Welcome, {profile.displayName}</p>
+          <h1>Which languages are you learning?</h1>
+          <p>
+            Add your first language to begin. There is no language limit, and
+            you can study several at the same time.
+          </p>
+        </section>
+        <div className="onboarding-manager">
+          <LanguageGoalsManager
+            state={appState}
+            onAddLanguage={addLanguage}
+            onUpdateLanguage={updateLanguage}
+            onCreateGoal={createGoal}
+            onDeleteGoal={deleteGoal}
+          />
+        </div>
+        <button className="button button-quiet" type="button" onClick={handleSignOut}>
+          Sign out
+        </button>
+      </main>
     );
   }
 

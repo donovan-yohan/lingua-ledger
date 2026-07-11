@@ -1,11 +1,8 @@
-import { createSeedState } from './seed';
 import {
   APP_STATE_SCHEMA_VERSION,
   type ActivityLog,
   type AppState,
 } from './types';
-
-export const STORAGE_KEY = 'lingua-ledger:app-state:v1';
 
 export class StorageValidationError extends Error {
   readonly issues: string[];
@@ -480,71 +477,13 @@ export const validateAppState = (value: unknown): AppState => {
   return JSON.parse(JSON.stringify(value)) as AppState;
 };
 
-const defaultStorage = (): Storage | undefined => {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined;
-  }
-};
-
-const resolvedStorage = (storage?: Storage | null): Storage | undefined =>
-  storage === undefined ? defaultStorage() : storage ?? undefined;
-
-export const loadState = (storage?: Storage | null): AppState => {
-  const target = resolvedStorage(storage);
-  if (!target) {
-    return createSeedState();
-  }
-
-  let serialized: string | null;
-  try {
-    serialized = target.getItem(STORAGE_KEY);
-  } catch {
-    return createSeedState();
-  }
-
-  if (!serialized) {
-    return createSeedState();
-  }
-
-  try {
-    return validateAppState(JSON.parse(serialized) as unknown);
-  } catch {
-    // A corrupt or obsolete snapshot should never make the app unusable.
-    return createSeedState();
-  }
-};
-
-export const saveState = (
-  state: AppState,
-  storage?: Storage | null,
-): AppState => {
-  const validated = validateAppState(state);
-  const target = resolvedStorage(storage);
-  if (target) {
-    target.setItem(STORAGE_KEY, JSON.stringify(validated));
-  }
-  return validated;
-};
-
-export const resetState = (storage?: Storage | null): AppState => {
-  const reset = createSeedState();
-  const target = resolvedStorage(storage);
-  if (target) {
-    target.setItem(STORAGE_KEY, JSON.stringify(reset));
-  }
-  return reset;
-};
-
 /** Export a portable, human-readable JSON snapshot. */
-export const exportState = (state: AppState = loadState()): string =>
+export const exportState = (state: AppState): string =>
   JSON.stringify(validateAppState(state), null, 2);
 
-/** Validate and persist a JSON export (or already-parsed equivalent). */
+/** Validate a JSON export (or already-parsed equivalent). */
 export const importState = (
   serialized: string | unknown,
-  storage?: Storage | null,
 ): AppState => {
   let parsed: unknown = serialized;
   if (typeof serialized === 'string') {
@@ -555,8 +494,7 @@ export const importState = (
     }
   }
 
-  const imported = validateAppState(parsed);
-  return saveState(imported, storage);
+  return validateAppState(parsed);
 };
 
 /** Narrow helper for callers constructing an editor draft. */

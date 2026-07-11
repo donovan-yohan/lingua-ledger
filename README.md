@@ -7,9 +7,8 @@ podcasts, conversations, lessons, and linked YouTube videos. It combines fast
 logging, a persistent stopwatch, goals, journaling, collections, discovery,
 community challenges, and detailed progress views in one responsive web app.
 
-The prototype runs immediately in local demo mode. Supabase can add hosted
-PostgreSQL data, row-level security, image storage, and Google sign-in without
-changing the UI's domain model.
+The prototype uses Supabase for Google sign-in, hosted account data,
+row-level security, and private image storage.
 
 ## Why it exists
 
@@ -35,8 +34,7 @@ flow.
 - Image-aware journal, custom public profile, badge, and vanity collection URLs.
 - Media discovery, difficulty/enjoyment metadata, reviews, social feed,
   leaderboards, and shared challenges.
-- Immediate local demo persistence with import/export/reset.
-- Optional Supabase Google OAuth, per-user RLS, private image uploads, and
+- Supabase Google OAuth, per-user RLS, private image uploads, and
   sanitized cross-account public profile/collection projections.
 - Light/dark theme and responsive desktop/mobile navigation.
 
@@ -53,8 +51,7 @@ npm install
 ./scripts/dev
 ```
 
-Open <http://localhost:5175>. Choose **Explore demo** to use the complete seeded
-workspace with Spanish, Japanese, and French.
+Open <http://localhost:5175> and sign in with a configured Google account.
 
 Use the same gates as CI:
 
@@ -78,8 +75,8 @@ Set the public project URL and publishable key, then follow
 [backend setup](docs/backend-setup.md) to apply the schema and configure a Google
 OAuth client. Never expose a Supabase secret or service-role key to Vite.
 
-Without those values, the app remains fully usable in clearly labelled local
-demo mode.
+Without those values, the app remains signed out and explains that account
+configuration is required.
 
 ## Repository map
 

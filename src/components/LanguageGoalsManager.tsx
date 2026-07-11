@@ -23,6 +23,7 @@ import type {
   LanguageLevel,
   Visibility,
 } from '../lib/types';
+import { LANGUAGE_CATALOG } from '../lib/languageCatalog';
 
 export interface LanguageGoalsManagerProps {
   state: AppState;
@@ -205,6 +206,7 @@ const LanguageGoalsManager = ({
   const [languageDraft, setLanguageDraft] = useState<LanguageDraft>(
     initialLanguageDraft,
   );
+  const [languageSearch, setLanguageSearch] = useState('');
   const [languageError, setLanguageError] = useState('');
   const [languageStatus, setLanguageStatus] = useState('');
   const [languageTargetDrafts, setLanguageTargetDrafts] = useState<
@@ -269,6 +271,29 @@ const LanguageGoalsManager = ({
     setLanguageDraft(initialLanguageDraft());
     setLanguageError('');
     setLanguageStatus(`${name} was added as an active language.`);
+  };
+
+  const availableCatalog = useMemo(() => {
+    const existingCodes = new Set(state.languages.map((language) => language.code.toLowerCase()));
+    const query = languageSearch.trim().toLocaleLowerCase();
+    return LANGUAGE_CATALOG.filter((entry) => {
+      if (existingCodes.has(entry.code.toLowerCase())) return false;
+      if (!query) return true;
+      return `${entry.name} ${entry.nativeName} ${entry.code}`.toLocaleLowerCase().includes(query);
+    });
+  }, [languageSearch, state.languages]);
+
+  const chooseCatalogLanguage = (code: string): void => {
+    const entry = LANGUAGE_CATALOG.find((candidate) => candidate.code === code);
+    if (!entry) return;
+    setLanguageDraft((current) => ({
+      ...current,
+      code: entry.code,
+      name: entry.name,
+      nativeName: entry.nativeName,
+    }));
+    setLanguageSearch(`${entry.name} — ${entry.nativeName}`);
+    setLanguageError('');
   };
 
   const setLanguageActive = (language: Language, active: boolean): void => {
@@ -392,6 +417,13 @@ const LanguageGoalsManager = ({
           </span>
         </div>
 
+        {state.languages.length === 0 ? (
+          <div className="empty-state compact-empty-state">
+            <LanguagesIcon aria-hidden="true" />
+            <h3>No languages yet</h3>
+            <p>Choose your first language below. You can add as many as you study.</p>
+          </div>
+        ) : null}
         <div className="space-y-2">
           {state.languages.map((language) => {
             const cannotDeactivate = language.active && activeLanguages.length === 1;
@@ -524,7 +556,7 @@ const LanguageGoalsManager = ({
         <div className="card-header">
           <div>
             <h2 id={`${idPrefix}-add-language-title`}>Add another language</h2>
-            <p>Use a unique language name and BCP-47-style code.</p>
+            <p>Search the catalog or enter any language with a BCP-47-style code.</p>
           </div>
           <Plus aria-hidden="true" />
         </div>
@@ -533,6 +565,33 @@ const LanguageGoalsManager = ({
           onSubmit={addLanguage}
           aria-describedby={languageError ? `${idPrefix}-language-error` : undefined}
         >
+          <label>
+            <span>Find a language</span>
+            <input
+              type="search"
+              value={languageSearch}
+              placeholder="Search by name, native name, or code"
+              onChange={(event) => setLanguageSearch(event.target.value)}
+              aria-controls={`${idPrefix}-language-results`}
+            />
+          </label>
+          {languageSearch.trim() ? (
+            <div id={`${idPrefix}-language-results`} className="language-catalog-results" aria-label="Language search results">
+              {availableCatalog.slice(0, 8).map((entry) => (
+                <button
+                  className="language-catalog-option"
+                  key={entry.code}
+                  type="button"
+                  onClick={() => chooseCatalogLanguage(entry.code)}
+                >
+                  <strong>{entry.name}</strong>
+                  <span>{entry.nativeName}</span>
+                  <small>{entry.code}</small>
+                </button>
+              ))}
+              {availableCatalog.length === 0 ? <p className="field-help">No unused catalog matches. Enter a custom language below.</p> : null}
+            </div>
+          ) : null}
           <div className="form-grid">
             <label>
               <span>Language name</span>
