@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+failures=0
+
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  failures=$((failures + 1))
+}
+
+pass() {
+  printf 'PASS: %s\n' "$*"
+}
+
+required_files=(
+  package.json
+  package-lock.json
+  AGENTS.md
+  docs/context-map.md
+  docs/work-packet.md
+  docs/product-research.md
+  docs/interaction-spec.md
+  scripts/agentic-harness
+  scripts/dev
+  scripts/test
+  scripts/lint
+  scripts/build
+  scripts/smoke
+  .github/workflows/ci.yml
+)
+
+for file in "${required_files[@]}"; do
+  if [[ -f "$file" ]]; then
+    pass "required file $file"
+  else
+    fail "missing required file $file"
+  fi
+done
+
+for script in scripts/agentic-harness scripts/dev scripts/test scripts/lint scripts/build scripts/smoke; do
+  if [[ -x "$script" ]]; then
+    pass "executable $script"
+  else
+    fail "$script is not executable"
+  fi
+
+  if [[ -f "$script" ]] && ! bash -n "$script"; then
+    fail "$script has invalid Bash syntax"
+  fi
+done
+
+if [[ -f package.json ]]; then
+  if node <<'NODE'
+const fs = require('node:fs');
+
+const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const scripts = packageJson.scripts ?? {};
+const required = ['dev', 'test', 'lint', 'build', 'preview'];
+const missing = required.filter((name) => typeof scripts[name] !== 'string' || scripts[name].trim() === '');
+
+if (missing.length > 0) {
+  console.error(`Missing package scripts: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+const recursive = required.filter((name) => scripts[name].includes(`scripts/${name}`));
+if (recursive.length > 0) {
+  console.error(`Package scripts recurse through repository wrappers: ${recursive.join(', ')}`);
+  process.exit(1);
+}
+NODE
+  then
+    pass "required npm scripts are present without wrapper recursion"
+  else
+    fail "package script contract is invalid"
+  fi
+fi
+
+tracked_env=()
+while IFS= read -r file; do
+  base="${file##*/}"
+  case "$base" in
+    .env.example|.env.sample|.env.template)
+      ;;
+    .env|.env.*)
+      tracked_env+=("$file")
+      ;;
+  esac
+done < <(git ls-files)
+
+if [[ ${#tracked_env[@]} -eq 0 ]]; then
+  pass "no tracked environment files"
+else
+  fail "tracked environment files: ${tracked_env[*]}"
+fi
+
+secret_pattern="(SUPABASE_(SERVICE_ROLE|SECRET)_KEY[[:space:]]*[:=][[:space:]]*[\"']?[A-Za-z0-9._-]{20,}|sb_secret_[A-Za-z0-9_-]{20,})"
+if git grep -I -q -E "$secret_pattern" -- . ':!package-lock.json' 2>/dev/null; then
+  secret_files="$(git grep -I -l -E "$secret_pattern" -- . ':!package-lock.json' 2>/dev/null || true)"
+  printf 'Potential elevated key material found in: %s\n' "$secret_files" >&2
+  fail "possible Supabase service-role or secret key detected"
+else
+  pass "no elevated Supabase key material in tracked text"
+fi
+
+if [[ -f scripts/lint ]] && grep -Fq 'scripts/agentic-harness' scripts/lint; then
+  pass "lint runs the agentic harness"
+else
+  fail "scripts/lint must run scripts/agentic-harness"
+fi
+
+if [[ -f .github/workflows/ci.yml ]]; then
+  for command in scripts/agentic-harness scripts/lint scripts/test scripts/build scripts/smoke; do
+    if grep -Fq "$command" .github/workflows/ci.yml; then
+      pass "CI runs $command"
+    else
+      fail "CI does not run $command"
+    fi
+  done
+fi
+
+direct_push="$(git grep -I -n -E 'git[[:space:]]+push([^#\n]*(main|master))?' -- scripts .github 2>/dev/null || true)"
+if [[ -n "$direct_push" ]]; then
+  printf '%s\n' "$direct_push" >&2
+  fail "automated direct-push command detected"
+else
+  pass "no automated direct-push command"
+fi
+
+sweep_add="$(git grep -I -n -E 'git[[:space:]]+add[[:space:]]+(-A|--all)' -- scripts .github 2>/dev/null || true)"
+if [[ -n "$sweep_add" ]]; then
+  printf '%s\n' "$sweep_add" >&2
+  fail "automated whole-worktree staging detected"
+else
+  pass "no automated whole-worktree staging"
+fi
+
+if [[ $failures -ne 0 ]]; then
+  printf '\nAgentic harness failed with %d problem(s).\n' "$failures" >&2
+  exit 1
+fi
+
+printf '\nAgentic harness passed.\n'
