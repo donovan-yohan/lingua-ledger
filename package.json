@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run tests/unit",
+    "test:live-qa": "node --test scripts/live-qa-classifier.node.mjs",
     "smoke": "./scripts/smoke",
+    "qa:live": "node scripts/live-qa.mjs",
     "check": "npm run lint && npm run test && npm run build"
   },
   "dependencies": {

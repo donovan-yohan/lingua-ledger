@@ -230,6 +230,24 @@ analytics.
 
 ## Verification and deployment
 
+Run the opt-in hosted readiness gate after deploying or changing Google OAuth:
+
+```sh
+npm run qa:live
+```
+
+It verifies that the production root and `/auth/callback` both serve the app,
+then calls Supabase's Google authorize endpoint without following the external
+redirect. A redirect to `accounts.google.com` proves the provider is enabled;
+a disabled-provider response fails with the exact dashboard action required.
+The command uses no user credentials or secret keys and is deliberately not an
+ordinary CI gate. Override its public targets only when testing another deploy:
+
+```sh
+LINGUA_LEDGER_APP_URL=https://example.vercel.app \
+LINGUA_LEDGER_SUPABASE_URL=https://example.supabase.co npm run qa:live
+```
+
 Before pushing a schema change, rebuild locally and lint the linked project:
 
 ```sh
