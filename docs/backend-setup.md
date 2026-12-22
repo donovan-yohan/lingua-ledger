@@ -19,18 +19,26 @@ Official references:
 2. In **Project Settings > API**, copy the Project URL and the browser-safe
    publishable key (`sb_publishable_...`). Do not put a secret/service-role key
    in Vite; every `VITE_*` value is shipped to the browser.
-3. Install and link the CLI from the repository root:
+3. From the repository root, replace `your-project-ref` with the reference
+   for your new project. `npx` can run the Supabase CLI without adding it to
+   the app dependencies.
 
    ```sh
-   npm install --save-dev supabase
    npx supabase login
-   npx supabase link --project-ref <project-ref>
+   npx supabase link --project-ref your-project-ref
+   npx supabase db push --dry-run
+   ```
+
+   Check the linked project and the pending migrations. If they match your
+   installation, apply them:
+
+   ```sh
    npx supabase db push
    ```
 
-   `db push` applies `supabase/migrations/202607100001_initial.sql`, including
-   tables, indexes, RLS, the auth profile trigger, and the private
-   `user-images` bucket.
+   `db push` applies pending files in `supabase/migrations/`. They create the
+   tables, indexes, row-level security policies, auth profile trigger, private
+   `user-images` bucket, and language catalog.
 4. Copy `.env.example` to `.env.local` and replace the local URL/key with the
    hosted Project URL and publishable key. Keep `.env.local` uncommitted.
 
@@ -42,7 +50,7 @@ Official references:
 3. Add these authorized JavaScript origins:
 
    - `http://localhost:5175`
-   - the production origin, such as `https://lingua-ledger.vercel.app`
+   - your production origin, such as `https://study.example.com`
 
 4. Add the Supabase callback as an authorized redirect URI. Copy the exact URI
    shown by **Supabase Dashboard > Authentication > Sign In / Providers >
@@ -60,12 +68,12 @@ Official references:
 
    ```text
    http://localhost:5175/auth/callback
-   https://lingua-ledger.vercel.app/auth/callback
+   https://study.example.com/auth/callback
    ```
 
-   Replace the production hostname when the final Vercel URL is known. Preview
-   deployments should use Supabase's documented wildcard redirect pattern only
-   if previews need login; keep the production allow-list exact.
+   Replace `study.example.com` with your own hostname. Use exact URLs in
+   production. If previews need login, use a separate Supabase project and
+   OAuth client for those previews.
 
 The React client can use the publishable key directly because RLS enforces data
 access:
@@ -230,25 +238,20 @@ analytics.
 
 ## Verification and deployment
 
-Run the opt-in hosted readiness gate after deploying or changing Google OAuth:
+To check a self-hosted installation, replace both example URLs below. Without
+these overrides, `npm run qa:live` checks the original Lingua Ledger site.
 
 ```sh
-npm run qa:live
-```
-
-It verifies that the production root and `/auth/callback` both serve the app,
-then calls Supabase's Google authorize endpoint without following the external
-redirect. A redirect to `accounts.google.com` proves the provider is enabled;
-a disabled-provider response fails with the exact dashboard action required.
-The command uses no user credentials or secret keys and is deliberately not an
-ordinary CI gate. Override its public targets only when testing another deploy:
-
-```sh
-LINGUA_LEDGER_APP_URL=https://example.vercel.app \
+LINGUA_LEDGER_APP_URL=https://study.example.com \
 LINGUA_LEDGER_SUPABASE_URL=https://example.supabase.co npm run qa:live
 ```
 
-Before pushing a schema change, rebuild locally and lint the linked project:
+The check fetches `/` and `/auth/callback`, then asks Supabase to start Google
+sign-in. It stops at the redirect to Google. That confirms the provider responds,
+not that a user can finish signing in or save a session. The check uses no user
+credentials and does not run in CI.
+
+Before pushing a schema change, rebuild and lint a disposable local database:
 
 ```sh
 npx supabase db reset

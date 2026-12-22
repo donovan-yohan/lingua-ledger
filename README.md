@@ -7,8 +7,10 @@ podcasts, conversations, lessons, and linked YouTube videos. It combines fast
 logging, a persistent stopwatch, goals, journaling, collections, discovery,
 community challenges, and detailed progress views in one responsive web app.
 
-The prototype uses Supabase for Google sign-in, hosted account data,
-row-level security, and private image storage.
+The hosted site and self-hosted installations use the same [MIT-licensed](LICENSE)
+code. Each installation uses its own Supabase project for Google sign-in,
+account data, and private image storage. Forking the repository copies the
+application and database schema, not anyone’s study history.
 
 ## Why it exists
 
@@ -44,10 +46,11 @@ behavior.
 
 ## Run locally
 
-Requirements: Node.js 22+ and npm.
+Use Node.js 22 and npm. For sign-in and sync, [configure Supabase](#enable-supabase-and-google-sign-in)
+before starting the development server.
 
 ```bash
-npm install
+npm ci
 ./scripts/dev
 ```
 
@@ -78,6 +81,21 @@ OAuth client. Never expose a Supabase secret or service-role key to Vite.
 Without those values, the app remains signed out and explains that account
 configuration is required.
 
+## Host your own copy
+
+1. Follow [backend setup](docs/backend-setup.md) to apply the migrations to your
+   own Supabase project and configure Google sign-in for your domain.
+2. Import your fork into Vercel as a Vite project. Set `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_PUBLISHABLE_KEY` in the production environment before building.
+   Vite embeds both in the browser bundle. Keep the Google client secret in
+   Supabase and leave production settings out of pull request previews.
+3. Build with `npm run build` and serve `dist/`. Vercel uses the included
+   [rewrite](vercel.json). On another static host, serve `index.html` for app
+   routes such as `/auth/callback` without redirecting the browser.
+4. Sign in, save a session, then sign in again in a fresh browser profile and
+   check that the session reappears. See [deployment checks](docs/backend-setup.md#verification-and-deployment)
+   for the provider check and account isolation tests.
+
 ## Repository map
 
 - `src/App.tsx` — application composition and mutations.
@@ -97,3 +115,7 @@ good prototype fit but may pause inactive projects and does not include managed
 automatic backups; export data periodically and move tiers before promising
 always-on availability. A static Vite build can be hosted on Vercel Hobby for a
 personal, non-commercial prototype.
+
+## License
+
+[MIT](LICENSE) © 2026 Donovan Yohan.
