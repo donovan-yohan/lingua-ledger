@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { Settings } from '../../shared/settings.ts';
+import { api, ApiError } from './api';
+
+export interface Learner {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+}
+
+export interface Session {
+  user: Learner | null;
+  signIn: { google: boolean; dev: boolean };
+}
+
+const CACHE = 'ledger:account';
+
+interface Account {
+  session: Session;
+  settings: Settings | null;
+  revision: number;
+}
+
+const cached = (): Account | null => {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE) ?? 'null') as Account | null;
+  } catch {
+    return null;
+  }
+};
+
+export type AccountState =
+  | { phase: 'loading' }
+  | { phase: 'unreachable'; message: string }
+  | ({ phase: 'ready' } & Account);
+
+/** Who is here and how they like things. Falls back to the last known answer when offline. */
+export const useAccount = () => {
+  const [state, setState] = useState<AccountState>({ phase: 'loading' });
+
+  const keep = useCallback((account: Account): void => {
+    try {
+      if (account.session.user) localStorage.setItem(CACHE, JSON.stringify(account));
+      else localStorage.removeItem(CACHE);
+    } catch {
+      // Only the offline start is lost.
+    }
+    setState({ phase: 'ready', ...account });
+  }, []);
+
+  const reload = useCallback(async (): Promise<void> => {
+    try {
+      const session = await api<Session>('/api/session');
+      const saved = session.user
+        ? await api<{ revision: number; settings: Settings | null }>('/api/settings')
+        : { revision: 0, settings: null };
+      keep({ session, ...saved });
+    } catch (error) {
+      const last = cached();
+      if (last && error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+        setState({ phase: 'ready', ...last });
+      } else {
+        setState({ phase: 'unreachable', message: error instanceof Error ? error.message : 'Please try again.' });
+      }
+    }
+  }, [keep]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  /** Apply a change to the newest settings, retrying once if another device got there first. */
+  const saveSettings = useCallback(
+    async (change: (settings: Settings | null) => Settings): Promise<void> => {
+      if (state.phase !== 'ready') return;
+      let base = { revision: state.revision, settings: state.settings };
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const saved = await api<{ revision: number; settings: Settings }>('/api/settings', 'PUT', {
+            revision: base.revision,
+            settings: change(base.settings),
+          });
+          keep({ session: state.session, ...saved });
+          return;
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 409 || attempt > 0) throw error;
+          base = await api<{ revision: number; settings: Settings | null }>('/api/settings');
+        }
+      }
+    },
+    [keep, state],
+  );
+
+  const signOut = useCallback(async (): Promise<void> => {
+    await api('/api/session', 'DELETE');
+    await reload();
+  }, [reload]);
+
+  return { state, reload, saveSettings, signOut };
+};

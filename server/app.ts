@@ -1,13 +1,15 @@
-import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import {
-  exchangeCode, googleUrl, newAttempt, SESSION_SECONDS, signIn, signOut, userForToken,
+  exchangeCode, googleUrl, newAttempt, createSession, SESSION_SECONDS, sha256, signIn, signOut, userForToken,
   type GoogleConfig, type OAuthAttempt, type User,
 } from './auth.ts';
+import {
+  BackupError, exportBackup, previewBackup, readBackup, readSettings, restoreBackup, settingsSchema,
+} from './backup.ts';
 import type { Db } from './db.ts';
 import { applyOps, docketVersion, readDocket } from './docket.ts';
 
@@ -21,17 +23,7 @@ export interface AppOptions {
   fetch?: typeof fetch;
 }
 
-const IMAGE_LIMIT = 5 * 1024 * 1024;
-const IMAGE_QUOTA = 200 * 1024 * 1024;
-
-const sniffImage = (bytes: Uint8Array): string | null => {
-  const text = Buffer.from(bytes.subarray(0, 12)).toString('latin1');
-  if (text.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
-  if (text.startsWith('\xff\xd8\xff')) return 'image/jpeg';
-  if (text.startsWith('GIF87a') || text.startsWith('GIF89a')) return 'image/gif';
-  if (text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP') return 'image/webp';
-  return null;
-};
+const BACKUP_LIMIT = 50 * 1024 * 1024;
 
 export const createApp = ({ db, origin, google, devLogin = false, fetch: request = fetch }: AppOptions) => {
   const { protocol, hostname } = new URL(origin);
@@ -83,6 +75,22 @@ export const createApp = ({ db, origin, google, devLogin = false, fetch: request
     return c.body(null, 204);
   });
 
+  // Google refuses sign-in inside an app window, so the desktop app asks the
+  // learner's own browser to vouch for it. The app proves it asked by revealing
+  // the secret behind the challenge.
+  // ponytail: kept in memory, so a restart means asking again. Fine for one server.
+  const pairings = new Map<string, { userId: string; expires: number }>();
+  app.post('/api/desktop/claim', async (c) => {
+    const body = z.object({ verifier: z.string().min(43).max(128) }).safeParse(await c.req.json().catch(() => null));
+    const challenge = body.success ? sha256(body.data.verifier) : '';
+    const pairing = pairings.get(challenge);
+    if (!pairing) return c.json({ signedIn: false });
+    pairings.delete(challenge);
+    if (pairing.expires <= Date.now()) return c.json({ signedIn: false });
+    setCookie(c, sessionCookie, createSession(db, pairing.userId), { ...cookie, maxAge: SESSION_SECONDS });
+    return c.json({ signedIn: true });
+  });
+
   app.get('/auth/google', (c) => {
     if (!googleConfig) return c.redirect('/?signin=unavailable');
     const attempt = newAttempt();
@@ -129,57 +137,49 @@ export const createApp = ({ db, origin, google, devLogin = false, fetch: request
     return c.json({ results, docket: readDocket(db, id) });
   });
 
-  app.get('/api/ledger', (c) => {
-    const row = db.prepare('SELECT revision, state FROM ledgers WHERE user_id = ?').get(c.get('user').id) as
-      | { revision: number; state: string }
-      | undefined;
-    return c.json(row ? { revision: row.revision, state: JSON.parse(row.state) } : { revision: 0, state: null });
+  app.post('/api/desktop/approve', async (c) => {
+    const body = z.object({ challenge: z.string().length(43) }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'Open this page from the desktop app.' }, 400);
+    for (const [key, pairing] of pairings) if (pairing.expires <= Date.now()) pairings.delete(key);
+    pairings.set(body.data.challenge, { userId: c.get('user').id, expires: Date.now() + 5 * 60_000 });
+    return c.body(null, 204);
   });
-  app.put('/api/ledger', bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
+
+  app.get('/api/settings', (c) => c.json(readSettings(db, c.get('user').id)));
+  app.put('/api/settings', bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
     const body = z
-      .object({ revision: z.number().int().min(0), state: z.record(z.string(), z.unknown()) })
+      .object({ revision: z.number().int().min(0), settings: settingsSchema })
       .safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'That change was not valid.' }, 400);
-    const { revision, state } = body.data;
+    if (!body.success) return c.json({ error: 'Those settings were not valid.' }, 400);
+    const { revision, settings } = body.data;
+    const { id } = c.get('user');
     // The revision check is part of the write, so a stale tab cannot erase a newer save.
     const saved = db
       .prepare(
-        `INSERT INTO ledgers (user_id, revision, state, updated_at) SELECT ?, 1, ?, ?
-         WHERE ? = 0 OR EXISTS (SELECT 1 FROM ledgers WHERE user_id = ?)
-         ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, state = excluded.state, updated_at = excluded.updated_at
-         WHERE ledgers.revision = ? RETURNING revision`,
+        `INSERT INTO settings (user_id, revision, value) SELECT ?, 1, ?
+         WHERE ? = 0 OR EXISTS (SELECT 1 FROM settings WHERE user_id = ?)
+         ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, value = excluded.value
+         WHERE settings.revision = ? RETURNING revision`,
       )
-      .get(c.get('user').id, JSON.stringify(state), Date.now(), revision, c.get('user').id, revision) as
-      | { revision: number }
-      | undefined;
-    return saved ? c.json({ ...saved }) : c.json({ error: 'This changed somewhere else first.' }, 409);
+      .get(id, JSON.stringify(settings), revision, id, revision) as { revision: number } | undefined;
+    return saved ? c.json({ ...saved, settings }) : c.json({ error: 'This changed somewhere else first.' }, 409);
   });
 
-  app.post('/api/images', bodyLimit({ maxSize: IMAGE_LIMIT }), async (c) => {
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const mime = sniffImage(bytes);
-    if (!mime) return c.json({ error: 'Use a JPG, PNG, WebP or GIF picture.' }, 415);
-    const { id: userId } = c.get('user');
-    const { used } = db
-      .prepare('SELECT COALESCE(SUM(LENGTH(bytes)), 0) AS used FROM images WHERE user_id = ?')
-      .get(userId) as { used: number };
-    if (used + bytes.length > IMAGE_QUOTA) return c.json({ error: 'Your picture storage is full.' }, 413);
-    const id = randomUUID();
-    db.prepare('INSERT INTO images (id, user_id, mime, bytes, created_at) VALUES (?, ?, ?, ?, ?)').run(
-      id, userId, mime, bytes, Date.now(),
-    );
-    return c.json({ id, url: `/api/images/${id}` }, 201);
+  app.get('/api/backup', (c) => {
+    c.header('Content-Disposition', `attachment; filename="lingua-ledger-${new Date().toISOString().slice(0, 10)}.json"`);
+    return c.json(exportBackup(db, c.get('user').id));
   });
-  app.get('/api/images/:id', (c) => {
-    const row = db
-      .prepare('SELECT mime, bytes FROM images WHERE id = ? AND user_id = ?')
-      .get(c.req.param('id'), c.get('user').id) as { mime: string; bytes: Uint8Array<ArrayBuffer> } | undefined;
-    if (!row) return c.notFound();
-    return c.body(row.bytes, 200, { 'Content-Type': row.mime, 'Cache-Control': 'private, max-age=31536000, immutable' });
-  });
-  app.delete('/api/images/:id', (c) => {
-    db.prepare('DELETE FROM images WHERE id = ? AND user_id = ?').run(c.req.param('id'), c.get('user').id);
-    return c.body(null, 204);
+  app.post('/api/backup/:step{preview|restore}', bodyLimit({ maxSize: BACKUP_LIMIT }), async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { file?: unknown; zone?: unknown } | null;
+    try {
+      const backup = readBackup(body?.file, String(body?.zone ?? 'UTC'));
+      if (c.req.param('step') === 'preview') return c.json(previewBackup(backup));
+      restoreBackup(db, c.get('user').id, backup);
+      return c.body(null, 204);
+    } catch (error) {
+      if (error instanceof BackupError) return c.json({ error: error.message }, 422);
+      throw error;
+    }
   });
 
   app.delete('/api/account', (c) => {

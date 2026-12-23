@@ -5,17 +5,13 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    host: '0.0.0.0',
     port: 5175,
     strictPort: true,
-  },
-  preview: {
-    host: '0.0.0.0',
-    port: 4175,
-    strictPort: true,
+    proxy: Object.fromEntries(['/api', '/auth'].map((path) => [path, 'http://localhost:8787'])),
   },
   test: {
     environment: 'jsdom',
+    env: { TZ: 'America/Toronto' },
     setupFiles: ['./tests/setup.ts'],
     coverage: {
       reporter: ['text', 'json', 'html'],

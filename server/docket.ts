@@ -4,18 +4,18 @@ import {
 } from '../shared/docket.ts';
 import { transaction, type Db } from './db.ts';
 
-const id = z.string().min(1).max(80);
-const time = z.number().int().positive();
-const seconds = z.number().int().min(-31_536_000).max(31_536_000);
+export const id = z.string().min(1).max(80);
+export const time = z.number().int().positive();
+export const seconds = z.number().int().min(-31_536_000).max(31_536_000);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }, 'Not a real date');
-const details = z.strictObject({
+export const details = z.strictObject({
   activity: z.enum(ACTIVITIES),
   title: z.string().max(200),
   note: z.string().max(5000),
-  mediaId: id.nullable(),
+  link: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(2000)]),
   languages: z
     .array(z.strictObject({ id, weight: z.number().positive().finite() }))
     .min(1)
@@ -29,6 +29,7 @@ const op = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('resume'), entryId: id, intervalId: id, at: time }),
   z.strictObject({ type: z.literal('pause'), intervalId: id, at: time }),
   z.strictObject({ type: z.literal('add'), entryId: id, seconds: seconds.min(1), details }),
+  z.strictObject({ type: z.literal('trim'), intervalId: id, endedAt: time }),
   z.strictObject({
     type: z.literal('edit'),
     entryId: id,
@@ -44,7 +45,7 @@ interface EntryRow {
   activity: Entry['activity'];
   title: string;
   note: string;
-  media_id: string | null;
+  link: string;
   languages: string;
   day: string;
   adjust_seconds: number;
@@ -63,7 +64,7 @@ export const docketVersion = (db: Db, userId: string): number =>
   (db.prepare('SELECT docket_version AS version FROM users WHERE id = ?').get(userId) as { version: number })
     .version;
 
-const readEntries = (db: Db, userId: string): Entry[] => {
+export const readEntries = (db: Db, userId: string): Entry[] => {
   const rows = db
     .prepare('SELECT * FROM entries WHERE user_id = ? ORDER BY created_at, id')
     .all(userId) as unknown as EntryRow[];
@@ -76,7 +77,7 @@ const readEntries = (db: Db, userId: string): Entry[] => {
     activity: row.activity,
     title: row.title,
     note: row.note,
-    mediaId: row.media_id,
+    link: row.link,
     languages: JSON.parse(row.languages) as Entry['languages'],
     day: row.day,
     status: row.filed_at === null ? 'open' : 'filed',
@@ -98,19 +99,19 @@ export const readDocket = (db: Db, userId: string): Docket => ({
   entries: readEntries(db, userId).filter((entry) => entry.removedAt === null),
 });
 
-const writeEntries = (db: Db, userId: string, changed: Entry[]): void => {
+export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => {
   const save = db.prepare(
-    `INSERT INTO entries (user_id, id, activity, title, note, media_id, languages, day, adjust_seconds, created_at, filed_at, removed_at)
+    `INSERT INTO entries (user_id, id, activity, title, note, link, languages, day, adjust_seconds, created_at, filed_at, removed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, id) DO UPDATE SET activity = excluded.activity, title = excluded.title, note = excluded.note,
-       media_id = excluded.media_id, languages = excluded.languages, day = excluded.day,
+       link = excluded.link, languages = excluded.languages, day = excluded.day,
        adjust_seconds = excluded.adjust_seconds, filed_at = excluded.filed_at, removed_at = excluded.removed_at`,
   );
   const clear = db.prepare('DELETE FROM intervals WHERE user_id = ? AND entry_id = ?');
   const insert = db.prepare('INSERT INTO intervals (user_id, id, entry_id, started_at, ended_at) VALUES (?, ?, ?, ?, ?)');
   for (const entry of changed) {
     save.run(
-      userId, entry.id, entry.activity, entry.title, entry.note, entry.mediaId, JSON.stringify(entry.languages),
+      userId, entry.id, entry.activity, entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
       entry.day, entry.adjustSeconds, entry.createdAt, entry.filedAt, entry.removedAt,
     );
     clear.run(userId, entry.id);

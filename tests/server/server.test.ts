@@ -1,17 +1,27 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type AppOptions } from '../../server/app.ts';
-import { signIn, userForToken } from '../../server/auth.ts';
+import { sha256, signIn, userForToken } from '../../server/auth.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
-import { entrySeconds, type Docket, type DocketOp, type EntryDetails, type OpResult } from '../../shared/docket.ts';
+import type { BackupPreview, Settings } from '../../shared/settings.ts';
+import { creditedSeconds, entrySeconds, totalsFor, type Docket, type DocketOp, type EntryDetails, type OpResult } from '../../shared/docket.ts';
 
 const ORIGIN = 'http://localhost:8787';
 const MINUTE = 60_000;
 const nineAm = Date.parse('2026-12-22T09:00:00-05:00');
 const details = (patch: Partial<EntryDetails> = {}): EntryDetails => ({
-  activity: 'listening', title: 'Podcast', note: '', mediaId: null,
+  activity: 'listening', title: 'Podcast', note: '', link: '',
   languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22', ...patch,
 });
+
+const settings: Settings = {
+  languages: [
+    { id: 'ja', name: 'Japanese', nativeName: '日本語', color: '#c0564a', active: true },
+    { id: 'es', name: 'Spanish', nativeName: 'Español', color: '#d99a3d', active: true },
+  ],
+  theme: 'system',
+  weekStartsOn: 1,
+};
 
 let db: Db;
 const app = (options: Partial<AppOptions> = {}) => createApp({ db, origin: ORIGIN, devLogin: true, ...options });
@@ -136,6 +146,21 @@ describe('docket', () => {
     expect(minutes(docket)).toEqual({ podcast: 10 });
   });
 
+  it('trims a clock left running overnight', async () => {
+    const { send } = await learner('ana');
+    await send(start('book', 0));
+    const { docket } = await send(
+      { type: 'trim', intervalId: 'book-1', endedAt: nineAm + 20 * MINUTE }, pause('book-1', 600),
+    );
+    expect(minutes(docket)).toEqual({ book: 20 });
+  });
+
+  it('refuses links that are not web pages', async () => {
+    const { send } = await learner('ana');
+    const { results } = await send(start('a', 0, { link: 'javascript:alert(1)' }), start('b', 1, { link: 'https://example.com' }));
+    expect(results.map((result) => result.ok)).toEqual([false, true]);
+  });
+
   it('will not run a clock into the future', async () => {
     const { send } = await learner('ana');
     const { docket } = await send(
@@ -160,7 +185,7 @@ describe('accounts', () => {
 
   it('requires sign-in and refuses other sites', async () => {
     const server = app();
-    for (const path of ['/api/docket', '/api/ledger', '/api/images/x']) {
+    for (const path of ['/api/docket', '/api/settings', '/api/backup']) {
       expect((await server.request(path)).status).toBe(401);
     }
     const { cookie } = await learner('ana', server);
@@ -183,39 +208,93 @@ describe('accounts', () => {
     expect(userForToken(db, token, now + 61 * 86_400_000)).toBeNull();
   });
 
-  it('refuses to save over a newer ledger', async () => {
+  it('refuses to save over newer settings', async () => {
     const { call } = await learner('ana');
-    const put = (revision: number, state: object) =>
-      call('/api/ledger', { method: 'PUT', body: JSON.stringify({ revision, state }) });
-    expect((await put(3, { a: 0 })).status).toBe(409);
-    expect(await (await put(0, { a: 1 })).json()).toEqual({ revision: 1 });
-    expect(await (await put(1, { a: 2 })).json()).toEqual({ revision: 2 });
-    expect((await put(1, { a: 'stale' })).status).toBe(409);
-    expect(await (await call('/api/ledger')).json()).toEqual({ revision: 2, state: { a: 2 } });
-  });
-
-  it('keeps pictures private and rejects files that only claim to be pictures', async () => {
-    const ana = await learner('ana');
-    const ben = await learner('ben');
-    const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
-    const upload = await ana.call('/api/images', { method: 'POST', body: png });
-    const { url } = (await upload.json()) as { url: string };
-    expect((await ana.call(url)).headers.get('content-type')).toBe('image/png');
-    expect((await ben.call(url)).status).toBe(404);
-    const fake = await ana.call('/api/images', {
-      method: 'POST', body: '<svg onload=alert(1)>', headers: { 'Content-Type': 'image/png' },
-    });
-    expect(fake.status).toBe(415);
+    const put = (revision: number, theme: Settings['theme']) =>
+      call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision, settings: { ...settings, theme } }) });
+    expect((await put(3, 'light')).status).toBe(409);
+    expect((await put(0, 'light')).status).toBe(200);
+    expect((await put(1, 'dark')).status).toBe(200);
+    expect((await put(1, 'system')).status).toBe(409);
+    expect(await (await call('/api/settings')).json()).toEqual({ revision: 2, settings: { ...settings, theme: 'dark' } });
   });
 
   it('deletes everything with the account', async () => {
     const ana = await learner('ana');
     await ana.send(start('podcast', 0));
-    await ana.call('/api/images', { method: 'POST', body: Buffer.from('89504e470d0a1a0a', 'hex') });
+    await ana.call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 0, settings }) });
     await ana.call('/api/account', { method: 'DELETE' });
-    for (const table of ['users', 'sessions', 'entries', 'intervals', 'images']) {
+    for (const table of ['users', 'sessions', 'entries', 'intervals', 'settings']) {
       expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
     }
+  });
+});
+
+describe('backup', () => {
+  const oldFile = {
+    schemaVersion: 1, currentProfileId: 'old-ana', profiles: [{ id: 'old-ana' }, { id: 'stranger' }],
+    languages: [
+      { id: 'es', code: 'es', name: 'Spanish', nativeName: 'Español', color: '#d99a3d', active: true, level: 'A2' },
+      { id: 'fr', code: 'fr', name: 'French', nativeName: 'Français', color: 'teal', active: false, level: 'A1' },
+    ],
+    activityLogs: [
+      { id: 'l1', profileId: 'old-ana', action: 'Exchange', category: 'speaking', durationMinutes: 45, occurredAt: '2026-07-11T02:15:00.000Z',
+        languageAllocations: [{ languageId: 'es', minutes: 25 }, { languageId: 'fr', minutes: 20 }], mediaId: 'm1', tags: [] },
+      { id: 'l2', profileId: 'old-ana', action: 'Conjugation', category: 'grammar', durationMinutes: 5, occurredAt: '2026-07-11T16:00:00.000Z',
+        languageAllocations: [{ languageId: 'es', minutes: 5 }] },
+      { id: 'l3', profileId: 'stranger', action: 'Not mine', category: 'reading', durationMinutes: 99, occurredAt: '2026-07-11T16:00:00.000Z',
+        languageAllocations: [{ languageId: 'es', minutes: 99 }] },
+    ],
+    media: [{ id: 'm1', title: 'Call', sourceUrl: 'https://example.com/call' }],
+    journals: [{ id: 'j1', body: 'hola' }], goals: [], collections: [],
+    preferences: { theme: 'dark', weekStartsOn: 0, timeFormat: '12-hour' },
+    activeTimer: { id: 't1', startedAt: '2026-07-11T20:00:00.000Z', accumulatedSeconds: 720, languageIds: ['es'], category: 'reading', action: 'Novela' },
+  };
+  const post = (call: Awaited<ReturnType<typeof learner>>['call'], step: string, file: unknown) =>
+    call(`/api/backup/${step}`, { method: 'POST', body: JSON.stringify({ file, zone: 'America/Toronto' }) });
+  const docketOf = async (call: Awaited<ReturnType<typeof learner>>['call']) =>
+    (await (await call('/api/docket')).json()) as Docket;
+
+  it('brings back a first-version file: own logs only, local dates, exact bilingual split', async () => {
+    const { call } = await learner('ana');
+    const preview = (await (await post(call, 'preview', oldFile)).json()) as BackupPreview;
+    expect(preview).toMatchObject({ entries: 3, drafts: 1, minutes: 62, firstDay: '2026-07-10', archived: ['media', 'journals'] });
+    expect((await docketOf(call)).entries).toEqual([]);
+
+    expect((await post(call, 'restore', oldFile)).status).toBe(204);
+    const { entries } = await docketOf(call);
+    const byId = Object.fromEntries(entries.map((entry) => [entry.id, entry]));
+    expect(Object.keys(byId).sort()).toEqual(['l1', 'l2', 't1']);
+    expect(byId.l1).toMatchObject({ day: '2026-07-10', link: 'https://example.com/call', status: 'filed' });
+    expect(creditedSeconds(byId.l1, 'es', 0) / 60).toBeCloseTo(25);
+    expect(creditedSeconds(byId.l1, 'fr', 0) / 60).toBeCloseTo(20);
+    expect(byId.t1).toMatchObject({ status: 'open', intervals: [], adjustSeconds: 720 });
+    expect(totalsFor([byId.l1, byId.l2], 'all', 0)).toEqual({ input: 0, output: 2700, study: 300, total: 3000 });
+  });
+
+  it('round-trips everything, including retired data, into another account', async () => {
+    const ana = await learner('ana');
+    await post(ana.call, 'restore', oldFile);
+    await ana.send(start('live', 0, { languages: [{ id: 'es', weight: 1 }] }), pause('live-1', 9), resume('live', 2, 20));
+    const file = await (await ana.call('/api/backup')).json();
+    const ben = await learner('ben');
+    expect((await post(ben.call, 'restore', file)).status).toBe(204);
+    const again = (await (await ben.call('/api/backup')).json()) as Record<string, unknown>;
+    expect({ ...again, exportedAt: '' }).toEqual({ ...(file as object), exportedAt: '' });
+    expect((again.archive as typeof oldFile).journals).toEqual([{ id: 'j1', body: 'hola' }]);
+  });
+
+  it.each([
+    ['nonsense', { hello: 1 }],
+    ['a damaged entry', { ...oldFile, activityLogs: [{ ...oldFile.activityLogs[0], durationMinutes: -4 }] }],
+    ['an unknown language', { ...oldFile, languages: [oldFile.languages[0]] }],
+  ])('leaves existing work alone when the file is %s', async (_name, file) => {
+    const { call, send } = await learner('ana');
+    await send(start('podcast', 0), pause('podcast-1', 12));
+    const before = await docketOf(call);
+    const response = await post(call, 'restore', file);
+    expect(response.status).toBe(422);
+    expect((await docketOf(call)).entries).toEqual(before.entries);
   });
 });
 
@@ -273,6 +352,29 @@ describe('sign-in', () => {
     const { location, user } = await googleRun(claims);
     expect(location).toBe('/?signin=failed');
     expect(user).toBeNull();
+  });
+
+  it('signs the desktop app in only after the browser approves, and only once', async () => {
+    const server = app();
+    const verifier = 'v'.repeat(43);
+    const claim = async (secret = verifier) => {
+      const response = await server.request('/api/desktop/claim', {
+        method: 'POST', headers: { Origin: ORIGIN }, body: JSON.stringify({ verifier: secret }),
+      });
+      return { ...((await response.json()) as { signedIn: boolean }), cookie: response.headers.get('set-cookie') };
+    };
+    const approve = JSON.stringify({ challenge: sha256(verifier) });
+    expect((await claim()).signedIn).toBe(false);
+    expect((await server.request('/api/desktop/approve', { method: 'POST', headers: { Origin: ORIGIN }, body: approve })).status).toBe(401);
+
+    const ana = await learner('ana', server);
+    expect((await ana.call('/api/desktop/approve', { method: 'POST', body: approve })).status).toBe(204);
+    expect((await claim('w'.repeat(43))).signedIn).toBe(false);
+    const { signedIn, cookie } = await claim();
+    expect(signedIn).toBe(true);
+    const me = await server.request('/api/session', { headers: { Cookie: cookie!.split(';')[0] } });
+    expect(((await me.json()) as { user: { name: string } }).user.name).toBe('ana');
+    expect((await claim()).signedIn).toBe(false);
   });
 
   it('refuses a callback this browser did not start', async () => {

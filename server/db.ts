@@ -22,11 +22,12 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX sessions_user ON sessions(user_id);
 
-  CREATE TABLE ledgers (
+  CREATE TABLE settings (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     revision INTEGER NOT NULL,
-    state TEXT NOT NULL CHECK (json_valid(state)),
-    updated_at INTEGER NOT NULL
+    value TEXT NOT NULL CHECK (json_valid(value)),
+    -- Data from the first version of the app that has no screen now. Kept for backups.
+    archive TEXT CHECK (archive IS NULL OR json_valid(archive))
   ) STRICT;
 
   CREATE TABLE entries (
@@ -35,7 +36,7 @@ const MIGRATIONS = [
     activity TEXT NOT NULL,
     title TEXT NOT NULL,
     note TEXT NOT NULL,
-    media_id TEXT,
+    link TEXT NOT NULL,
     languages TEXT NOT NULL CHECK (json_valid(languages)),
     day TEXT NOT NULL,
     adjust_seconds INTEGER NOT NULL DEFAULT 0,
@@ -58,15 +59,6 @@ const MIGRATIONS = [
   CREATE INDEX intervals_time ON intervals(user_id, started_at);
   -- One running clock per learner, enforced here rather than hoped for in the UI.
   CREATE UNIQUE INDEX one_running_clock ON intervals(user_id) WHERE ended_at IS NULL;
-
-  CREATE TABLE images (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    mime TEXT NOT NULL,
-    bytes BLOB NOT NULL,
-    created_at INTEGER NOT NULL
-  ) STRICT;
-  CREATE INDEX images_user ON images(user_id);
   `,
 ];
 

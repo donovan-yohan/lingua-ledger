@@ -30,9 +30,10 @@ export interface EntryDetails {
   activity: Activity;
   title: string;
   note: string;
-  mediaId: string | null;
+  /** Optional web address, or an empty string. */
+  link: string;
   languages: LanguageShare[];
-  /** Local study date, YYYY-MM-DD. Chosen by the learner's device, never derived from UTC. */
+  /** Study date, YYYY-MM-DD. See studyDay. Chosen by the learner's device, never derived from UTC. */
   day: string;
 }
 
@@ -60,6 +61,7 @@ export type DocketOp =
   | { type: 'start'; entryId: string; intervalId: string; at: number; details: EntryDetails }
   | { type: 'resume'; entryId: string; intervalId: string; at: number }
   | { type: 'pause'; intervalId: string; at: number }
+  | { type: 'trim'; intervalId: string; endedAt: number }
   | { type: 'add'; entryId: string; seconds: number; details: EntryDetails }
   | { type: 'edit'; entryId: string; patch: Partial<EntryDetails> & { adjustSeconds?: number } }
   | { type: 'remove'; entryId: string; at: number }
@@ -70,6 +72,31 @@ export interface OpResult {
   ok: boolean;
   error?: string;
 }
+
+/** A new study day begins at 4 am, so practice after midnight still belongs to that evening. */
+export const DAY_STARTS_AT_HOUR = 4;
+
+const dateKey = (date: Date): string =>
+  [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+
+export const studyDay = (at: number): string => {
+  const date = new Date(at);
+  date.setHours(date.getHours() - DAY_STARTS_AT_HOUR);
+  return dateKey(date);
+};
+
+/** Calendar arithmetic at noon, clear of daylight-saving changes. */
+export const shiftDay = (day: string, by: number): string => {
+  const date = new Date(`${day}T12:00:00`);
+  date.setDate(date.getDate() + by);
+  return dateKey(date);
+};
+
+export const weekOf = (day: string, weekStartsOn: 0 | 1): string[] => {
+  const weekday = new Date(`${day}T12:00:00`).getDay();
+  const first = shiftDay(day, -((weekday - weekStartsOn + 7) % 7));
+  return Array.from({ length: 7 }, (_, index) => shiftDay(first, index));
+};
 
 export const timedSeconds = (entry: Pick<Entry, 'intervals'>, now: number): number =>
   entry.intervals.reduce(
@@ -85,11 +112,30 @@ export const entrySeconds = (
 export const runningInterval = (entry: Pick<Entry, 'intervals'>): Interval | undefined =>
   entry.intervals.find((interval) => interval.endedAt === null);
 
-export const languageSeconds = (entry: Entry, languageId: string, now: number): number => {
+/** Time credited to one language, or the real elapsed time for all of them. */
+export const creditedSeconds = (entry: Entry, languageId: string | 'all', now: number): number => {
+  if (languageId === 'all') return entrySeconds(entry, now);
   const total = entry.languages.reduce((sum, share) => sum + share.weight, 0);
   const own = entry.languages.find((share) => share.id === languageId)?.weight ?? 0;
   return total > 0 ? (entrySeconds(entry, now) * own) / total : 0;
 };
+
+export interface Totals {
+  input: number;
+  output: number;
+  study: number;
+  total: number;
+}
+
+export const totalsFor = (entries: readonly Entry[], languageId: string | 'all', now: number): Totals =>
+  entries.reduce<Totals>(
+    (sums, entry) => {
+      const seconds = creditedSeconds(entry, languageId, now);
+      const direction = directionOf(entry.activity);
+      return { ...sums, [direction]: sums[direction] + seconds, total: sums.total + seconds };
+    },
+    { input: 0, output: 0, study: 0, total: 0 },
+  );
 
 /** A refusal the learner can act on. Anything else is a fault. */
 export class Refused extends Error {}
@@ -173,6 +219,16 @@ export const applyOp = (entries: readonly Entry[], op: DocketOp, now: number): E
     }
     case 'pause':
       return stopClock(entries, past(op.at), (interval) => interval.id === op.intervalId);
+    case 'trim':
+      return entries.map((entry) => {
+        const target = entry.intervals.find((interval) => interval.id === op.intervalId);
+        if (!target || entry.removedAt !== null) return entry;
+        const endedAt = Math.max(target.startedAt, Math.min(op.endedAt, target.endedAt ?? now));
+        return {
+          ...entry,
+          intervals: entry.intervals.map((interval) => (interval === target ? { ...interval, endedAt } : interval)),
+        };
+      });
     case 'add':
       return createEntry(entries, op.entryId, op.details, op.seconds, now);
     case 'edit':

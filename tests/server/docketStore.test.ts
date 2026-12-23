@@ -43,7 +43,7 @@ const device = (storage = memoryStorage()) => createDocketStore({ userId: 'ana',
 const at = (minute: number) => nine + minute * 60_000;
 const begin = (entryId: string, minute: number): DocketOp => ({
   type: 'start', entryId, intervalId: `${entryId}-1`, at: at(minute),
-  details: { activity: 'reading', title: entryId, note: '', mediaId: null, languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' },
+  details: { activity: 'reading', title: entryId, note: '', link: '', languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' },
 });
 const pause = (entryId: string, minute: number): DocketOp => ({ type: 'pause', intervalId: `${entryId}-1`, at: at(minute) });
 const totals = (store: ReturnType<typeof device>) =>
