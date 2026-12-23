@@ -76,7 +76,7 @@ it('turns an interrupted day into one correct save', async () => {
   await user.type(writing, '4{Enter}');
   await press('Save day');
 
-  expect(await screen.findByRole('heading', { name: 'This week' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Tuesday, December 22' })).toBeVisible();
   expect([split('Input'), split('Output')]).toEqual(['Input 20 min', 'Output 4 min']);
   await user.click(screen.getByRole('link', { name: 'Practice' }));
   expect(screen.queryByRole('button', { name: /^Resume/ })).toBeNull();
@@ -154,6 +154,27 @@ it('keeps a two-language split when only the total is corrected', async () => {
   });
 });
 
+it('shows the same practice by day, week and month', async () => {
+  await signIn();
+  await press('Listen, Japanese');
+  await at('08:40:00');
+  await press('Review day');
+  await press('Save day');
+  expect(await screen.findByRole('button', { name: 'Edit Listening, 8:00 AM to 8:40 AM' })).toBeVisible();
+  await press('Week');
+  expect(await screen.findByRole('heading', { name: 'This week' })).toBeVisible();
+  expect(split('Input')).toBe('Input 40 min');
+  await press('Month');
+  expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeVisible();
+  expect(split('Input')).toBe('Input 40 min');
+  await press('Earlier month');
+  expect(await screen.findByRole('heading', { name: 'November 2026' })).toBeVisible();
+  expect(split('Input')).toBe('Input 0 min');
+  await press('Today');
+  await press(/^Tuesday, December 22/);
+  expect(await screen.findByRole('heading', { name: 'Tuesday, December 22' })).toBeVisible();
+});
+
 it('takes practice that was never timed, on a day already gone', async () => {
   await signIn();
   await user.click(screen.getByRole('link', { name: 'Look back' }));
@@ -161,7 +182,7 @@ it('takes practice that was never timed, on a day already gone', async () => {
   await press('Add time');
   await user.type(screen.getByLabelText('Minutes'), '25');
   await press('Done');
-  await press('Review unsaved time');
+  await press('Review 25 min unsaved');
   await press('Save day');
   expect(await screen.findByRole('heading', { name: /^Monday/ })).toBeVisible();
   expect(split('Input')).toBe('Input 25 min');

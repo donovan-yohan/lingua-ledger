@@ -86,7 +86,7 @@ export const ReviewPage = () => {
         </div>
         <Button
           icon="check" look="primary" disabled={total === 0}
-          onClick={() => { saveDay(entries); void navigate(`/look-back/${day}`); }}
+          onClick={() => { saveDay(entries); void navigate(`/look-back/${day}?view=day`); }}
         >
           Save day
         </Button>

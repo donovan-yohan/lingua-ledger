@@ -68,6 +68,8 @@ const click = (name: string, role = 'button') => browser(`await p.getByRole(${qu
 const fill = (label: string, value: string) => browser(`await p.getByLabel(${quoted(label)}, { exact: true }).first().fill(${quoted(value)});`);
 // Ardia counts a wrapped select's options as part of its label, so match on how the label begins.
 const pick = (label: string, value: string) => browser(`await p.locator(${quoted(`xpath=//select[@aria-label="${label}" or ancestor::label[starts-with(normalize-space(.), "${label}")]]`)}).first().selectOption(${quoted(value)});`);
+/** A block on the calendar says its times after its name. */
+const clickBlock = (name: string) => browser(`await p.locator(${quoted(`button[aria-label^="Edit ${name}, "]`)}).first().click();`);
 const press = (key: string) => browser(`await p.press(${quoted(key)});`);
 const landed = `await p.waitForFunction(() => !document.getAnimations().some(({ effect }) => effect.pseudoElement?.startsWith('::view-transition')));`;
 const text = () => browser<string>(`${landed} return await p.evaluate(() => document.body.innerText);`);
@@ -320,9 +322,17 @@ const day = async (): Promise<void> => {
   check('nothing is left waiting', (await stored()).every((entry) => entry.status === 'filed'));
   await shot('09-look-back');
   await fits('Look back');
+  for (const view of ['Week', 'Month']) {
+    await click(view);
+    await says(`the ${view.toLowerCase()} has the same input`, 'Input 1 h 47 min');
+    await says('and the same output', 'Output 50 min');
+    await shot(`09-look-back-${view.toLowerCase()}`);
+    await fits(`Look back by ${view.toLowerCase()}`);
+  }
+  await click('Day');
 
   part('Second thoughts');
-  await click('Edit Speaking');
+  await clickBlock('Speaking');
   await fill('Minutes', '25');
   await click('Done');
   await says('a saved entry can still change', 'Output 55 min');
@@ -355,12 +365,18 @@ const day = async (): Promise<void> => {
   await go('/settings');
   await click('Night');
   await browser(`await p.waitForFunction(() => document.documentElement.dataset.theme === 'night');`);
-  for (const [name, to] of [['Settings', '/settings'], ['Today', '/'], ['Look back', '/look-back'], ['Focus', '/focus'], ['Mini timer', '/mini']]) {
+  for (const [name, to] of [['Settings', '/settings'], ['Today', '/'], ['Look back', '/look-back'], ['Look back day', '/look-back?view=day'], ['Look back month', '/look-back?view=month'], ['Focus', '/focus'], ['Mini timer', '/mini']]) {
     await go(to);
     await browser(`await p.waitForFunction(() => document.body.innerText.length > 20);`);
     await fits(`${name} on a phone`);
     await shot(`11-phone-${name.toLowerCase().replaceAll(' ', '-')}`);
   }
+  await go('/look-back?view=day');
+  await click('Add time');
+  await fill('Minutes', '176');
+  await click('Done');
+  await says('a full day waits to be reviewed', 'Review 3 h 2 min unsaved');
+  await fits('A full day on a phone');
   await go('/');
   await click('Add time');
   await fits('Add time on a phone');

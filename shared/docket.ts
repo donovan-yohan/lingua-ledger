@@ -135,6 +135,12 @@ export const weekOf = (day: string, weekStartsOn: 0 | 1): string[] => {
   return Array.from({ length: 7 }, (_, index) => shiftDay(first, index));
 };
 
+/** Every date in the month holding this day. */
+export const monthOf = (day: string): string[] => {
+  const first = `${day.slice(0, 7)}-01`;
+  return Array.from({ length: 31 }, (_, index) => shiftDay(first, index)).filter((date) => date.startsWith(day.slice(0, 7)));
+};
+
 export const entrySeconds = ({ intervals, correction }: Pick<Entry, 'intervals' | 'correction'>, now: number): number => {
   const timed = intervals.reduce((total, { id, startedAt, endedAt }) => {
     const from = correction?.taps.includes(id) ? Math.max(startedAt, correction.at) : startedAt;

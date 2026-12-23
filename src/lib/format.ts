@@ -26,10 +26,24 @@ export const duration = (seconds: number): string => {
   return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
 };
 
+/** 45m, 2h, 2h 5m, where there is no room for more. */
+export const brief = (seconds: number): string => {
+  const minutes = Math.round(seconds / 60);
+  return [minutes >= 60 && `${Math.floor(minutes / 60)}h`, (minutes % 60 > 0 || minutes === 0) && `${minutes % 60}m`].filter(Boolean).join(' ');
+};
+
 const noon = (day: string): Date => new Date(`${day}T12:00:00`);
 export const longDay = (day: string): string =>
   noon(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 export const shortDay = (day: string): string => noon(day).toLocaleDateString(undefined, { weekday: 'short' });
+export const monthName = (day: string): string => noon(day).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+export const hourName = (hour: number): string =>
+  new Date(2026, 0, 1, hour % 24).toLocaleTimeString(undefined, { hour: 'numeric' });
+const hourAndMinute = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+/** 8:40 – 9:15 AM, however this place writes it. */
+export const timeRange = (from: number, to: number): string =>
+  // Across midnight the built-in range spells out both dates.
+  new Date(from).toDateString() === new Date(to).toDateString() ? hourAndMinute.formatRange(from, to) : `${timeOfDay(from)} – ${timeOfDay(to)}`;
 export const timeOfDay = (at: number): string =>
   new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
