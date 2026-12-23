@@ -1,5 +1,7 @@
 import { learnerHeader } from './api.ts';
-import { applyOp, Refused, type Docket, type DocketOp, type Entry, type OpResult } from '../../shared/docket.ts';
+import {
+  applyOp, latest, Refused, stamp, type Change, type Docket, type DocketOp, type Entry, type OpResult,
+} from '../../shared/docket.ts';
 
 export type SyncState = 'synced' | 'saving' | 'offline' | 'signed-out';
 
@@ -19,7 +21,8 @@ interface QueuedOp {
 export interface DocketStore {
   getView: () => DocketView;
   subscribe: (listener: () => void) => () => void;
-  send: (...ops: DocketOp[]) => void;
+  /** Give `at` only for something that happened earlier than now. */
+  send: (...changes: Change[]) => void;
   dismissRefusal: () => void;
   /** Server-corrected time in epoch milliseconds. */
   now: () => number;
@@ -38,10 +41,10 @@ export interface DocketStoreOptions {
 const POLL_MS = 4000;
 const BATCH = 50;
 
-const optimistic = (entries: Entry[], queue: QueuedOp[], now: number): Entry[] =>
-  queue.reduce((current, { op }) => {
+const optimistic = (entries: Entry[], ops: DocketOp[]): Entry[] =>
+  ops.reduce((current, op) => {
     try {
-      return applyOp(current, op, now);
+      return applyOp(current, op);
     } catch (error) {
       if (error instanceof Refused) return current;
       throw error;
@@ -81,8 +84,9 @@ export const createDocketStore = ({
   const listeners = new Set<() => void>();
   const now = (): number => clock() + offset;
 
+  const expected = (): Entry[] => optimistic(docket?.entries ?? [], queue.map((item) => item.op));
   const buildView = (): DocketView => ({
-    entries: optimistic(docket?.entries ?? [], queue, now()).filter((entry) => entry.removedAt === null),
+    entries: expected().filter((entry) => entry.status !== 'removed'),
     sync,
     refusal,
     loaded: docket !== null,
@@ -103,8 +107,9 @@ export const createDocketStore = ({
     }
   };
   const mergeQueue = (): void => {
-    const known = new Set(queue.map((item) => item.key));
-    queue = [...queue, ...read<QueuedOp[]>(queueKey, []).filter((item) => !known.has(item.key))];
+    const shared = read<QueuedOp[]>(queueKey, []);
+    const known = new Set(shared.map((item) => item.key));
+    queue = [...shared, ...queue.filter((item) => !known.has(item.key))];
   };
   const accept = (next: Docket): void => {
     offset = next.now - clock();
@@ -171,8 +176,14 @@ export const createDocketStore = ({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    send: (...ops) => {
-      const added = ops.map((op) => ({ key: crypto.randomUUID(), op }));
+    send: (...changes) => {
+      let entries = expected();
+      const added = changes.map((change) => {
+        // The server's clock is only known to within a reply's delay. Never step behind what is already recorded.
+        const op = stamp(entries, change, Math.max(now(), latest(entries) + 1));
+        entries = optimistic(entries, [op]);
+        return { key: crypto.randomUUID(), op };
+      });
       saveQueue((queued) => [...queued, ...added]);
       sync = 'saving';
       publish();

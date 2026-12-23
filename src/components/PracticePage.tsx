@@ -86,6 +86,7 @@ export const PracticePage = ({ night }: { night: boolean }) => {
   const { open, view, today, now, current, running, pause } = usePractice();
   const navigate = useNavigate();
   const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const edited = open.find((entry) => entry.id === editing);
   const rows = open.filter((entry) => entry.day === today);
@@ -126,13 +127,15 @@ export const PracticePage = ({ night }: { night: boolean }) => {
           <Rows entries={open.filter((entry) => entry.day === day)} onEdit={(entry) => setEditing(entry.id)} />
         </section>
       ))}
-      {total > 0 && (
-        <footer className="spread">
-          <strong>{duration(total)} today</strong>
-          {rows.length > 0 && <Button icon="check" look="outline" onClick={() => review(today)}>Review day</Button>}
-        </footer>
-      )}
+      <footer className="spread">
+        {total > 0 ? <strong>{duration(total)} today</strong> : <span />}
+        <div className="line">
+          <Button icon="plus" onClick={() => setAdding(true)}>Add time</Button>
+          {total > 0 && rows.length > 0 && <Button icon="check" look="outline" onClick={() => review(today)}>Review day</Button>}
+        </div>
+      </footer>
       {edited && <EntryDialog key={edited.id} entry={edited} day={today} onClose={() => setEditing(null)} />}
+      {adding && <EntryDialog day={today} onClose={() => setAdding(false)} />}
     </div>
   );
 };

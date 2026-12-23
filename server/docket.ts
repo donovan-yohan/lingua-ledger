@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import {
-  ACTIVITIES, applyOp, Refused, type Docket, type DocketOp, type Entry, type OpResult,
+  ACTIVITIES, applyOp, newEntry, Refused, settle, type Docket, type DocketOp, type Entry, type OpResult,
 } from '../shared/docket.ts';
 import { transaction, type Db } from './db.ts';
 
 export const id = z.string().min(1).max(80);
 export const time = z.number().int().positive();
-export const seconds = z.number().int().min(-31_536_000).max(31_536_000);
+export const seconds = z.number().int().min(0).max(31_536_000);
+export const tapIds = z.array(id).max(5000);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
@@ -25,18 +26,19 @@ export const details = z.strictObject({
 });
 
 const op = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('start'), entryId: id, intervalId: id, at: time, details }),
-  z.strictObject({ type: z.literal('resume'), entryId: id, intervalId: id, at: time }),
-  z.strictObject({ type: z.literal('pause'), intervalId: id, at: time }),
-  z.strictObject({ type: z.literal('add'), entryId: id, seconds: seconds.min(1), details }),
+  z.strictObject({ type: z.literal('start'), entryId: id, intervalId: id, at: time, stops: tapIds, details }),
+  z.strictObject({ type: z.literal('resume'), entryId: id, intervalId: id, at: time, stops: tapIds }),
+  z.strictObject({ type: z.literal('pause'), at: time, stops: tapIds }),
+  z.strictObject({ type: z.literal('add'), entryId: id, at: time, seconds: seconds.min(1), details }),
   z.strictObject({
     type: z.literal('edit'),
     entryId: id,
-    patch: details.partial().extend({ adjustSeconds: seconds.optional() }),
+    at: time,
+    patch: details.partial().extend({ correction: z.strictObject({ seconds, taps: tapIds }).optional() }),
   }),
-  z.strictObject({ type: z.literal('remove'), entryId: id, at: time }),
-  z.strictObject({ type: z.literal('restore'), entryId: id }),
-  z.strictObject({ type: z.literal('file'), entryIds: z.array(id).min(1).max(500), at: time }),
+  z.strictObject({ type: z.literal('remove'), entryId: id, at: time, stops: tapIds }),
+  z.strictObject({ type: z.literal('restore'), entryId: id, at: time }),
+  z.strictObject({ type: z.literal('file'), entryIds: z.array(id).min(1).max(500), at: time, stops: tapIds }),
 ]) satisfies z.ZodType<DocketOp>;
 
 interface EntryRow {
@@ -47,17 +49,18 @@ interface EntryRow {
   link: string;
   languages: string;
   day: string;
-  adjust_seconds: number;
   created_at: number;
   filed_at: number | null;
   removed_at: number | null;
+  correction: string | null;
+  halts: string;
+  chosen_at: string;
 }
-interface IntervalRow {
+interface TapRow {
   id: string;
   entry_id: string;
   started_at: number;
-  ended_at: number | null;
-  provisional: number;
+  stopped_at: number | null;
 }
 
 export const docketVersion = (db: Db, userId: string): number =>
@@ -68,60 +71,48 @@ export const readEntries = (db: Db, userId: string): Entry[] => {
   const rows = db
     .prepare('SELECT * FROM entries WHERE user_id = ? ORDER BY created_at, id')
     .all(userId) as unknown as EntryRow[];
-  const intervals = db
-    .prepare('SELECT id, entry_id, started_at, ended_at, provisional FROM intervals WHERE user_id = ? ORDER BY started_at, id')
-    .all(userId) as unknown as IntervalRow[];
-  const byEntry = Map.groupBy(intervals, (interval) => interval.entry_id);
-  return rows.map((row) => ({
-    id: row.id,
-    activity: row.activity,
-    title: row.title,
-    note: row.note,
-    link: row.link,
-    languages: JSON.parse(row.languages) as Entry['languages'],
-    day: row.day,
-    status: row.filed_at === null ? 'open' : 'filed',
-    adjustSeconds: row.adjust_seconds,
-    createdAt: row.created_at,
-    filedAt: row.filed_at,
-    removedAt: row.removed_at,
-    intervals: (byEntry.get(row.id) ?? []).map((interval) => ({
-      id: interval.id,
-      startedAt: interval.started_at,
-      endedAt: interval.ended_at,
-      provisional: interval.provisional === 1,
-    })),
-  }));
+  const taps = db
+    .prepare('SELECT id, entry_id, started_at, stopped_at FROM taps WHERE user_id = ? ORDER BY started_at, id')
+    .all(userId) as unknown as TapRow[];
+  const byEntry = Map.groupBy(taps, (tap) => tap.entry_id);
+  return settle(rows.map((row) =>
+    newEntry(row.id, { ...row, languages: JSON.parse(row.languages) as Entry['languages'] }, row.created_at, {
+      filedAt: row.filed_at,
+      removedAt: row.removed_at,
+      correction: row.correction === null ? null : (JSON.parse(row.correction) as Entry['correction']),
+      halts: JSON.parse(row.halts) as number[],
+      chosenAt: JSON.parse(row.chosen_at) as Entry['chosenAt'],
+      taps: (byEntry.get(row.id) ?? []).map((tap) => ({ id: tap.id, startedAt: tap.started_at, stoppedAt: tap.stopped_at })),
+    }),
+  ));
 };
 
+/** Removed entries are included so a device can still undo, and knows which clocks were stopped. */
 export const readDocket = (db: Db, userId: string): Docket => ({
   version: docketVersion(db, userId),
   now: Date.now(),
-  entries: readEntries(db, userId).filter((entry) => entry.removedAt === null),
+  entries: readEntries(db, userId),
 });
 
 export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => {
   const save = db.prepare(
-    `INSERT INTO entries (user_id, id, activity, title, note, link, languages, day, adjust_seconds, created_at, filed_at, removed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO entries (user_id, id, activity, title, note, link, languages, day, created_at, filed_at, removed_at, correction, halts, chosen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, id) DO UPDATE SET activity = excluded.activity, title = excluded.title, note = excluded.note,
-       link = excluded.link, languages = excluded.languages, day = excluded.day,
-       adjust_seconds = excluded.adjust_seconds, filed_at = excluded.filed_at, removed_at = excluded.removed_at`,
+       link = excluded.link, languages = excluded.languages, day = excluded.day, filed_at = excluded.filed_at,
+       removed_at = excluded.removed_at, correction = excluded.correction, halts = excluded.halts, chosen_at = excluded.chosen_at`,
   );
-  const clear = db.prepare('DELETE FROM intervals WHERE user_id = ? AND entry_id = ?');
-  const insert = db.prepare('INSERT INTO intervals (user_id, id, entry_id, started_at, ended_at, provisional) VALUES (?, ?, ?, ?, ?, ?)');
+  const saveTap = db.prepare(
+    `INSERT INTO taps (user_id, id, entry_id, started_at, stopped_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, id) DO UPDATE SET stopped_at = excluded.stopped_at`,
+  );
   for (const entry of changed) {
     save.run(
       userId, entry.id, entry.activity, entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
-      entry.day, entry.adjustSeconds, entry.createdAt, entry.filedAt, entry.removedAt,
+      entry.day, entry.createdAt, entry.filedAt, entry.removedAt, entry.correction && JSON.stringify(entry.correction),
+      JSON.stringify(entry.halts), JSON.stringify(entry.chosenAt),
     );
-    clear.run(userId, entry.id);
-  }
-  // Separate pass: the clock being stopped must leave before the new one arrives.
-  for (const entry of changed) {
-    for (const interval of entry.intervals) {
-      insert.run(userId, interval.id, entry.id, interval.startedAt, interval.endedAt, Number(interval.provisional));
-    }
+    for (const tap of entry.taps) saveTap.run(userId, tap.id, entry.id, tap.startedAt, tap.stoppedAt);
   }
 };
 
@@ -134,11 +125,12 @@ export const applyOps = (db: Db, userId: string, input: unknown[], now = Date.no
   transaction(db, () => {
     const before = readEntries(db, userId);
     let entries = before;
-    const results = input.map((candidate): OpResult => {
+    const results = input.map((candidate, index): OpResult => {
       const parsed = op.safeParse(candidate);
       if (!parsed.success) return { ok: false, error: 'That change was not valid.' };
       try {
-        entries = applyOp(entries, parsed.data, now);
+        // A fast clock cannot record the future, and one device's actions stay in order.
+        entries = applyOp(entries, { ...parsed.data, at: Math.min(parsed.data.at, now - (input.length - 1 - index)) });
         return { ok: true };
       } catch (error) {
         if (error instanceof Refused) return { ok: false, error: error.message };

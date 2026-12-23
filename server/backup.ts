@@ -1,8 +1,10 @@
 import { z } from 'zod';
-import { ACTIVITIES, entrySeconds, type Entry } from '../shared/docket.ts';
+import {
+  ACTIVITIES, chosenNow, DAY_STARTS_AT_HOUR, entrySeconds, newEntry, settle, shiftDay, stopped, type Entry,
+} from '../shared/docket.ts';
 import type { BackupPreview, Settings } from '../shared/settings.ts';
 import { transaction, type Db } from './db.ts';
-import { details, id, readEntries, seconds, time, writeEntries } from './docket.ts';
+import { details, id, readEntries, seconds, tapIds, time, writeEntries } from './docket.ts';
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const settingsSchema = z.strictObject({
@@ -31,14 +33,12 @@ const current = z.object({
   entries: z.array(
     details.extend({
       id,
-      status: z.enum(['open', 'filed']),
-      adjustSeconds: seconds,
       createdAt: time,
       filedAt: time.nullable(),
-      intervals: z.array(
-        z.strictObject({ id, startedAt: time, endedAt: time.nullable(), provisional: z.boolean() }).refine(
-          (interval) => interval.endedAt === null || interval.endedAt >= interval.startedAt,
-          'An interval ends before it starts',
+      correction: z.strictObject({ seconds, at: time, taps: tapIds }).nullable(),
+      taps: z.array(
+        z.strictObject({ id, startedAt: time, stoppedAt: time }).refine(
+          (tap) => tap.stoppedAt >= tap.startedAt, 'A clock stops before it starts',
         ),
       ),
     }),
@@ -90,11 +90,15 @@ export interface Backup {
 /** A file problem worth showing to the person who chose it. */
 export class BackupError extends Error {}
 
+/** The study day in the learner's zone. The server's own zone never matters. */
 const dayIn = (zone: string, value: string): string => {
   try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(new Date(value));
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit',
+    }).formatToParts(new Date(value));
+    const part = (type: string): string => parts.find((candidate) => candidate.type === type)!.value;
+    const date = `${part('year')}-${part('month')}-${part('day')}`;
+    return Number(part('hour')) < DAY_STARTS_AT_HOUR ? shiftDay(date, -1) : date;
   } catch {
     throw new BackupError('Your time zone could not be read.');
   }
@@ -103,45 +107,33 @@ const dayIn = (zone: string, value: string): string => {
 const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => {
   const media = new Map(file.media.map((item) => [item.id, item]));
   const link = (value: string | undefined): string => details.shape.link.safeParse(value ?? '').data ?? '';
-  const base = { adjustSeconds: 0, intervals: [], removedAt: null } satisfies Partial<Entry>;
   const entries: Entry[] = file.activityLogs
     // An old file could hold other people's records. Only its owner's come across.
     .filter((log) => log.profileId === file.currentProfileId)
     .map((log) => {
       const at = Date.parse(log.occurredAt);
       const item = media.get(log.mediaId ?? '');
-      return {
-        ...base,
-        id: log.id,
+      return newEntry(log.id, {
         activity: log.category,
         title: (log.action || item?.title || '').trim().slice(0, 200),
         note: (log.note ?? '').slice(0, 5000),
         link: link(item?.sourceUrl),
         languages: log.languageAllocations.map((share) => ({ id: share.languageId, weight: share.minutes })),
         day: dayIn(zone, log.occurredAt),
-        status: 'filed',
-        adjustSeconds: Math.round(log.durationMinutes * 60),
-        createdAt: at,
-        filedAt: at,
-      };
+      }, at, { filedAt: at, correction: { seconds: Math.round(log.durationMinutes * 60), at, taps: [] } });
     });
   const timer = file.activeTimer;
   if (timer && timer.accumulatedSeconds >= 1 && timer.languageIds.length > 0) {
     // Old files never said whether the clock was still running, so only counted time returns.
-    entries.push({
-      ...base,
-      id: timer.id,
+    const at = Date.parse(timer.startedAt);
+    entries.push(newEntry(timer.id, {
       activity: timer.category,
       title: timer.action.trim().slice(0, 200),
       note: '',
       link: '',
       languages: timer.languageIds.map((languageId) => ({ id: languageId, weight: 1 })),
       day: dayIn(zone, timer.startedAt),
-      status: 'open',
-      adjustSeconds: Math.round(timer.accumulatedSeconds),
-      createdAt: Date.parse(timer.startedAt),
-      filedAt: null,
-    });
+    }, at, { correction: { seconds: Math.round(timer.accumulatedSeconds), at, taps: [] } }));
   }
   const { activityLogs: _logs, activeTimer: _timer, ...archive } = file;
   return {
@@ -160,20 +152,24 @@ const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => 
 export const readBackup = (input: unknown, zone: string): Backup => {
   try {
     const old = (input as { schemaVersion?: unknown } | null)?.schemaVersion === 1;
-    const backup: Backup = old
-      ? fromFirstVersion(first.parse(input), zone)
-      : (({ settings, entries, archive }) => ({
-          settings, archive, entries: entries.map((entry) => ({ ...entry, removedAt: null })),
-        }))(current.parse(input));
+    const read = (): Backup => {
+      const { settings, archive, entries } = current.parse(input);
+      return {
+        settings, archive,
+        entries: entries.map(({ id: entryId, createdAt, filedAt, correction, taps, ...rest }) =>
+          newEntry(entryId, rest, createdAt, { filedAt, correction, taps })),
+      };
+    };
+    const file = old ? fromFirstVersion(first.parse(input), zone) : read();
+    const backup: Backup = { ...file, entries: settle(file.entries) };
     const known = new Set(backup.settings.languages.map((language) => language.id));
     if (backup.entries.some((entry) => entry.languages.some((share) => !known.has(share.id)))) {
       throw new BackupError('This file mentions a language it does not include.');
     }
-    const intervals = backup.entries.flatMap((entry) => entry.intervals.map((interval) => interval.id));
+    const taps = backup.entries.flatMap((entry) => entry.taps.map((tap) => tap.id));
     if (
       new Set(backup.entries.map((entry) => entry.id)).size !== backup.entries.length ||
-      new Set(intervals).size !== intervals.length ||
-      backup.entries.flatMap((entry) => entry.intervals).filter((interval) => interval.endedAt === null).length > 1
+      new Set(taps).size !== taps.length
     ) {
       throw new BackupError('This file has repeated entries.');
     }
@@ -206,27 +202,28 @@ export const readSettings = (db: Db, userId: string): { revision: number; settin
   return row ? { revision: row.revision, settings: JSON.parse(row.value) as Settings } : { revision: 0, settings: null };
 };
 
-export const exportBackup = (db: Db, userId: string) => {
+/** A finished copy. A clock still running is stopped in the file, or it would keep counting there. */
+export const exportBackup = (db: Db, userId: string, now = Date.now()) => {
   const row = db.prepare('SELECT archive FROM settings WHERE user_id = ?').get(userId) as
     | { archive: string | null }
     | undefined;
   return {
     format: 'lingua-ledger',
     version: 2,
-    exportedAt: new Date().toISOString(),
+    exportedAt: new Date(now).toISOString(),
     settings: readSettings(db, userId).settings,
-    entries: readEntries(db, userId)
-      .filter((entry) => entry.removedAt === null)
-      .map(({ removedAt: _removed, ...entry }) => entry),
+    entries: stopped(readEntries(db, userId), now)
+      .filter((entry) => entry.status !== 'removed')
+      .map(({ removedAt: _removed, chosenAt: _chosen, halts: _halts, status: _status, intervals: _intervals, ...entry }) => entry),
     archive: row?.archive ? (JSON.parse(row.archive) as Record<string, unknown>) : null,
   };
 };
 
 /** Replace everything this learner has, or nothing at all. */
-export const restoreBackup = (db: Db, userId: string, { settings, entries, archive }: Backup): void =>
+export const restoreBackup = (db: Db, userId: string, { settings, entries, archive }: Backup, now = Date.now()): void =>
   transaction(db, () => {
     db.prepare('DELETE FROM entries WHERE user_id = ?').run(userId);
-    writeEntries(db, userId, entries);
+    writeEntries(db, userId, chosenNow(entries, now));
     db.prepare(
       `INSERT INTO settings (user_id, revision, value, archive) VALUES (?, 1, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, value = excluded.value, archive = excluded.archive`,

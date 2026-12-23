@@ -13,16 +13,32 @@ export const directionOf = (activity: Activity): Direction => {
   return 'study';
 };
 
-/** Epoch milliseconds. A null end means the clock is running. */
+/**
+ * One press of start or resume, exactly as it happened, in epoch milliseconds.
+ * A null stop means the learner has not stopped it.
+ */
+export interface Tap {
+  id: string;
+  startedAt: number;
+  stoppedAt: number | null;
+}
+
+/** A stretch of counted time, worked out from everyone's taps by settle. A null end is running. */
 export interface Interval {
+  /** The tap it came from. Another device's practice can split one tap into several stretches. */
   id: string;
   startedAt: number;
   endedAt: number | null;
-  /**
-   * The end was imposed by later practice that was already known, not chosen by
-   * the learner. Their own pause or switch may still arrive and move it earlier.
-   */
-  provisional: boolean;
+}
+
+/**
+ * "This came to 15 minutes", said at a moment by someone who had seen these
+ * taps. Time they had not seen, or that came later, is added to it.
+ */
+export interface Correction {
+  seconds: number;
+  at: number;
+  taps: string[];
 }
 
 /** Weights are relative, so a 25/20 bilingual hour stays 25/20 after a correction. */
@@ -42,16 +58,25 @@ export interface EntryDetails {
   day: string;
 }
 
+/** Values where the learner's latest choice wins, however late an older one arrives. */
+const CHOICES = ['activity', 'title', 'note', 'link', 'languages', 'day', 'correction', 'removedAt'] as const;
+type Choice = (typeof CHOICES)[number];
+
 export interface Entry extends EntryDetails {
   id: string;
-  status: 'open' | 'filed';
-  /** Correction added to the timed intervals. A hand-written entry has only this. */
-  adjustSeconds: number;
-  intervals: Interval[];
   createdAt: number;
+  taps: Tap[];
+  /** Moments the whole entry was stopped, by saving or removing it. */
+  halts: number[];
+  correction: Correction | null;
+  /** When it was last saved or removed. Practice after that moment reopens it. */
   filedAt: number | null;
-  /** Kept so a late, repeated action cannot bring a removed entry back. */
   removedAt: number | null;
+  /** When each choice was made. */
+  chosenAt: Partial<Record<Choice, number>>;
+  /** Worked out by settle. */
+  status: 'open' | 'filed' | 'removed';
+  intervals: Interval[];
 }
 
 export interface Docket {
@@ -61,16 +86,24 @@ export interface Docket {
   entries: Entry[];
 }
 
-/** Every operation can be sent again safely: ids are made by the client. */
+/**
+ * Something the learner did. Operations can arrive late, twice, or in a
+ * different order from another device's, and the docket comes out the same.
+ * `stops` names every clock the device knew about and meant to stop.
+ */
 export type DocketOp =
-  | { type: 'start'; entryId: string; intervalId: string; at: number; details: EntryDetails }
-  | { type: 'resume'; entryId: string; intervalId: string; at: number }
-  | { type: 'pause'; intervalId: string; at: number }
-  | { type: 'add'; entryId: string; seconds: number; details: EntryDetails }
-  | { type: 'edit'; entryId: string; patch: Partial<EntryDetails> & { adjustSeconds?: number } }
-  | { type: 'remove'; entryId: string; at: number }
-  | { type: 'restore'; entryId: string }
-  | { type: 'file'; entryIds: string[]; at: number };
+  | { type: 'start'; entryId: string; intervalId: string; at: number; stops: string[]; details: EntryDetails }
+  | { type: 'resume'; entryId: string; intervalId: string; at: number; stops: string[] }
+  | { type: 'pause'; at: number; stops: string[] }
+  | { type: 'add'; entryId: string; at: number; seconds: number; details: EntryDetails }
+  | { type: 'edit'; entryId: string; at: number; patch: Partial<EntryDetails> & { correction?: Omit<Correction, 'at'> } }
+  | { type: 'remove'; entryId: string; at: number; stops: string[] }
+  | { type: 'restore'; entryId: string; at: number }
+  | { type: 'file'; entryIds: string[]; at: number; stops: string[] };
+
+type Unstamped<Op> = Op extends DocketOp ? Omit<Op, 'at' | 'stops'> & { at?: number } : never;
+/** An operation before the device adds when it happened and what it stopped. */
+export type Change = Unstamped<DocketOp>;
 
 export interface OpResult {
   ok: boolean;
@@ -102,16 +135,13 @@ export const weekOf = (day: string, weekStartsOn: 0 | 1): string[] => {
   return Array.from({ length: 7 }, (_, index) => shiftDay(first, index));
 };
 
-export const timedSeconds = (entry: Pick<Entry, 'intervals'>, now: number): number =>
-  entry.intervals.reduce(
-    (total, interval) => total + Math.max(0, (interval.endedAt ?? now) - interval.startedAt) / 1000,
-    0,
-  );
-
-export const entrySeconds = (
-  entry: Pick<Entry, 'intervals' | 'adjustSeconds'>,
-  now: number,
-): number => Math.max(0, Math.round(timedSeconds(entry, now) + entry.adjustSeconds));
+export const entrySeconds = ({ intervals, correction }: Pick<Entry, 'intervals' | 'correction'>, now: number): number => {
+  const timed = intervals.reduce((total, { id, startedAt, endedAt }) => {
+    const from = correction?.taps.includes(id) ? Math.max(startedAt, correction.at) : startedAt;
+    return total + Math.max(0, (endedAt ?? now) - from) / 1000;
+  }, 0);
+  return Math.round(timed + (correction?.seconds ?? 0));
+};
 
 export const runningInterval = (entry: Pick<Entry, 'intervals'>): Interval | undefined =>
   entry.intervals.find((interval) => interval.endedAt === null);
@@ -144,110 +174,181 @@ export const totalsFor = (entries: readonly Entry[], languageId: string | 'all',
 /** A refusal the learner can act on. Anything else is a fault. */
 export class Refused extends Error {}
 
-/** End matching intervals no later than this. Never extends one that already ended. */
-const stopClock = (entries: readonly Entry[], at: number, matches: (interval: Interval, entry: Entry) => boolean): Entry[] =>
-  entries.map((entry) => {
-    const ends = (interval: Interval): boolean =>
-      (interval.endedAt === null || interval.endedAt > at) && matches(interval, entry);
-    if (!entry.intervals.some(ends)) return entry;
-    return {
-      ...entry,
-      intervals: entry.intervals.map((interval) =>
-        ends(interval) ? { ...interval, endedAt: Math.max(interval.startedAt, at), provisional: false } : interval,
-      ),
-    };
-  });
-
-const isLive = (interval: Interval): boolean => interval.endedAt === null || interval.provisional;
-
-const startClock = (entries: readonly Entry[], entryId: string, intervalId: string, requestedAt: number): Entry[] => {
-  const owner = entries.find((entry) => entry.id === entryId);
-  if (owner?.status !== 'open' || owner.removedAt !== null || entries.some((entry) => entry.intervals.some((interval) => interval.id === intervalId))) return [...entries];
-
-  let at = requestedAt;
-  const next = stopClock(entries, at, (interval) => isLive(interval) && interval.startedAt <= at);
-  // Each minute counts once, even when an offline device reports late: begin
-  // after whatever already covers this moment and stop where the next begins.
-  const others = next
-    .filter((entry) => entry.removedAt === null)
-    .flatMap((entry) => entry.intervals.filter((interval) => interval.endedAt !== interval.startedAt))
-    .sort((left, right) => left.startedAt - right.startedAt);
-  for (const other of others) {
-    if (other.startedAt <= at && other.endedAt !== null && other.endedAt > at) at = other.endedAt;
-  }
-  const endedAt = others.find((other) => other.startedAt >= at)?.startedAt ?? null;
-  return next.map((entry) =>
-    entry.id === entryId
-      ? {
-          ...entry,
-          intervals: [...entry.intervals, { id: intervalId, startedAt: at, endedAt, provisional: endedAt !== null }].sort(
-            (left, right) => left.startedAt - right.startedAt,
-          ),
-        }
-      : entry,
-  );
+/**
+ * When a tap's clock stopped, or Infinity while it runs. Starting the same
+ * entry again replaces a clock nobody stopped, but never shortens a real stop.
+ */
+const endOf = (tap: Tap, { halts, taps }: Entry): number => {
+  const stop = Math.min(tap.stoppedAt ?? Infinity, ...halts.filter((at) => at >= tap.startedAt));
+  return stop < Infinity
+    ? Math.max(tap.startedAt, stop)
+    : Math.min(Infinity, ...taps.map((other) => other.startedAt).filter((at) => at > tap.startedAt));
 };
 
-const createEntry = (entries: readonly Entry[], id: string, details: EntryDetails, adjustSeconds: number, createdAt: number): Entry[] =>
-  entries.some((entry) => entry.id === id)
-    ? [...entries]
-    : [
-        ...entries,
-        { ...details, title: details.title.trim(), id, status: 'open', adjustSeconds, intervals: [], createdAt, filedAt: null, removedAt: null },
-      ];
+const statusOf = ({ taps, filedAt, removedAt }: Entry): Entry['status'] => {
+  const last = Math.max(0, ...taps.map((tap) => tap.startedAt));
+  if (removedAt !== null && removedAt >= last) return 'removed';
+  return filedAt !== null && filedAt >= last ? 'filed' : 'open';
+};
 
 /**
- * The one set of docket rules. The browser runs it to respond at once and work
- * offline; the server runs it again and its answer wins. Entries that did not
+ * Work out status and counted time from the taps. Where two devices overlap,
+ * the clock started last has the minute and the other keeps what is left, so
+ * no minute counts twice and at most one clock runs. Entries that did not
  * change keep their identity.
  */
-export const applyOp = (entries: readonly Entry[], op: DocketOp, now: number): Entry[] => {
-  /** A device may deliver an old action late, but never one from the future. */
-  const past = (at: number): number => Math.min(at, now);
+export const settle = (entries: readonly Entry[]): Entry[] => {
+  const status = new Map(entries.map((entry) => [entry, statusOf(entry)]));
+  const counted = new Map(entries.map((entry) => [entry, [] as Interval[]]));
+  const spans = entries
+    .filter((entry) => status.get(entry) !== 'removed')
+    .flatMap((entry) => entry.taps.map((tap) => ({ entry, id: tap.id, start: tap.startedAt, end: endOf(tap, entry) })))
+    .filter((span) => span.end > span.start)
+    .sort((a, b) => b.start - a.start || (a.id < b.id ? 1 : -1));
+  /** Time already taken by later starts, earliest on top. */
+  const taken: { start: number; end: number }[] = [];
+  for (const { entry, id, start, end } of spans) {
+    const own = counted.get(entry)!;
+    const count = (from: number, to: number): void => {
+      if (to > from) own.push({ id, startedAt: from, endedAt: to === Infinity ? null : to });
+    };
+    let from = start;
+    for (let next = taken.at(-1); next && next.start < end; next = taken.at(-1)) {
+      count(from, next.start);
+      from = Math.max(from, next.end);
+      taken.pop();
+    }
+    count(from, end);
+    taken.push({ start, end: Math.max(from, end) });
+  }
+  return entries.map((entry) => {
+    const intervals = counted.get(entry)!.sort((a, b) => a.startedAt - b.startedAt);
+    const same =
+      status.get(entry) === entry.status &&
+      intervals.length === entry.intervals.length &&
+      intervals.every(({ id, startedAt, endedAt }, index) => {
+        const old = entry.intervals[index];
+        return id === old.id && startedAt === old.startedAt && endedAt === old.endedAt;
+      });
+    return same ? entry : { ...entry, status: status.get(entry)!, intervals };
+  });
+};
+
+/** The same docket with every clock stopped by this moment, for a copy that will be opened later. */
+export const stopped = (entries: readonly Entry[], at: number): Entry[] =>
+  settle(entries.map((entry) => ({
+    ...entry,
+    halts: [],
+    taps: entry.taps.map((tap) => ({ ...tap, stoppedAt: Math.max(tap.startedAt, Math.min(endOf(tap, entry), at)) })),
+  })));
+
+export const newEntry = (
+  id: string,
+  { activity, title, note, link, languages, day }: EntryDetails,
+  createdAt: number,
+  known: Partial<Entry> = {},
+): Entry => ({
+  id, activity, title: title.trim(), note, link, languages, day, createdAt,
+  taps: [], halts: [], correction: null, filedAt: null, removedAt: null, chosenAt: {}, status: 'open', intervals: [], ...known,
+});
+
+/** Entries whose choices were all made now, so older edits still in flight cannot undo them. */
+export const chosenNow = (entries: readonly Entry[], at: number): Entry[] =>
+  entries.map((entry) => ({ ...entry, chosenAt: Object.fromEntries(CHOICES.map((choice) => [choice, at])) }));
+
+/** The one set of docket rules. The browser runs it to respond at once and work offline; the server's answer wins. */
+export const applyOp = (entries: readonly Entry[], op: DocketOp): Entry[] => {
   const find = (id: string): Entry => {
     const entry = entries.find((candidate) => candidate.id === id);
     if (!entry) throw new Refused('That entry no longer exists.');
     return entry;
   };
-  const update = (from: readonly Entry[], id: string, patch: Partial<Entry>): Entry[] =>
-    from.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry));
+  const known = (id: string): boolean => entries.some((entry) => entry.id === id);
+  const update = (ids: string[], change: (entry: Entry) => Partial<Entry>): Entry[] =>
+    entries.map((entry) => (ids.includes(entry.id) ? { ...entry, ...change(entry) } : entry));
+  /** Of two stops for one clock, the earlier is when the learner really stopped. */
+  const finish = (next: readonly Entry[], stops: string[] = []): Entry[] =>
+    settle(next.map((entry) =>
+      entry.taps.some((tap) => stops.includes(tap.id) && (tap.stoppedAt ?? Infinity) > op.at)
+        ? {
+            ...entry,
+            taps: entry.taps.map((tap) =>
+              stops.includes(tap.id) ? { ...tap, stoppedAt: Math.min(tap.stoppedAt ?? Infinity, op.at) } : tap),
+          }
+        : entry,
+    ));
+  const tap = (intervalId: string): Tap => ({ id: intervalId, startedAt: op.at, stoppedAt: null });
+  const choose = (entry: Entry, values: Partial<Pick<Entry, Choice>>): Partial<Entry> => {
+    const newer = Object.entries(values).filter(
+      ([choice, value]) => value !== undefined && op.at >= (entry.chosenAt[choice as Choice] ?? 0),
+    );
+    return {
+      ...Object.fromEntries(newer),
+      chosenAt: { ...entry.chosenAt, ...Object.fromEntries(newer.map(([choice]) => [choice, op.at])) },
+    };
+  };
+  const halted = (entry: Entry): number[] => [...new Set([...entry.halts, op.at])].sort((a, b) => a - b);
 
   switch (op.type) {
     case 'start':
-      return startClock(
-        createEntry(entries, op.entryId, op.details, 0, past(op.at)), op.entryId, op.intervalId, past(op.at),
-      );
-    case 'resume': {
-      const entry = find(op.entryId);
-      if (entry.removedAt !== null) throw new Refused('That entry was removed.');
-      if (entry.status === 'filed') {
-        if (entry.intervals.some((interval) => interval.id === op.intervalId)) return [...entries];
-        throw new Refused('That entry is already saved. Start a new one.');
-      }
-      return startClock(entries, op.entryId, op.intervalId, past(op.at));
-    }
+      return known(op.entryId)
+        ? finish(entries, op.stops)
+        : finish([...entries, newEntry(op.entryId, op.details, op.at, { taps: [tap(op.intervalId)] })], op.stops);
+    case 'resume':
+      find(op.entryId);
+      return entries.some((entry) => entry.taps.some(({ id }) => id === op.intervalId))
+        ? finish(entries, op.stops)
+        : finish(update([op.entryId], (entry) => ({ taps: [...entry.taps, tap(op.intervalId)] })), op.stops);
     case 'pause':
-      return stopClock(entries, past(op.at), (interval) => interval.id === op.intervalId);
+      return finish(entries, op.stops);
     case 'add':
-      return createEntry(entries, op.entryId, op.details, op.seconds, now);
-    case 'edit':
-      return update(entries, find(op.entryId).id, {
-        ...op.patch,
-        ...(op.patch.title === undefined ? {} : { title: op.patch.title.trim() }),
-      });
-    case 'remove':
-      if (find(op.entryId).removedAt !== null) return [...entries];
-      return update(stopClock(entries, past(op.at), (interval, entry) => interval.endedAt === null && entry.id === op.entryId), op.entryId, { removedAt: now });
-    case 'restore':
-      return update(entries, find(op.entryId).id, { removedAt: null });
-    case 'file': {
-      const ids = new Set(op.entryIds);
-      op.entryIds.forEach(find);
-      return stopClock(entries, past(op.at), (interval, entry) => interval.endedAt === null && ids.has(entry.id)).map((entry) =>
-        ids.has(entry.id) && entry.status === 'open' && entry.removedAt === null
-          ? { ...entry, status: 'filed', filedAt: now }
-          : entry,
-      );
+      return known(op.entryId)
+        ? [...entries]
+        : settle([...entries, newEntry(op.entryId, op.details, op.at, { correction: { seconds: op.seconds, at: op.at, taps: [] } })]);
+    case 'edit': {
+      const { correction, title, ...rest } = op.patch;
+      find(op.entryId);
+      return settle(update([op.entryId], (entry) =>
+        choose(entry, { ...rest, title: title?.trim(), correction: correction && { ...correction, at: op.at } })));
     }
+    case 'remove':
+      find(op.entryId);
+      return finish(update([op.entryId], (entry) => ({ ...choose(entry, { removedAt: op.at }), halts: halted(entry) })), op.stops);
+    case 'restore':
+      find(op.entryId);
+      return settle(update([op.entryId], (entry) => choose(entry, { removedAt: null })));
+    case 'file':
+      op.entryIds.forEach(find);
+      return finish(
+        update(op.entryIds, (entry) => ({ filedAt: Math.max(entry.filedAt ?? 0, op.at), halts: halted(entry) })), op.stops,
+      );
+  }
+};
+
+/** The latest moment anything here happened. A device's next action must come after what it has seen. */
+export const latest = (entries: readonly Entry[]): number =>
+  entries.reduce(
+    (max, entry) => Math.max(
+      max, entry.createdAt, ...entry.halts, ...Object.values(entry.chosenAt),
+      ...entry.taps.flatMap((tap) => [tap.startedAt, tap.stoppedAt ?? 0]),
+    ),
+    0,
+  );
+
+/** Record when a change happened and which clocks it stops, from what this device can see. */
+export const stamp = (entries: readonly Entry[], change: Change, at: number): DocketOp => {
+  const live = entries.flatMap((entry) => entry.taps.filter((tap) => endOf(tap, entry) === Infinity).map((tap) => tap.id));
+  const running = entries.find((entry) => runningInterval(entry))?.id;
+  const moment = change.at ?? at;
+  switch (change.type) {
+    case 'start': case 'resume': case 'pause':
+      return { ...change, at: moment, stops: live };
+    // Putting away the running entry means nothing should run. Any other leaves the clock alone.
+    case 'remove':
+      return { ...change, at: moment, stops: change.entryId === running ? live : [] };
+    case 'file':
+      return { ...change, at: moment, stops: running && change.entryIds.includes(running) ? live : [] };
+    default:
+      return { ...change, at: moment };
   }
 };

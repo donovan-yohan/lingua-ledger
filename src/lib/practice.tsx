@@ -2,7 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode,
 } from 'react';
 import {
-  entrySeconds, runningInterval, studyDay, timedSeconds, type Activity, type Entry, type EntryDetails, type Interval,
+  entrySeconds, runningInterval, studyDay, type Activity, type Entry, type EntryDetails, type Interval,
 } from '../../shared/docket.ts';
 import type { Language, Settings } from '../../shared/settings.ts';
 import { createDocketStore, type DocketView } from './docketStore';
@@ -70,7 +70,7 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
 
   const begin = useCallback(
     (details: EntryDetails) =>
-      store.send({ type: 'start', entryId: newId(), intervalId: newId(), at: store.now(), details }),
+      store.send({ type: 'start', entryId: newId(), intervalId: newId(), details }),
     [store],
   );
 
@@ -84,7 +84,7 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
     resume: (entry) => {
       const day = studyDay(store.now());
       if (entry.day === day) {
-        store.send({ type: 'resume', entryId: entry.id, intervalId: newId(), at: store.now() });
+        store.send({ type: 'resume', entryId: entry.id, intervalId: newId() });
       } else {
         // Yesterday's row keeps yesterday's time. Picking it up again is a new row for today.
         const { activity, title, note, link, languages } = entry;
@@ -92,22 +92,23 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
       }
     },
     pause: () => {
-      const target = running && runningInterval(running);
-      if (target) store.send({ type: 'pause', intervalId: target.id, at: store.now() });
+      if (running) store.send({ type: 'pause' });
     },
-    edit: (entry, patch, minutes) =>
-      store.send({
-        type: 'edit',
-        entryId: entry.id,
-        patch:
-          minutes === undefined
-            ? patch
-            : { ...patch, adjustSeconds: Math.round(minutes * 60 - timedSeconds(entry, store.now())) },
-      }),
+    edit: (entry, patch, minutes) => {
+      // Send only what changed here, so an untouched field cannot overwrite another device's edit.
+      const changed = Object.fromEntries(
+        Object.entries(patch).filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(entry[field as keyof EntryDetails])),
+      );
+      const correction = minutes === undefined
+        ? {}
+        : { correction: { seconds: Math.round(minutes * 60), taps: entry.taps.map((tap) => tap.id) } };
+      const all = { ...changed, ...correction };
+      if (Object.keys(all).length > 0) store.send({ type: 'edit', entryId: entry.id, patch: all });
+    },
     add: (details, minutes) =>
       store.send({ type: 'add', entryId: newId(), seconds: Math.round(minutes * 60), details }),
     remove: (entry) => {
-      store.send({ type: 'remove', entryId: entry.id, at: store.now() });
+      store.send({ type: 'remove', entryId: entry.id });
       setLastRemoved(entry);
     },
     undoRemove: () => {
@@ -119,8 +120,8 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
       const worked = entries.filter((entry) => entrySeconds(entry, at) > 0);
       const untouched = entries.filter((entry) => entrySeconds(entry, at) === 0);
       store.send(
-        ...untouched.map((entry) => ({ type: 'remove', entryId: entry.id, at }) as const),
-        ...(worked.length > 0 ? [{ type: 'file', entryIds: worked.map((entry) => entry.id), at } as const] : []),
+        ...untouched.map((entry) => ({ type: 'remove', entryId: entry.id }) as const),
+        ...(worked.length > 0 ? [{ type: 'file', entryIds: worked.map((entry) => entry.id) } as const] : []),
       );
       setLastRemoved(null);
     },
@@ -128,7 +129,7 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
       if (interval) setAnswered({ intervalId: interval.id, at: store.now() });
     },
     stoppedAt: (at) => {
-      if (interval) store.send({ type: 'pause', intervalId: interval.id, at });
+      if (interval) store.send({ type: 'pause', at });
     },
     syncNow: () => void store.sync(),
     dismissRefusal: store.dismissRefusal,

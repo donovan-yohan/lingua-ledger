@@ -8,7 +8,7 @@ import { EntryDialog } from './EntryDialog';
 
 const Stretches = ({ entry }: { entry: Entry }) => {
   const { now } = usePractice();
-  if (entry.intervals.length === 0) return <small>Written in by hand</small>;
+  if (entry.taps.length === 0) return <small>Written in by hand</small>;
   return (
     <small>
       {entry.intervals.map((interval) => {
@@ -16,13 +16,13 @@ const Stretches = ({ entry }: { entry: Entry }) => {
         // Seconds-long taps still count in the total, but listing them is noise.
         if (end - interval.startedAt < 60_000 && entry.intervals.length > 1) return null;
         return (
-          <span key={interval.id} className={end - interval.startedAt > LONG_STRETCH ? 'stretch long' : 'stretch'}>
+          <span key={interval.startedAt} className={end - interval.startedAt > LONG_STRETCH ? 'stretch long' : 'stretch'}>
             {timeOfDay(interval.startedAt)} to {interval.endedAt === null ? 'now' : timeOfDay(end)}
             {end - interval.startedAt > LONG_STRETCH && ' · long, check this'}
           </span>
         );
       })}
-      {entry.adjustSeconds !== 0 && <span className="stretch">corrected</span>}
+      {entry.correction && <span className="stretch">corrected</span>}
     </small>
   );
 };

@@ -20,15 +20,15 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
       ? Object.fromEntries(entry.languages.map(({ id }) => [id, String(Math.round(creditedSeconds(entry, id, now) / 60) || 1)]))
       : { [languages[0].id]: '1' },
   );
+  const [sharesTouched, setSharesTouched] = useState(false);
   const chosen = Object.keys(shares);
   const offered = settings.languages.filter((language) => language.active || language.id in shares);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    const before = entry?.languages.map((share) => share.id).join();
-    const sharesTouched = chosen.length > 1 || before !== chosen.join();
     const details = {
       title, activity, link: link.trim(), note, day: date,
+      // The fields show whole minutes. An untouched split keeps its exact proportions.
       languages: entry && !sharesTouched
         ? entry.languages
         : chosen.map((id) => ({ id, weight: chosen.length === 1 ? 1 : Number(shares[id]) })),
@@ -67,19 +67,23 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
                   <input
                     type="checkbox" checked={language.id in shares}
                     disabled={chosen.length === 1 && language.id in shares}
-                    onChange={() =>
+                    onChange={() => {
+                      setSharesTouched(true);
                       setShares((previous) => {
                         const { [language.id]: known, ...rest } = previous;
                         return known === undefined ? { ...previous, [language.id]: Object.values(previous)[0] } : rest;
-                      })
-                    }
+                      });
+                    }}
                   />
                   {language.name}
                 </label>
                 {chosen.length > 1 && language.id in shares && (
                   <input
                     type="number" min="0.1" step="any" required aria-label={`Minutes in ${language.name}`} value={shares[language.id]}
-                    onChange={(event) => setShares({ ...shares, [language.id]: event.target.value })}
+                    onChange={(event) => {
+                      setSharesTouched(true);
+                      setShares({ ...shares, [language.id]: event.target.value });
+                    }}
                   />
                 )}
               </div>

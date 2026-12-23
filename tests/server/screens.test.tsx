@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { openDatabase } from '../../server/db.ts';
+import { creditedSeconds, type Docket } from '../../shared/docket.ts';
 import App from '../../src/App.tsx';
 
 const ORIGIN = 'http://localhost:8787';
@@ -38,11 +39,12 @@ const at = (time: string) => act(async () => {
   vi.setSystemTime(Date.parse(`2026-12-22T${time}-05:00`));
 });
 const open = (path = '/') => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
-const signIn = async () => {
+const signIn = async (...languages: string[]) => {
   const view = open();
   await user.type(await screen.findByPlaceholderText('Any name'), 'Mika');
   await press('Come in');
   await user.click(await screen.findByRole('button', { name: 'Japanese' }));
+  for (const name of languages) await press(name);
   await press('Start');
   await screen.findByRole('heading', { name: 'Today' });
   return view;
@@ -127,4 +129,40 @@ it('brings back a removed entry', async () => {
   expect(screen.queryByText('10 min today')).toBeNull();
   await press('Undo');
   expect(await screen.findByText('10 min today')).toBeVisible();
+});
+
+it('keeps a two-language split when only the total is corrected', async () => {
+  await signIn('Mandarin');
+  await press('Add time');
+  await user.type(screen.getByLabelText('What was it?'), 'Exchange');
+  await user.type(screen.getByLabelText('Minutes'), '1');
+  await user.click(screen.getByRole('checkbox', { name: 'Mandarin' }));
+  for (const [language, minutes] of [['Japanese', '0.8'], ['Mandarin', '0.2']]) {
+    const field = screen.getByRole('spinbutton', { name: `Minutes in ${language}` });
+    await user.clear(field);
+    await user.type(field, minutes);
+  }
+  await press('Done');
+  await press('Edit Exchange');
+  await user.clear(screen.getByLabelText('Minutes'));
+  await user.type(screen.getByLabelText('Minutes'), '60');
+  await press('Done');
+  await waitFor(async () => {
+    const { entries } = (await (await fetch('/api/docket')).json()) as Docket;
+    expect(entries.flatMap((entry) => entry.languages.map(({ id }) => [id, creditedSeconds(entry, id, 0) / 60])))
+      .toEqual([['ja', 48], ['cmn', 12]]);
+  });
+});
+
+it('takes practice that was never timed, on a day already gone', async () => {
+  await signIn();
+  await user.click(screen.getByRole('link', { name: 'Look back' }));
+  await press(/^Monday/);
+  await press('Add time');
+  await user.type(screen.getByLabelText('Minutes'), '25');
+  await press('Done');
+  await press('Review unsaved time');
+  await press('Save day');
+  expect(await screen.findByRole('heading', { name: /^Monday/ })).toBeVisible();
+  expect(split('Input')).toBe('Input 25 min');
 });

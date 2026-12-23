@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type AppOptions } from '../../server/app.ts';
+import { exportBackup, readBackup, restoreBackup } from '../../server/backup.ts';
 import { sha256, signIn, userForToken } from '../../server/auth.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
 import type { BackupPreview, Settings } from '../../shared/settings.ts';
@@ -41,17 +42,22 @@ const learner = async (name: string, server = app()) => {
     };
   return { call, send, cookie };
 };
+const userIdOf = (name: string) =>
+  (db.prepare('SELECT id FROM users WHERE name = ?').get(name) as { id: string }).id;
 const minutes = (docket: Docket) =>
-  Object.fromEntries(docket.entries.map((entry) => [entry.id, entrySeconds(entry, Date.now()) / 60]));
+  Object.fromEntries(docket.entries.filter((entry) => entry.status !== 'removed')
+    .map((entry) => [entry.id, entrySeconds(entry, Date.now()) / 60]));
 
-const start = (entryId: string, minute: number, patch?: Partial<EntryDetails>): DocketOp => ({
-  type: 'start', entryId, intervalId: `${entryId}-1`, at: nineAm + minute * MINUTE, details: details(patch),
+const at = (minute: number) => nineAm + minute * MINUTE;
+const start = (entryId: string, minute: number, patch?: Partial<EntryDetails>, stops: string[] = []): DocketOp => ({
+  type: 'start', entryId, intervalId: `${entryId}-1`, at: at(minute), stops, details: details(patch),
 });
-const pause = (intervalId: string, minute: number): DocketOp => ({
-  type: 'pause', intervalId, at: nineAm + minute * MINUTE,
-});
+const pause = (tapId: string, minute: number): DocketOp => ({ type: 'pause', at: at(minute), stops: [tapId] });
 const resume = (entryId: string, n: number, minute: number): DocketOp => ({
-  type: 'resume', entryId, intervalId: `${entryId}-${n}`, at: nineAm + minute * MINUTE,
+  type: 'resume', entryId, intervalId: `${entryId}-${n}`, at: at(minute), stops: [],
+});
+const remove = (entryId: string, minute: number): DocketOp => ({
+  type: 'remove', entryId, at: at(minute), stops: [`${entryId}-1`],
 });
 
 describe('docket', () => {
@@ -71,7 +77,7 @@ describe('docket', () => {
 
   it('gives the same docket when the whole day is delivered twice', async () => {
     const { send } = await learner('ana');
-    const file: DocketOp = { type: 'file', entryIds: ['podcast', 'diary'], at: nineAm + 700 * MINUTE };
+    const file: DocketOp = { type: 'file', entryIds: ['podcast', 'diary'], at: at(700), stops: [] };
     const first = await send(...studyDay, file);
     const second = await send(...studyDay, file);
     expect(second.docket.entries).toEqual(first.docket.entries);
@@ -81,7 +87,7 @@ describe('docket', () => {
 
   it('pauses the running entry at the moment another starts', async () => {
     const { send } = await learner('ana');
-    const { docket } = await send(start('podcast', 0), start('diary', 12), pause('diary-1', 20));
+    const { docket } = await send(start('podcast', 0), start('diary', 12, {}, ['podcast-1']), pause('diary-1', 20));
     expect(minutes(docket)).toEqual({ podcast: 12, diary: 8 });
   });
 
@@ -92,17 +98,19 @@ describe('docket', () => {
     expect(minutes(docket)).toEqual({ laptop: 10, phone: 5 });
   });
 
-  it('slots a late session between back-to-back ones without overlap', async () => {
+  it('gives a late session the minutes nothing newer claimed', async () => {
     const { send } = await learner('ana');
-    await send(start('a', 0), start('b', 10), pause('b-1', 20), start('c', 30), pause('c-1', 40));
+    await send(start('a', 0), start('b', 10, {}, ['a-1']), pause('b-1', 20), start('c', 30), pause('c-1', 40));
     const { docket } = await send(start('late', 5), pause('late-1', 60));
-    expect(minutes(docket)).toEqual({ a: 10, b: 10, c: 10, late: 10 });
+    expect(minutes(docket)).toEqual({ a: 5, b: 10, c: 10, late: 35 });
   });
 
   it('corrects a total without touching other entries, and keeps counting after a resume', async () => {
     const { send } = await learner('ana');
     await send(...studyDay);
-    const corrected = await send({ type: 'edit', entryId: 'diary', patch: { adjustSeconds: -60 } });
+    const corrected = await send({
+      type: 'edit', entryId: 'diary', at: at(490), patch: { correction: { seconds: 240, taps: ['diary-1'] } },
+    });
     expect(minutes(corrected.docket)).toEqual({ podcast: 20, diary: 4 });
     const resumed = await send(resume('diary', 2, 500), pause('diary-2', 503));
     expect(minutes(resumed.docket)).toEqual({ podcast: 20, diary: 7 });
@@ -110,9 +118,9 @@ describe('docket', () => {
 
   it('does not bring back a removed entry when its start is redelivered', async () => {
     const { send } = await learner('ana');
-    await send(start('podcast', 0), { type: 'remove', entryId: 'podcast', at: nineAm + 3 * MINUTE });
-    expect((await send(start('podcast', 0))).docket.entries).toEqual([]);
-    const { docket } = await send({ type: 'restore', entryId: 'podcast' });
+    await send(start('podcast', 0), remove('podcast', 3));
+    expect(minutes((await send(start('podcast', 0))).docket)).toEqual({});
+    const { docket } = await send({ type: 'restore', entryId: 'podcast', at: at(4) });
     expect(minutes(docket)).toEqual({ podcast: 3 });
   });
 
@@ -124,21 +132,23 @@ describe('docket', () => {
     expect(minutes(docket)).toEqual({ podcast: 17 });
   });
 
-  it('cannot run a clock on a removed or saved entry', async () => {
+  it('does not restart a removed or saved entry when it is started again under the same id', async () => {
     const { send } = await learner('ana');
-    await send(start('gone', 0), { type: 'remove', entryId: 'gone', at: nineAm + MINUTE });
-    await send(start('saved', 10), { type: 'file', entryIds: ['saved'], at: nineAm + 11 * MINUTE });
+    await send(start('gone', 0), remove('gone', 1));
+    await send(start('saved', 10), { type: 'file', entryIds: ['saved'], at: at(11), stops: ['saved-1'] });
     for (const entryId of ['gone', 'saved']) {
-      await send({ type: 'start', entryId, intervalId: `${entryId}-new`, at: nineAm + 30 * MINUTE, details: details() });
+      await send({ type: 'start', entryId, intervalId: `${entryId}-new`, at: at(30), stops: [], details: details() });
     }
-    expect(db.prepare('SELECT COUNT(*) AS n FROM intervals WHERE ended_at IS NULL').get()).toEqual({ n: 0 });
+    const { docket } = await send();
+    expect(docket.entries.map((entry) => [entry.id, entry.status])).toEqual([['gone', 'removed'], ['saved', 'filed']]);
+    expect(docket.entries.flatMap((entry) => entry.intervals).filter((interval) => interval.endedAt === null)).toEqual([]);
   });
 
   it('refuses a bad change without losing the good ones around it', async () => {
     const { send } = await learner('ana');
     const { results, docket } = await send(
       start('podcast', 0),
-      { type: 'edit', entryId: 'podcast', patch: { day: '2026-02-31' } },
+      { type: 'edit', entryId: 'podcast', at: at(2), patch: { day: '2026-02-31' } },
       resume('missing', 1, 5),
       pause('podcast-1', 10),
     );
@@ -157,7 +167,7 @@ describe('docket', () => {
     const { send } = await learner('ana');
     await send(start('evening', 600), pause('evening-1', 630));
     const { docket } = await send(
-      start('podcast', 0), pause('podcast-1', 12), start('diary', 180), start('book', 185), pause('book-1', 195),
+      start('podcast', 0), pause('podcast-1', 12), start('diary', 180), start('book', 185, {}, ['diary-1']), pause('book-1', 195),
     );
     expect(minutes(docket)).toEqual({ evening: 30, podcast: 12, diary: 5, book: 10 });
   });
@@ -171,7 +181,7 @@ describe('docket', () => {
 
   it('ignores time from removed entries when placing a late one', async () => {
     const { send } = await learner('ana');
-    await send(start('mistake', 5), { type: 'remove', entryId: 'mistake', at: nineAm + 9 * MINUTE });
+    await send(start('mistake', 5), remove('mistake', 9));
     expect(minutes((await send(start('book', 0), pause('book-1', 20))).docket)).toEqual({ book: 20 });
   });
 
@@ -185,7 +195,7 @@ describe('docket', () => {
     const { send } = await learner('ana');
     const { docket } = await send(
       { ...start('podcast', 0), at: Date.now() } as DocketOp,
-      { type: 'pause', intervalId: 'podcast-1', at: Date.now() + 600 * MINUTE },
+      { type: 'pause', stops: ['podcast-1'], at: Date.now() + 600 * MINUTE },
     );
     expect(minutes(docket).podcast).toBeLessThan(1);
   });
@@ -196,8 +206,8 @@ describe('accounts', () => {
     const ana = await learner('ana');
     const ben = await learner('ben');
     await ana.send(start('podcast', 0), pause('podcast-1', 24));
-    expect((await ben.send({ type: 'edit', entryId: 'podcast', patch: { title: 'mine' } })).results[0].ok).toBe(false);
-    await ben.send(pause('podcast-1', 1), { type: 'remove', entryId: 'podcast', at: nineAm });
+    expect((await ben.send({ type: 'edit', entryId: 'podcast', at: at(30), patch: { title: 'mine' } })).results[0].ok).toBe(false);
+    await ben.send(pause('podcast-1', 1), remove('podcast', 0));
     const own = await ben.send(start('podcast', 0), pause('podcast-1', 15));
     expect(minutes(own.docket)).toEqual({ podcast: 15 });
     expect(minutes(await (await ana.call('/api/docket')).json() as Docket)).toEqual({ podcast: 24 });
@@ -244,7 +254,7 @@ describe('accounts', () => {
     await ana.send(start('podcast', 0));
     await ana.call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 0, settings }) });
     await ana.call('/api/account', { method: 'DELETE' });
-    for (const table of ['users', 'sessions', 'entries', 'intervals', 'settings']) {
+    for (const table of ['users', 'sessions', 'entries', 'taps', 'settings']) {
       expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
     }
   });
@@ -288,8 +298,34 @@ describe('backup', () => {
     expect(byId.l1).toMatchObject({ day: '2026-07-10', link: 'https://example.com/call', status: 'filed' });
     expect(creditedSeconds(byId.l1, 'es', 0) / 60).toBeCloseTo(25);
     expect(creditedSeconds(byId.l1, 'fr', 0) / 60).toBeCloseTo(20);
-    expect(byId.t1).toMatchObject({ status: 'open', intervals: [], adjustSeconds: 720 });
+    expect(byId.t1).toMatchObject({ status: 'open', intervals: [], correction: { seconds: 720 } });
     expect(totalsFor([byId.l1, byId.l2], 'all', 0)).toEqual({ input: 0, output: 2700, study: 300, total: 3000 });
+  });
+
+  it('puts old practice from just after midnight on the evening before', async () => {
+    const { call } = await learner('ana');
+    const log = { ...oldFile.activityLogs[1], occurredAt: '2026-12-22T00:30:00-05:00' };
+    await post(call, 'restore', { ...oldFile, activityLogs: [log] });
+    expect((await docketOf(call)).entries.find((entry) => entry.id === 'l2')?.day).toBe('2026-12-21');
+  });
+
+  it('stops a running clock in the file, so it does not count until the day it is restored', async () => {
+    const { call, send } = await learner('ana');
+    await call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 0, settings }) });
+    await send(start('book', 0));
+    await send(start('late', 20, {}, ['book-1']));
+    restoreBackup(db, userIdOf('ana'), readBackup(JSON.parse(JSON.stringify(exportBackup(db, userIdOf('ana'), at(30)))), 'UTC'), at(90));
+    expect(minutes(await docketOf(call))).toEqual({ book: 20, late: 10 });
+  });
+
+  it('does not let a correction made before a restore change what was restored', async () => {
+    const { call, send } = await learner('ana');
+    await call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 0, settings }) });
+    await send(start('book', 0), pause('book-1', 10));
+    const file = await (await call('/api/backup')).json();
+    expect((await post(call, 'restore', file)).status).toBe(204);
+    await send({ type: 'edit', entryId: 'book', at: at(20), patch: { correction: { seconds: 900, taps: ['book-1'] } } });
+    expect(minutes(await docketOf(call))).toEqual({ book: 10 });
   });
 
   it('round-trips everything, including retired data, into another account', async () => {

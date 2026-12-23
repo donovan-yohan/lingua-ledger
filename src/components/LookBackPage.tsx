@@ -19,7 +19,7 @@ export const LookBackPage = () => {
   const params = useParams();
   const navigate = useNavigate();
   const [language, setLanguage] = useState('all');
-  const [editing, setEditing] = useState<Entry | null>(null);
+  const [dialog, setDialog] = useState<{ entry?: Entry } | null>(null);
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : today;
   const show = (next: string) => void navigate(`/look-back/${next > today ? today : next}`, { replace: true });
 
@@ -65,7 +65,10 @@ export const LookBackPage = () => {
         ))}
       </div>
       <section aria-label={longDay(day)}>
-        <h2>{longDay(day)}</h2>
+        <div className="spread">
+          <h2>{longDay(day)}</h2>
+          <Button icon="plus" onClick={() => setDialog({})}>Add time</Button>
+        </div>
         {entries.length === 0 ? <p className="sub">Nothing saved.</p> : (
           <>
             <Split totals={totalsFor(entries, language, now)} />
@@ -74,7 +77,7 @@ export const LookBackPage = () => {
                 <li key={entry.id} className="row">
                   <EntryLabel entry={entry} />
                   <b>{duration(creditedSeconds(entry, language, now))}</b>
-                  <IconButton icon="edit" name={`Edit ${entryName(entry)}`} onClick={() => setEditing(entry)} />
+                  <IconButton icon="edit" name={`Edit ${entryName(entry)}`} onClick={() => setDialog({ entry })} />
                 </li>
               ))}
             </ul>
@@ -84,7 +87,7 @@ export const LookBackPage = () => {
           <Button icon="today" look="outline" onClick={() => void navigate(`/review/${day}`)}>Review unsaved time</Button>
         )}
       </section>
-      {editing && <EntryDialog key={editing.id} entry={editing} day={day} onClose={() => setEditing(null)} />}
+      {dialog && <EntryDialog entry={dialog.entry} day={day} onClose={() => setDialog(null)} />}
     </div>
   );
 };

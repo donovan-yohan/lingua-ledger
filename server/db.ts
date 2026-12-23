@@ -39,27 +39,26 @@ const MIGRATIONS = [
     link TEXT NOT NULL,
     languages TEXT NOT NULL CHECK (json_valid(languages)),
     day TEXT NOT NULL,
-    adjust_seconds INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     filed_at INTEGER,
     removed_at INTEGER,
+    correction TEXT CHECK (correction IS NULL OR json_valid(correction)),
+    halts TEXT NOT NULL CHECK (json_valid(halts)),
+    chosen_at TEXT NOT NULL CHECK (json_valid(chosen_at)),
     PRIMARY KEY (user_id, id)
   ) STRICT;
 
-  CREATE TABLE intervals (
+  -- What the learner pressed. Counted time is worked out from these by settle in shared/docket.ts.
+  CREATE TABLE taps (
     user_id TEXT NOT NULL,
     id TEXT NOT NULL,
     entry_id TEXT NOT NULL,
     started_at INTEGER NOT NULL,
-    ended_at INTEGER CHECK (ended_at IS NULL OR ended_at >= started_at),
-    provisional INTEGER NOT NULL DEFAULT 0,
+    stopped_at INTEGER,
     PRIMARY KEY (user_id, id),
     FOREIGN KEY (user_id, entry_id) REFERENCES entries(user_id, id) ON DELETE CASCADE
   ) STRICT;
-  CREATE INDEX intervals_entry ON intervals(user_id, entry_id);
-  CREATE INDEX intervals_time ON intervals(user_id, started_at);
-  -- One running clock per learner, enforced here rather than hoped for in the UI.
-  CREATE UNIQUE INDEX one_running_clock ON intervals(user_id) WHERE ended_at IS NULL;
+  CREATE INDEX taps_entry ON taps(user_id, entry_id);
   `,
 ];
 
