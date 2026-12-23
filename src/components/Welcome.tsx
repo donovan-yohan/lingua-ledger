@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Language, Settings } from '../../shared/settings.ts';
 import type { Session } from '../lib/account';
 import { api } from '../lib/api';
+import { smoothly, useSmoothState } from '../lib/motion';
 import { Scene, Spot } from './art';
 import { Button } from './controls';
 import { LanguagePicker } from './LanguagePicker';
@@ -30,7 +31,7 @@ const matchCode = (challenge: string): string => challenge.replace(/[^a-z0-9]/gi
 
 /** Ask the learner's own browser to vouch for this app window. */
 const DesktopSignIn = ({ onSignedIn }: { onSignedIn: () => void }) => {
-  const [pairing, setPairing] = useState<{ verifier: string; challenge: string } | null>(null);
+  const [pairing, setPairing] = useSmoothState<{ verifier: string; challenge: string } | null>(null);
   useEffect(() => {
     if (!pairing) return;
     const timer = window.setInterval(() => {
@@ -56,7 +57,7 @@ const DesktopSignIn = ({ onSignedIn }: { onSignedIn: () => void }) => {
 
 export const SignInPage = ({ night, session, onSignedIn }: { night: boolean; session: Session; onSignedIn: () => void }) => {
   const [name, setName] = useState('');
-  const [error, setError] = useState(PROBLEMS[new URLSearchParams(window.location.search).get('signin') ?? ''] ?? '');
+  const [error, setError] = useSmoothState(PROBLEMS[new URLSearchParams(window.location.search).get('signin') ?? ''] ?? '');
   const pretend = (event: FormEvent): void => {
     event.preventDefault();
     api('/api/session/dev', 'POST', { name }).then(onSignedIn, (problem: Error) => setError(problem.message));
@@ -91,7 +92,9 @@ export const SetupPage = ({ night, name, onDone, onRestored, onSignOut }: {
   onSignOut: () => void;
 }) => {
   const [languages, setLanguages] = useState<Language[]>([]);
-  const [error, setError] = useState('');
+  /** Works from the newest list, so two quick taps both count. */
+  const choose = (change: (chosen: Language[]) => Language[]): void => smoothly(() => setLanguages(change));
+  const [error, setError] = useSmoothState('');
   return (
     <Front night={night}>
       <h1>Hi, {name}</h1>
@@ -100,14 +103,14 @@ export const SetupPage = ({ night, name, onDone, onRestored, onSignOut }: {
         <ul className="chips" aria-label="Chosen languages">
           {languages.map((language) => (
             <li key={language.id}>
-              <Button icon="close" look="outline" aria-label={`Remove ${language.name}`} onClick={() => setLanguages(languages.filter((item) => item !== language))}>
+              <Button icon="close" look="outline" aria-label={`Remove ${language.name}`} onClick={() => choose((chosen) => chosen.filter((item) => item !== language))}>
                 {language.name}
               </Button>
             </li>
           ))}
         </ul>
       )}
-      <LanguagePicker chosen={languages} onAdd={(language) => setLanguages([...languages, language])} />
+      <LanguagePicker chosen={languages} onAdd={(language) => choose((chosen) => [...chosen.filter(({ id }) => id !== language.id), language])} />
       {error && <p role="alert">{error}</p>}
       <Button
         look="primary" disabled={languages.length === 0}
@@ -125,7 +128,7 @@ export const SetupPage = ({ night, name, onDone, onRestored, onSignOut }: {
 
 export const ConnectDesktopPage = ({ night, name }: { night: boolean; name: string }) => {
   const challenge = new URLSearchParams(window.location.search).get('challenge') ?? '';
-  const [state, setState] = useState<'ask' | 'done' | string>('ask');
+  const [state, setState] = useSmoothState<'ask' | 'done' | string>('ask');
   return (
     <Front night={night}>
       <Spot />

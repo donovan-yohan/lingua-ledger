@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import type { Settings } from '../../shared/settings.ts';
 import type { Learner } from '../lib/account';
 import { api, backupUrl } from '../lib/api';
+import { useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
 import { LanguagePicker } from './LanguagePicker';
@@ -16,10 +16,10 @@ interface SettingsPageProps {
 
 export const SettingsPage = ({ user, onSave, onSignOut, onReload }: SettingsPageProps) => {
   const { settings, view, syncNow } = usePractice();
-  const [error, setError] = useState('');
-  const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useSmoothState('');
+  const [leaving, setLeaving] = useSmoothState(false);
   const run = (work: Promise<void>): void => {
-    setError('');
+    if (error) setError('');
     void work.catch((problem: Error) => setError(problem.message));
   };
   const active = settings.languages.filter((language) => language.active);

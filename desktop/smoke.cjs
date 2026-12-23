@@ -22,7 +22,7 @@ const until = async (what, check) => {
 const run = (window, code) => window.webContents.executeJavaScript(code, true);
 const click = (window, name) =>
   until(`button ${name}`, () => run(window, `(() => {
-    const target = [...document.querySelectorAll('button, a')].find((element) =>
+    const target = [...document.querySelectorAll('button, a')].find((element) => !element.disabled &&
       (element.getAttribute('aria-label') || element.textContent).trim().startsWith(${JSON.stringify(name)}));
     target?.click();
     return Boolean(target);

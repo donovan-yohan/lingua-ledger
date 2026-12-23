@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ACTIVITIES, creditedSeconds, entrySeconds, type Activity, type Entry } from '../../shared/docket.ts';
 import { activityName } from '../lib/format';
+import { smoothly } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
 
@@ -69,10 +70,10 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
                     disabled={chosen.length === 1 && language.id in shares}
                     onChange={() => {
                       setSharesTouched(true);
-                      setShares((previous) => {
+                      smoothly(() => setShares((previous) => {
                         const { [language.id]: known, ...rest } = previous;
                         return known === undefined ? { ...previous, [language.id]: Object.values(previous)[0] } : rest;
-                      });
+                      }));
                     }}
                   />
                   {language.name}

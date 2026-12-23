@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { creditedSeconds, shiftDay, totalsFor, weekOf, type Entry, type Totals } from '../../shared/docket.ts';
 import { duration, entryName, longDay, shortDay } from '../lib/format';
+import { useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Button, EntryLabel, IconButton } from './controls';
 import { EntryDialog } from './EntryDialog';
@@ -18,8 +18,8 @@ export const LookBackPage = () => {
   const { view, today, now, settings } = usePractice();
   const params = useParams();
   const navigate = useNavigate();
-  const [language, setLanguage] = useState('all');
-  const [dialog, setDialog] = useState<{ entry?: Entry } | null>(null);
+  const [language, setLanguage] = useSmoothState('all');
+  const [dialog, setDialog] = useSmoothState<{ entry?: Entry } | null>(null);
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : today;
   const show = (next: string) => void navigate(`/look-back/${next > today ? today : next}`, { replace: true });
 
@@ -49,9 +49,9 @@ export const LookBackPage = () => {
       </div>
       <Split totals={totalsFor(saved.filter((entry) => week.includes(entry.day)), language, now)} />
       <div className="bars">
-        {days.map(({ date, totals }) => (
+        {days.map(({ date, totals }, index) => (
           <button
-            key={date} type="button" aria-pressed={date === day} disabled={date > today} onClick={() => show(date)}
+            key={index} type="button" aria-pressed={date === day} disabled={date > today} onClick={() => show(date)}
             aria-label={`${longDay(date)}: input ${duration(totals.input)}, output ${duration(totals.output)}`}
           >
             <span>{totals.total > 0 ? Math.round(totals.total / 60) : ''}</span>

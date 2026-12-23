@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { BackupPreview } from '../../shared/settings.ts';
 import { api, backupUrl } from '../lib/api';
 import { duration } from '../lib/format';
+import { useSmoothState } from '../lib/motion';
 import { Button, Dialog } from './controls';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -9,13 +10,13 @@ const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** Choose a file, see what is in it, and only then replace anything. */
 export const Restore = ({ hasData, onRestored }: { hasData: boolean; onRestored: () => void }) => {
   const picker = useRef<HTMLInputElement>(null);
-  const [found, setFound] = useState<{ file: unknown; preview: BackupPreview } | null>(null);
-  const [error, setError] = useState('');
+  const [found, setFound] = useSmoothState<{ file: unknown; preview: BackupPreview } | null>(null);
+  const [error, setError] = useSmoothState('');
   const [busy, setBusy] = useState(false);
 
   const attempt = async (run: () => Promise<void>): Promise<void> => {
     setBusy(true);
-    setError('');
+    if (error) setError('');
     try {
       await run();
     } catch (problem) {

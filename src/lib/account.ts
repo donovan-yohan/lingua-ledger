@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Settings } from '../../shared/settings.ts';
 import { actAs, api, ApiError } from './api';
+import { smoothly } from './motion';
 
 export interface Learner {
   id: string;
@@ -46,7 +47,7 @@ export const useAccount = () => {
     } catch {
       // Only the offline start is lost.
     }
-    setState({ phase: 'ready', ...account });
+    smoothly(() => setState({ phase: 'ready', ...account }));
   }, []);
 
   const reload = useCallback(async (): Promise<void> => {
@@ -61,9 +62,9 @@ export const useAccount = () => {
       const last = cached();
       if (last && error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
         actAs(last.session.user?.id ?? null);
-        setState({ phase: 'ready', ...last });
+        smoothly(() => setState({ phase: 'ready', ...last }));
       } else {
-        setState({ phase: 'unreachable', message: error instanceof Error ? error.message : 'Please try again.' });
+        smoothly(() => setState({ phase: 'unreachable', message: error instanceof Error ? error.message : 'Please try again.' }));
       }
     }
   }, [keep]);

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { entrySeconds, totalsFor, type Entry } from '../../shared/docket.ts';
 import { duration, entryName, longDay, timeOfDay } from '../lib/format';
+import { useSmoothState } from '../lib/motion';
 import { LONG_STRETCH, usePractice } from '../lib/practice';
 import { Button, EntryLabel, IconButton } from './controls';
 import { EntryDialog } from './EntryDialog';
@@ -52,7 +53,7 @@ export const ReviewPage = () => {
   const { day = '' } = useParams();
   const { open, now, saveDay } = usePractice();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<{ entry?: Entry } | null>(null);
+  const [dialog, setDialog] = useSmoothState<{ entry?: Entry } | null>(null);
   const entries = open.filter((entry) => entry.day === day);
   const { input, output, total } = totalsFor(entries, 'all', now);
 

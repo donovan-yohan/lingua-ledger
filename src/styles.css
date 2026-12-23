@@ -149,7 +149,7 @@ strong { font-size: 20px; }
 .bars button:disabled { opacity: 0.45; cursor: default; }
 .bars [aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--key); }
 .stack { width: 26px; border-radius: 9px; overflow: hidden; }
-.bars i { display: block; }
+.bars i { display: block; transition: height 0.32s cubic-bezier(0.3, 0.8, 0.3, 1); }
 .bars .input { background: var(--in); }
 .bars .output { background: repeating-linear-gradient(45deg, var(--out) 0 4px, var(--sheet) 4px 6px); }
 .bars .study { background: var(--soft); }
@@ -161,7 +161,7 @@ strong { font-size: 20px; }
 .focus { display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 100dvh; padding: 24px 4%; }
 .focus > .button { justify-self: center; }
 .focus > .sheet { width: min(490px, 100%); overflow: hidden; }
-.focus .scene { height: 210px; border-radius: 0; }
+.focus .scene { height: 210px; border-radius: 31px 31px 0 0; }
 .face { display: grid; justify-items: center; gap: 12px; padding: 24px 24px 28px; text-align: center; }
 .face h1 { font-size: 30px; }
 .face .clock { font-size: clamp(56px, 14vw, 88px); line-height: 1.1; letter-spacing: -0.03em; }
@@ -182,10 +182,12 @@ strong { font-size: 20px; }
 .mini.docked { position: fixed; right: 24px; bottom: 20px; z-index: 2; width: 312px; border-radius: 23px; }
 .with-dock { padding-bottom: 170px; }
 
-.dialog { width: min(440px, 94%); max-height: 92dvh; overflow: auto; padding: 24px; color: inherit; }
-.dialog::backdrop { background: #180d09ac; }
-.dialog form, .dialog { gap: 14px; }
-.dialog[open], .dialog form { display: grid; }
+/* The shade is a real element, not ::backdrop, so it can fade over the page like anything else. */
+.shade { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: #180d09ac; color: inherit; }
+.shade[open] { display: grid; place-items: center; }
+.shade::backdrop { background: none; }
+.dialog { width: min(440px, 94%); max-height: 92dvh; overflow: auto; padding: 24px; }
+.dialog, .dialog form { display: grid; gap: 14px; }
 .dialog p { margin: 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 fieldset { margin: 0; padding: 8px 14px; border: 1px solid var(--edge); border-radius: 14px; }
@@ -196,9 +198,55 @@ details[open] { display: grid; gap: 14px; }
 details label { margin-top: 12px; }
 summary { min-height: 44px; padding-top: 10px; font-weight: 700; cursor: pointer; }
 
-.notices { position: fixed; left: 50%; bottom: 16px; z-index: 3; display: grid; gap: 8px; width: max-content; max-width: 92%; transform: translateX(-50%); }
-.notices p { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 18px; border-radius: 24px; }
+/* Room to scroll the last buttons clear of a notice. */
+body:has(.notices p) .page { margin-bottom: 88px; }
+.notices { position: fixed; left: 50%; bottom: 8px; z-index: 3; display: grid; gap: 8px; width: max-content; max-width: 92%; transform: translateX(-50%); }
+.notices p { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 18px; border-radius: 24px; }
 [role='alert'] { color: var(--out); font-weight: 700; }
+
+/* Moving. A name says "this is the same thing", wherever it goes next. */
+.bar { view-transition-name: bar; }
+.scene { view-transition-name: scene; }
+.practice > .top { view-transition-name: top; }
+.practice > .notice { view-transition-name: still-going; }
+.belt { view-transition-name: belt; }
+.practice > footer { view-transition-name: foot; }
+.page.sheet, .focus > .sheet { view-transition-name: page; }
+.shade { view-transition-name: shade; }
+.dialog { view-transition-name: dialog; }
+::view-transition { background: var(--bg); }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.32s; animation-timing-function: cubic-bezier(0.3, 0.8, 0.3, 1); }
+/* What leaves is gone before what arrives shows, so two screens are never read at once. */
+::view-transition-new(*):only-child { animation: arrive 0.22s 0.1s cubic-bezier(0.3, 0.8, 0.3, 1) both; }
+::view-transition-old(*):only-child { animation: leave 0.12s ease-in both; }
+::view-transition-old(page) { animation: vanish 0.1s ease-in both; }
+::view-transition-new(page) { animation: appear 0.22s 0.1s ease-out both; }
+::view-transition-new(shade):only-child, ::view-transition-new(dialog):only-child { animation-delay: 0s; }
+::view-transition-new(shade):only-child { animation-name: appear; }
+::view-transition-old(shade):only-child { animation-name: vanish; }
+/* A task and the cottage are one thing in two places. They glide at their real size, never as two. */
+::view-transition-old(.entry), ::view-transition-old(scene) { opacity: 0; animation: none; }
+::view-transition-old(.entry):only-child, ::view-transition-old(scene):only-child { opacity: 1; animation: leave 0.12s ease-in both; }
+::view-transition-new(.entry) { height: 100%; object-fit: none; object-position: top; animation: none; }
+::view-transition-new(scene) { height: 100%; object-fit: cover; animation: none; }
+::view-transition-new(.entry):only-child, ::view-transition-new(scene):only-child { animation: arrive 0.22s 0.1s cubic-bezier(0.3, 0.8, 0.3, 1) both; }
+::view-transition-group(scene), ::view-transition-group(.current) { overflow: clip; border-radius: 25px; }
+/* The total swaps outright. Two numbers fading through each other read as neither. */
+::view-transition-old(foot) { opacity: 0; animation: none; }
+::view-transition-old(foot):only-child { opacity: 1; animation: leave 0.12s ease-in both; }
+::view-transition-new(foot):not(:only-child) { animation: none; }
+/* Otherwise a page that has just arrived is painted over the tasks gliding onto it. */
+::view-transition-group(.entry) { z-index: 1; }
+::view-transition-group(.current) { z-index: 2; }
+::view-transition-group(scene) { z-index: 3; }
+::view-transition-group(.notice) { z-index: 4; }
+::view-transition-group(shade) { z-index: 5; }
+::view-transition-group(dialog) { z-index: 6; }
+.arrive { animation: arrive 0.32s cubic-bezier(0.3, 0.8, 0.3, 1); }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+@keyframes leave { to { opacity: 0; transform: translateY(6px); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes vanish { to { opacity: 0; } }
 
 .spark { animation: glow 3.6s ease-in-out infinite alternate; }
 @keyframes glow { to { opacity: 0.35; } }

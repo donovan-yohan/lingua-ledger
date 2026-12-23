@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { leaveMini } from '../lib/desktop';
 import { activityName, entryName, languageNames } from '../lib/format';
+import { entryTravels } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Spot } from './art';
 import { Clock, IconButton, Transport } from './controls';
@@ -21,7 +22,7 @@ export const MiniTimer = ({ floating = false }: { floating?: boolean }) => {
   const choices = open.filter((entry) => entry.day === today || entry.id === current.id);
   const Shell = floating ? 'main' : 'aside';
   return (
-    <Shell className={`mini ${floating ? 'floating' : 'docked sheet'}`} aria-label="Mini timer">
+    <Shell className={`mini ${floating ? 'floating' : 'docked sheet'}`} aria-label="Mini timer" style={entryTravels(current)}>
       <div className="line">
         <Spot activity={current.activity} />
         {choices.length > 1 ? (

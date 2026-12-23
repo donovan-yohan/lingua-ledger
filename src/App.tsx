@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { entrySeconds } from '../shared/docket.ts';
 import type { Settings } from '../shared/settings.ts';
@@ -13,6 +13,7 @@ import { SettingsPage } from './components/SettingsPage';
 import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome';
 import { useAccount } from './lib/account';
 import { clock, entryName } from './lib/format';
+import { smoothly, travels } from './lib/motion';
 import { PracticeProvider, usePractice } from './lib/practice';
 
 const RETURN_TO = 'ledger:return-to';
@@ -23,14 +24,32 @@ const isNight = (theme: Settings['theme'], hour: number): boolean =>
 const useNight = (theme: Settings['theme']): boolean => {
   const [hour, setHour] = useState(() => new Date().getHours());
   useEffect(() => {
-    const timer = window.setInterval(() => setHour(new Date().getHours()), 30_000);
+    const timer = window.setInterval(() => {
+      const next = new Date().getHours();
+      if (next !== hour) smoothly(() => setHour(next));
+    }, 30_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [hour]);
   const night = isNight(theme, hour);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day';
   }, [night]);
   return night;
+};
+
+/** The address changes at once. The screen follows, moving from the old one. */
+const useShownLocation = () => {
+  const location = useLocation();
+  const [shown, setShown] = useState(location);
+  useLayoutEffect(() => {
+    if (location === shown) return;
+    smoothly(() => {
+      setShown(location);
+      const screen = (path: string): string => path.split('/')[1];
+      if (screen(location.pathname) !== screen(shown.pathname)) document.documentElement.scrollTop = 0;
+    });
+  }, [location, shown]);
+  return shown;
 };
 
 /** Things the learner should know about, wherever they are. Quiet when all is well. */
@@ -38,12 +57,12 @@ const Notices = () => {
   const { view, lastRemoved, undoRemove, dismissRefusal } = usePractice();
   return (
     <div className="notices" aria-live="polite">
-      {view.sync === 'offline' && <p className="sheet">Offline. Your time is kept on this device.</p>}
+      {view.sync === 'offline' && <p className="sheet" style={travels('notice-offline', 'notice')}>Offline. Your time is kept on this device.</p>}
       {view.sync === 'signed-out' && (
-        <p className="sheet">You were signed out. Your time is kept here. <a href="/">Sign in</a></p>
+        <p className="sheet" style={travels('notice-signed-out', 'notice')}>You were signed out. Your time is kept here. <a href="/">Sign in</a></p>
       )}
-      {view.refusal && <p className="sheet">{view.refusal} <Button onClick={dismissRefusal}>OK</Button></p>}
-      {lastRemoved && <p className="sheet">Removed {entryName(lastRemoved)}. <Button onClick={undoRemove}>Undo</Button></p>}
+      {view.refusal && <p className="sheet" style={travels('notice-refusal', 'notice')}>{view.refusal} <Button onClick={dismissRefusal}>OK</Button></p>}
+      {lastRemoved && <p className="sheet" style={travels('notice-removed', 'notice')}>Removed {entryName(lastRemoved)}. <Button onClick={undoRemove}>Undo</Button></p>}
     </div>
   );
 };
@@ -58,7 +77,7 @@ const PageTitle = () => {
 
 const App = () => {
   const { state, reload, saveSettings, signOut } = useAccount();
-  const location = useLocation();
+  const location = useShownLocation();
   const ready = state.phase === 'ready' ? state : null;
   const settings = ready?.settings ?? null;
   const user = ready?.session.user ?? null;
@@ -138,7 +157,7 @@ const App = () => {
   return (
     <PracticeProvider key={user.id} userId={user.id} settings={settings}>
       <PageTitle />
-      <Routes>
+      <Routes location={location}>
         <Route path="/mini" element={<MiniTimer floating />} />
         <Route path="/focus" element={<FocusPage night={night} />} />
         <Route path="*" element={page} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { Entry } from '../../shared/docket.ts';
 import { entrySeconds } from '../../shared/docket.ts';
 import { activityName, clock, entryName, languageNames } from '../lib/format';
@@ -22,24 +22,26 @@ export const IconButton = ({ name, ...rest }: Omit<ButtonProps, 'children' | 'ti
 
 export const Dialog = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
   return (
     <dialog
-      ref={dialog} className="sheet dialog" aria-label={title}
+      ref={dialog} className="shade" aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
     >
-      <header className="spread">
-        <h2>{title}</h2>
-        <IconButton icon="close" name="Close" onClick={onClose} />
-      </header>
-      {children}
+      <div className="sheet dialog">
+        <header className="spread">
+          <h2>{title}</h2>
+          <IconButton icon="close" name="Close" onClick={onClose} />
+        </header>
+        {children}
+      </div>
     </dialog>
   );
 };

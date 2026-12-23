@@ -1,11 +1,10 @@
-import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   entrySeconds, runningInterval, studyDay, type Activity, type Entry, type EntryDetails, type Interval,
 } from '../../shared/docket.ts';
 import type { Language, Settings } from '../../shared/settings.ts';
 import { createDocketStore, type DocketView } from './docketStore';
+import { smoothly, useSmoothState } from './motion';
 
 /** After this long without a break, ask whether the clock was forgotten. */
 export const LONG_STRETCH = 3 * 60 * 60 * 1000;
@@ -43,13 +42,33 @@ const PracticeContext = createContext<Practice | null>(null);
 const newId = (): string => crypto.randomUUID();
 const lastWorked = (entry: Entry): number => entry.intervals.at(-1)?.startedAt ?? entry.createdAt;
 
+/** What decides where things sit. Everything else, like a passing second, can change in place. */
+const layoutOf = ({ entries, sync, refusal, loaded }: DocketView): string =>
+  JSON.stringify([
+    sync === 'offline' || sync === 'signed-out' ? sync : '', refusal, loaded,
+    entries.map((entry) => [
+      entry.id, entry.status, entry.day, entry.activity, entry.title, entry.languages, Boolean(runningInterval(entry)),
+    ]),
+  ]);
+
 export const PracticeProvider = ({ userId, settings, children }: { userId: string; settings: Settings; children: ReactNode }) => {
   const store = useMemo(() => createDocketStore({ userId }), [userId]);
   useEffect(() => store.connect(), [store]);
-  const view = useSyncExternalStore(store.subscribe, store.getView);
+  const [view, setView] = useState(store.getView);
+  useEffect(() => {
+    let layout = layoutOf(store.getView());
+    const show = (): void => setView(store.getView());
+    show();
+    return store.subscribe(() => {
+      const next = layoutOf(store.getView());
+      if (next === layout) show();
+      else smoothly(show);
+      layout = next;
+    });
+  }, [store]);
   const [now, setNow] = useState(store.now);
-  const [lastRemoved, setLastRemoved] = useState<Entry | null>(null);
-  const [answered, setAnswered] = useState<{ intervalId: string; at: number } | null>(null);
+  const [lastRemoved, setLastRemoved] = useSmoothState<Entry | null>(null);
+  const [answered, setAnswered] = useSmoothState<{ intervalId: string; at: number } | null>(null);
 
   const open = useMemo(() => view.entries.filter((entry) => entry.status === 'open'), [view.entries]);
   const running = open.find((entry) => runningInterval(entry));

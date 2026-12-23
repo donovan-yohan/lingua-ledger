@@ -37,12 +37,17 @@ await import('../../server/main.ts');
 const run = promisify(execFile);
 const session = `lingua-ledger-day-${process.pid}`;
 const output = join(work, 'returned.json');
-const browser = async <Value = void>(code: string): Promise<Value> => {
+const browser = async <Value = void>(code: string, tries = 0): Promise<Value> => {
   rmSync(output, { force: true });
   try {
     await run('ardia', ['repl', '--session', session, '--out', output, '-e', code], { maxBuffer: 1e8, timeout: 120_000 });
   } catch (error) {
     const { stdout = '', stderr = '', message } = error as Error & { stdout?: string; stderr?: string };
+    // Ardia will not press something that is still moving. Nothing was pressed, so try again once it lands.
+    if (tries < 10 && /covered by <html>/.test(stderr + stdout)) {
+      await new Promise((done) => setTimeout(done, 150));
+      return browser(code, tries + 1);
+    }
     throw new Error(`${code.trim().slice(0, 200)}\n${stderr || stdout || message}`, { cause: error });
   }
   try {
@@ -64,12 +69,22 @@ const fill = (label: string, value: string) => browser(`await p.getByLabel(${quo
 // Ardia counts a wrapped select's options as part of its label, so match on how the label begins.
 const pick = (label: string, value: string) => browser(`await p.locator(${quoted(`xpath=//select[@aria-label="${label}" or ancestor::label[starts-with(normalize-space(.), "${label}")]]`)}).first().selectOption(${quoted(value)});`);
 const press = (key: string) => browser(`await p.press(${quoted(key)});`);
-const text = () => browser<string>('return await p.evaluate(() => document.body.innerText);');
+const landed = `await p.waitForFunction(() => !document.getAnimations().some(({ effect }) => effect.pseudoElement?.startsWith('::view-transition')));`;
+const text = () => browser<string>(`${landed} return await p.evaluate(() => document.body.innerText);`);
+/** Real presses in quick succession, each at where the thing is by then, moving or not. */
+const hurry = (names: string[]) => browser(`for (const name of ${quoted(names)}) {
+  const [x, y] = await p.evaluate((name) => {
+    const box = [...document.querySelectorAll('button, a')].find((element) => (element.getAttribute('aria-label') || element.textContent.trim()) === name).getBoundingClientRect();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  }, name);
+  await p.mouse.click(x, y);
+  await new Promise((done) => setTimeout(done, 60));
+}`);
 const path = () => browser<string>('return await p.evaluate(() => location.pathname);');
 const go = (to: string) => browser(`await p.goto(${quoted(origin + to)});`);
 const size = (width: number, height: number) => browser(`await browse('set', 'viewport', '${width}', '${height}');`);
 const shot = async (name: string): Promise<void> => {
-  const { path: file } = await browser<{ path: string }>(`return await p.screenshot({ format: 'png' });`);
+  const { path: file } = await browser<{ path: string }>(`${landed} return await p.screenshot({ format: 'png' });`);
   cpSync(file, join(evidence, `${name}.png`));
 };
 /** Time passes, then the learner comes back to the page. */
@@ -150,8 +165,9 @@ const day = async (): Promise<void> => {
   await browser(`await browse('errors', '--uncaught');`);
   await signIn('Mio');
   await says('greets the learner by name', 'Hi, Mio');
-  await click('Japanese');
-  await click('Mandarin');
+  await hurry(['Japanese', 'Mandarin']);
+  const chosen = await browser<number>(`${landed} return await p.evaluate(() => document.querySelectorAll('button[aria-label^="Remove "]').length);`);
+  check('two quick presses both count', chosen === 2, chosen);
   await fits('Choosing languages');
   await click('Start');
   await says('an empty day offers something to start', 'Listen');
@@ -202,8 +218,8 @@ const day = async (): Promise<void> => {
   await press('Escape');
   check('Escape leaves focus', (await path()) === '/', await path());
   await click('Focus');
-  await click('Exit focus');
-  check('so does the button', (await path()) === '/', await path());
+  await hurry(['Exit focus', 'Focus', 'Exit focus']);
+  check('so does the button, even in a hurry', (await path()) === '/', await path());
   await near('the clock ran through all of it', 'listening', 35);
 
   part('Mini timer');

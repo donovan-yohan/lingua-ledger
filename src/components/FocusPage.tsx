@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { openMini } from '../lib/desktop';
 import { activityName, entryName, languageNames } from '../lib/format';
+import { entryTravels } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Scene } from './art';
 import { Button, Clock, Transport } from './controls';
@@ -22,7 +23,7 @@ export const FocusPage = ({ night }: { night: boolean }) => {
   return (
     <main className="focus">
       <Button icon="back" onClick={() => void navigate('/')}>Exit focus</Button>
-      <section className="sheet">
+      <section className="sheet" style={entryTravels(current)}>
         <Scene night={night} />
         <div className="face">
           <p className="sub">{languageNames(current, settings)} · {activityName(current.activity)}</p>
