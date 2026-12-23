@@ -34,7 +34,7 @@ export const LookBackPage = () => {
 
   return (
     <div className="page sheet">
-      <div className="spread">
+      <div className="spread week">
         <h1>{label}</h1>
         <div className="line">
           {settings.languages.length > 1 && (

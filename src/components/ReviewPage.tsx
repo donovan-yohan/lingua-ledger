@@ -8,7 +8,7 @@ import { EntryDialog } from './EntryDialog';
 
 const Stretches = ({ entry }: { entry: Entry }) => {
   const { now } = usePractice();
-  if (entry.taps.length === 0) return <small>Written in by hand</small>;
+  if (entry.taps.length === 0) return <small>Added by hand</small>;
   return (
     <small>
       {entry.intervals.map((interval) => {

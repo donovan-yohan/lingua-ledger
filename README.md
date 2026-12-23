@@ -48,7 +48,7 @@ Choose **Restore a backup** and pick a file exported from the original app. Your
 
 ## Contributing
 
-`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` run the same checks as CI. Start with [AGENTS.md](AGENTS.md).
+`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` run the same checks as CI. `./scripts/practice-day` tries every screen in the Ardia browser, so it runs only on a computer with Ardia open. Start with [AGENTS.md](AGENTS.md).
 
 ## License
 

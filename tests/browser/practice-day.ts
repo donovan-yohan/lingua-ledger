@@ -1,0 +1,406 @@
+/**
+ * One learner's whole day in a real browser, driven by the Ardia command line.
+ *
+ * The app runs here with a throwaway database and a clock this file can move, so
+ * "three hours later" takes no time. It has its own hostname, which keeps its
+ * cookies and storage apart from anything else open in Ardia.
+ */
+import { execFile } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { entrySeconds, type Activity, type Docket, type Entry } from '../../shared/docket.ts';
+
+const port = process.env.PRACTICE_DAY_PORT ?? '4176';
+const origin = `http://practice-day.localhost:${port}`;
+const work = mkdtempSync(join(tmpdir(), 'lingua-ledger-day.'));
+const evidence = '.evidence/practice-day';
+rmSync(evidence, { recursive: true, force: true });
+mkdirSync(evidence, { recursive: true });
+
+// The app takes its time from the server. Begin two days ago at 9 am so the day never runs into the real present.
+const realNow = Date.now;
+const morning = new Date(realNow() - 2 * 86_400_000).setHours(9, 0, 0, 0);
+let shift = morning - realNow();
+Date.now = () => realNow() + shift;
+
+for (const name of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[name];
+Object.assign(process.env, {
+  PORT: port, HOST: '127.0.0.1', PUBLIC_URL: origin, DATABASE_PATH: join(work, 'ledger.db'),
+  DEV_LOGIN: '1', DEV_LOGIN_HOST: new URL(origin).hostname,
+});
+await import('../../server/main.ts');
+
+// ---- Driving Ardia ----
+
+const run = promisify(execFile);
+const session = `lingua-ledger-day-${process.pid}`;
+const output = join(work, 'returned.json');
+const browser = async <Value = void>(code: string): Promise<Value> => {
+  rmSync(output, { force: true });
+  try {
+    await run('ardia', ['repl', '--session', session, '--out', output, '-e', code], { maxBuffer: 1e8, timeout: 120_000 });
+  } catch (error) {
+    const { stdout = '', stderr = '', message } = error as Error & { stdout?: string; stderr?: string };
+    throw new Error(`${code.trim().slice(0, 200)}\n${stderr || stdout || message}`, { cause: error });
+  }
+  try {
+    return JSON.parse(readFileSync(output, 'utf8')) as Value;
+  } catch {
+    return undefined as Value;
+  }
+};
+/** Ardia shortens long values and unpacks strings that look like JSON, so replies come back in marked pieces. */
+const download = async (url: string): Promise<string> => {
+  const length = await browser<number>(`return await p.evaluate(async (url) => { window.reply = await (await fetch(url)).text(); return window.reply.length; }, ${JSON.stringify(url)});`);
+  let whole = '';
+  while (whole.length < length) whole += (await browser<string>(`return await p.evaluate((from) => '|' + window.reply.slice(from, from + 3000), ${whole.length});`)).slice(1);
+  return whole;
+};
+const quoted = (value: unknown): string => JSON.stringify(value);
+const click = (name: string, role = 'button') => browser(`await p.getByRole(${quoted(role)}, { name: ${quoted(name)}, exact: true }).first().click();`);
+const fill = (label: string, value: string) => browser(`await p.getByLabel(${quoted(label)}, { exact: true }).first().fill(${quoted(value)});`);
+// Ardia counts a wrapped select's options as part of its label, so match on how the label begins.
+const pick = (label: string, value: string) => browser(`await p.locator(${quoted(`xpath=//select[@aria-label="${label}" or ancestor::label[starts-with(normalize-space(.), "${label}")]]`)}).first().selectOption(${quoted(value)});`);
+const press = (key: string) => browser(`await p.press(${quoted(key)});`);
+const text = () => browser<string>('return await p.evaluate(() => document.body.innerText);');
+const path = () => browser<string>('return await p.evaluate(() => location.pathname);');
+const go = (to: string) => browser(`await p.goto(${quoted(origin + to)});`);
+const size = (width: number, height: number) => browser(`await browse('set', 'viewport', '${width}', '${height}');`);
+const shot = async (name: string): Promise<void> => {
+  const { path: file } = await browser<{ path: string }>(`return await p.screenshot({ format: 'png' });`);
+  cpSync(file, join(evidence, `${name}.png`));
+};
+/** Time passes, then the learner comes back to the page. */
+const later = async (minutes: number): Promise<void> => {
+  shift += minutes * 60_000;
+  await browser('await p.reload();');
+};
+
+// ---- Checking ----
+
+let checks = 0;
+const problems: string[] = [];
+const check = (what: string, passed: boolean, seen?: unknown): void => {
+  checks += 1;
+  if (!passed) problems.push(what);
+  console.log(`${passed ? '  ok  ' : ' FAIL '} ${what}${passed || seen === undefined ? '' : `\n        saw: ${typeof seen === 'string' ? seen.replace(/\s+/g, ' ').slice(0, 400) : quoted(seen)}`}`);
+};
+/** Wait for the page to say something, so a check never races a save. */
+const says = async (what: string, wanted: string): Promise<void> => {
+  let seen = '';
+  for (let tries = 0; tries < 20; tries += 1) {
+    seen = await text();
+    if (seen.includes(wanted)) break;
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  check(what, seen.includes(wanted), seen);
+};
+const entries = async (): Promise<Entry[]> => {
+  const docket = JSON.parse(await download('/api/docket')) as Docket;
+  return docket.entries.filter((entry) => entry.status !== 'removed');
+};
+/** What the server has stored, once this browser has nothing left to send. */
+const stored = async (): Promise<Entry[]> => {
+  await browser(`await p.waitForFunction(() => Object.keys(localStorage).filter((key) => key.endsWith(':queue')).every((key) => localStorage.getItem(key) === '[]'));`);
+  return entries();
+};
+const minutes = async (activity: Activity): Promise<number> =>
+  (await stored()).filter((entry) => entry.activity === activity).reduce((sum, entry) => sum + entrySeconds(entry, Date.now()), 0) / 60;
+/** The day itself takes a little real time, so allow the clock under a minute of it. */
+const near = async (what: string, activity: Activity, wanted: number): Promise<void> => {
+  const seen = await minutes(activity);
+  check(`${what}: ${wanted} min`, Math.abs(seen - wanted) < 0.9, seen);
+};
+const fits = async (what: string): Promise<void> => {
+  const spill = await browser<string[]>(`return await p.evaluate(() => {
+    const wide = document.documentElement.clientWidth;
+    const named = (element) => (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 40);
+    const controls = [...document.querySelectorAll('button, a, input, select, textarea')].filter((element) => element.getClientRects().length > 0);
+    return [
+      ...(document.documentElement.scrollWidth > wide ? ['page scrolls sideways'] : []),
+      ...controls.filter((element) => { const box = element.getBoundingClientRect(); return box.right > wide + 1 || box.left < -1; }).map((element) => 'off screen: ' + named(element)),
+      ...controls.filter((element) => element.tagName === 'SELECT' && getComputedStyle(element).textOverflow !== 'ellipsis').filter((element) => {
+        const style = getComputedStyle(element);
+        const pen = document.createElement('canvas').getContext('2d');
+        pen.font = style.font;
+        return pen.measureText(element.selectedOptions[0]?.text ?? '').width > element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+      }).map((element) => 'cut off: ' + element.selectedOptions[0].text),
+      ...controls.filter((element) => !element.matches('[type=checkbox], p a') && Math.min(element.offsetWidth, element.offsetHeight) < 24).map((element) => 'too small: ' + named(element)),
+    ];
+  });`);
+  check(`${what} fits`, spill.length === 0, spill);
+};
+const part = (name: string): void => console.log(`\n${name}`);
+const signIn = async (name: string): Promise<void> => {
+  await fill('Test sign-in', name);
+  await click('Come in');
+};
+
+// ---- The day ----
+
+const LONG = '通勤中に聞いた日本語のポッドキャスト：北海道の小さな町で暮らす人たちの冬の過ごし方について（第百二十八回・前編）';
+
+const day = async (): Promise<void> => {
+  part('Arriving');
+  await browser(`let p = await openTab(${quoted(origin)});`);
+  await size(1280, 800);
+  // Ardia only keeps errors from the first time it is asked.
+  await browser(`await browse('errors', '--uncaught');`);
+  await signIn('Mio');
+  await says('greets the learner by name', 'Hi, Mio');
+  await click('Japanese');
+  await click('Mandarin');
+  await fits('Choosing languages');
+  await click('Start');
+  await says('an empty day offers something to start', 'Listen');
+  check('an empty day does not offer a review', !(await text()).includes('Review day'));
+  await shot('01-empty-day');
+
+  part('Writing in practice from before breakfast');
+  await click('Add time');
+  await fill('What was it?', '朝の読書');
+  await pick('Activity', 'reading');
+  await fill('Minutes', '15');
+  await click('Done');
+  await says('it shows on today', '15 min today');
+  await near('reading by hand', 'reading', 15);
+
+  part('Switching tasks');
+  await click('Listen, Japanese');
+  await later(20);
+  await click('Mandarin');
+  await click('Speak, Mandarin');
+  await later(10);
+  await click('Resume Listening');
+  await later(5);
+  await click('Pause Listening');
+  await later(30);
+  await near('listening, in two sittings', 'listening', 25);
+  await near('speaking, stopped by the switch', 'speaking', 10);
+  await shot('02-after-switching');
+
+  part('Giving it a very long name');
+  await click('Edit Listening');
+  await fill('What was it?', LONG);
+  await shot('03-edit');
+  await click('Done');
+  await says('the name shows', LONG);
+  await near('renaming leaves the time alone', 'listening', 25);
+  await fits('Today with a long name');
+
+  part('Focus');
+  await click(`Resume ${LONG}`);
+  await click('Focus');
+  const focused = await text();
+  check('focus hides everything else', !focused.includes('Look back') && !focused.includes('Speaking') && !focused.includes('Add time'), focused);
+  await fits('Focus');
+  await shot('04-focus');
+  await later(10);
+  check('focus survives a reload', (await path()) === '/focus', await path());
+  await press('Escape');
+  check('Escape leaves focus', (await path()) === '/', await path());
+  await click('Focus');
+  await click('Exit focus');
+  check('so does the button', (await path()) === '/', await path());
+  await near('the clock ran through all of it', 'listening', 35);
+
+  part('Mini timer');
+  await browser(`const mini = await openTab(${quoted(`${origin}/mini`)});`);
+  await browser(`await mini.getByRole('button', { name: ${quoted(`Pause ${LONG}`)}, exact: true }).click();`);
+  await browser(`await p.getByRole('button', { name: ${quoted(`Resume ${LONG}`)}, exact: true }).first().waitFor();`);
+  check('pausing there pauses here', !(await stored()).some((entry) => entry.taps.some((tap) => tap.stoppedAt === null)));
+  const speaking = (await entries()).find((entry) => entry.activity === 'speaking');
+  await browser(`await mini.getByLabel('Switch to').selectOption(${quoted(speaking?.id)});`);
+  await browser(`await p.getByRole('button', { name: 'Pause Speaking', exact: true }).first().waitFor();`);
+  check('switching there switches here', true);
+  await browser(`await closeTab(mini);`);
+  await later(5);
+  await click('Pause Speaking');
+  await near('closing the mini timer left the clock running', 'speaking', 15);
+
+  part('Removing something by mistake');
+  await click('Edit 朝の読書');
+  await click('Remove');
+  await says('it says what was removed', 'Removed 朝の読書');
+  await near('it is gone', 'reading', 0);
+  await click('Undo');
+  await browser(`await p.getByRole('button', { name: 'Edit 朝の読書', exact: true }).waitFor();`);
+  await near('undo brings it all back', 'reading', 15);
+
+  part('Forgetting to stop');
+  await click('Japanese');
+  await click('Write, Japanese');
+  const began = new Date(Date.now() + 30 * 60_000);
+  await later(200);
+  await says('it asks, and says how long it has been', 'running for 3 h 20 min');
+  await shot('05-still-going');
+  await fits('Still going?');
+  await fill('Stopped at', `${String(began.getHours()).padStart(2, '0')}:${String(began.getMinutes()).padStart(2, '0')}`);
+  await click('Fix it');
+  await browser(`await p.getByRole('button', { name: 'Resume Writing', exact: true }).first().waitFor();`);
+  const writing = await minutes('writing');
+  check('only the real half hour counts', writing > 28.5 && writing < 31, writing);
+
+  part('Losing the connection');
+  await browser(`await browse('set', 'offline', 'on');`);
+  await click('Watch, Japanese');
+  await says('it says the time is safe', 'Your time is kept on this device');
+  await click('Pause Watching');
+  await click('Resume Watching');
+  await shot('06-offline');
+  // The tab closes before the connection returns, so only what was kept on this device can come back.
+  await browser(`await closeTab(p);`);
+  shift += 45 * 60_000;
+  await browser(`p = await openTab(${quoted(origin)});`);
+  await size(1280, 800);
+  await browser(`await browse('errors', '--uncaught');`);
+  await click('Pause Watching');
+  await near('practice begun offline reached the server', 'watching', 45);
+  check('the offline notice goes away', !(await text()).includes('Offline'));
+
+  part('One task, two languages');
+  await click('Edit Watching');
+  await browser(`await p.locator('dialog label.check').filter({ hasText: 'Mandarin' }).locator('input').check();`);
+  await fill('Minutes in Japanese', '30');
+  await fill('Minutes in Mandarin', '15');
+  await shot('07-two-languages');
+  await click('Done');
+  await says('both show', 'Japanese + Mandarin');
+  await near('splitting leaves the total alone', 'watching', 45);
+
+  part('Using only the keyboard');
+  const reached = await browser<boolean>(`
+    await p.evaluate(() => document.activeElement?.blur());
+    for (let tries = 0; tries < 40; tries += 1) {
+      await p.press('Tab');
+      if (await p.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Read, Japanese')) return true;
+    }
+    return false;`);
+  check('Tab reaches every activity', reached);
+  const ring = await browser<string>(`return await p.evaluate(() => { const style = getComputedStyle(document.activeElement); return style.outlineStyle + ' ' + style.outlineWidth + ' ' + style.boxShadow; });`);
+  check('the focused control is marked', !/^none .* none$|^\S+ 0px none$/.test(ring), ring);
+  await press('Enter');
+  await browser(`await p.getByRole('button', { name: 'Pause Reading', exact: true }).first().waitFor();`);
+  await later(12);
+  await click('Pause Reading');
+  await click('Add time');
+  await press('Escape');
+  check('Escape closes a dialog', (await browser<number>(`return await p.locator('dialog').count();`)) === 0);
+
+  part('Reviewing the day');
+  await click('Review day');
+  await shot('08-review');
+  await fits('Review');
+  await browser(`await p.getByLabel('Minutes for Speaking').fill('20'); await p.press('Enter');`);
+  await near('a corrected number sticks', 'speaking', 20);
+  // Input is 35 listening, 45 watching, 15 and 12 reading. Output is 30 writing and 20 speaking.
+  await says('input adds up', '1 h 47 min in');
+  await says('output adds up', '50 min out');
+  await click('Save day');
+  await says('one press saves everything and shows it', 'Input 1 h 47 min');
+  await says('with the output beside it', 'Output 50 min');
+  check('nothing is left waiting', (await stored()).every((entry) => entry.status === 'filed'));
+  await shot('09-look-back');
+  await fits('Look back');
+
+  part('Second thoughts');
+  await click('Edit Speaking');
+  await fill('Minutes', '25');
+  await click('Done');
+  await says('a saved entry can still change', 'Output 55 min');
+  await pick('Language', 'cmn');
+  await says('Mandarin alone: its input', 'Input 15 min');
+  await says('Mandarin alone: its output', 'Output 25 min');
+  await pick('Language', 'all');
+
+  part('The next morning, with something left from last night');
+  await go('/');
+  shift += 3 * 3_600_000;
+  await browser('await p.reload();');
+  await click('Listen, Japanese');
+  await later(8);
+  await click('Pause Listening');
+  await later(14 * 60);
+  check('last night is still there to review', (await browser<number>(`return await p.getByRole('button', { name: 'Review', exact: true }).count();`)) === 1);
+  const morningText = await text();
+  check('today starts empty', !/\d min today/.test(morningText), morningText);
+  await click('Resume Listening');
+  await later(6);
+  await says('picking it up again counts for today', '6 min today');
+  const listening = (await stored()).filter((entry) => entry.activity === 'listening' && entry.status === 'open');
+  check('and yesterday keeps its own', listening.length === 2 && new Set(listening.map((entry) => entry.day)).size === 2, listening.map((entry) => entry.day));
+  await click('Pause Listening');
+  await shot('10-next-morning');
+
+  part('On a phone, at night');
+  await size(390, 844);
+  await go('/settings');
+  await click('Night');
+  await browser(`await p.waitForFunction(() => document.documentElement.dataset.theme === 'night');`);
+  for (const [name, to] of [['Settings', '/settings'], ['Today', '/'], ['Look back', '/look-back'], ['Focus', '/focus'], ['Mini timer', '/mini']]) {
+    await go(to);
+    await browser(`await p.waitForFunction(() => document.body.innerText.length > 20);`);
+    await fits(`${name} on a phone`);
+    await shot(`11-phone-${name.toLowerCase().replaceAll(' ', '-')}`);
+  }
+  await go('/');
+  await click('Add time');
+  await fits('Add time on a phone');
+  await shot('11-phone-add-time');
+  await click('Close');
+  await size(1280, 800);
+
+  part('Moving to a new account with a backup');
+  const before = await stored();
+  const sum = (list: Entry[]): number => Math.round(list.reduce((total, entry) => total + entrySeconds(entry, Date.now()), 0));
+  await go('/settings');
+  const link = await browser<string>(`return await p.evaluate(() => document.querySelector('a[download]').getAttribute('href'));`);
+  const file = join(work, 'backup.json');
+  writeFileSync(file, await download(link));
+  await click('Sign out');
+  await browser(`await p.getByLabel('Test sign-in').waitFor();`);
+  await signIn('Ren');
+  await says('a different learner starts fresh', 'Hi, Ren');
+  await browser(`await p.setInputFiles('input[type=file]', [${quoted(file)}]);`);
+  await says('the backup is described first', `${before.length} entries`);
+  await shot('12-restore');
+  await browser(`await p.locator('dialog').getByRole('button', { name: 'Restore', exact: true }).click();`);
+  await browser(`await p.getByRole('button', { name: 'Listen, Japanese', exact: true }).waitFor();`);
+  check('then it lands on practice', (await path()) === '/', await path());
+  const after = await stored();
+  check('every entry and second came across', after.length === before.length && sum(after) === sum(before), [before.length, sum(before), after.length, sum(after)]);
+
+  part('Leaving');
+  await go('/settings');
+  await click('Delete account');
+  await click('Delete everything');
+  await browser(`await p.getByLabel('Test sign-in').waitFor();`);
+  await signIn('Mio');
+  await browser(`await p.getByRole('button', { name: 'Listen, Japanese', exact: true }).waitFor();`);
+  check('deleting one learner leaves the other alone', (await stored()).length === before.length);
+  const thrown = await browser<{ started: boolean; errors: string[] }>(`
+    const { data } = await browse('errors', '--uncaught');
+    return { started: data.started, errors: data.errors.slice(0, 3).map((error) => error.text.slice(0, 200)) };`);
+  check('the page never threw an error', !thrown.started && thrown.errors.length === 0, thrown);
+};
+
+let failed = false;
+try {
+  await day();
+} catch (error) {
+  failed = true;
+  console.error(`\nStopped: ${(error as Error).message}`);
+  await shot('stopped').catch(() => undefined);
+  console.error((await text().catch(() => '')).slice(0, 800));
+} finally {
+  // Leave nothing of this in the person's browser. Never use Ardia's `cookies clear` here: it empties the whole browser, not this site.
+  await browser(`await p.evaluate(async () => { await fetch('/api/session', { method: 'DELETE' }); localStorage.clear(); sessionStorage.clear(); });`).catch(() => undefined);
+  await browser('await closeTabs();').catch(() => undefined);
+  await run('ardia', ['browse', '--session', session, 'close']).catch(() => undefined);
+  rmSync(work, { recursive: true, force: true });
+}
+console.log(`\n${checks - problems.length} of ${checks} checks passed. Screenshots are in ${evidence}.`);
+if (problems.length > 0) console.log(`Failed:\n- ${problems.join('\n- ')}`);
+process.exit(failed || problems.length > 0 ? 1 : 0);

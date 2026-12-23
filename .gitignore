@@ -8,7 +8,6 @@ coverage/
 *.local
 *.log
 .DS_Store
-playwright-report/
 test-results/
 .evidence/
 .vercel

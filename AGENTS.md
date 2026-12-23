@@ -31,6 +31,6 @@
 
 ## Checks
 
-`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing `desktop/`, start a server with `DEV_LOGIN=1` and run `LEDGER_URL=http://localhost:8787 npm test` there.
+`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing a screen, also run `./scripts/practice-day`: it drives the Ardia browser through a learner's whole day and leaves screenshots in `.evidence/`. Write browser checks there with the `ardia` command line, not Playwright. After changing `desktop/`, start a server with `DEV_LOGIN=1` and run `LEDGER_URL=http://localhost:8787 npm test` there.
 
 Stage files by name. Do not push directly to `main`.

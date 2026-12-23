@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Live one learner's whole day in a real browser. Needs the Ardia browser running, so CI leaves it out.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if ! ardia browse --help >/dev/null 2>&1; then
+  printf 'This check drives the Ardia browser. Install Ardia and its command line, open it, then try again.\n' >&2
+  exit 1
+fi
+
+if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
+  npm run build
+fi
+
+node tests/browser/practice-day.ts

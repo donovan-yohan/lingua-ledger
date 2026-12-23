@@ -56,7 +56,7 @@ const Forgotten = () => {
   };
   return (
     <form className="sheet notice" onSubmit={submit} aria-label="Still going?">
-      <p><b>Still going?</b> {entryName(entry)} has been running since {timeOfDay(interval.startedAt)}.</p>
+      <p><b>Still going?</b> {entryName(entry)} has been running for {duration((now - interval.startedAt) / 1000)}, since {timeOfDay(interval.startedAt)}.</p>
       <div className="line">
         <Button look="soft" onClick={stillGoing}>Yes, still going</Button>
         <label className="inline">Stopped at<input type="time" required value={time} onChange={(event) => setTime(event.target.value)} /></label>

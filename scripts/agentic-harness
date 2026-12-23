@@ -27,6 +27,7 @@ required_files=(
   scripts/lint
   scripts/build
   scripts/smoke
+  scripts/practice-day
   .github/workflows/ci.yml
 )
 
@@ -38,7 +39,7 @@ for file in "${required_files[@]}"; do
   fi
 done
 
-for script in scripts/agentic-harness scripts/dev scripts/test scripts/lint scripts/build scripts/smoke; do
+for script in scripts/agentic-harness scripts/dev scripts/test scripts/lint scripts/build scripts/smoke scripts/practice-day; do
   if [[ -x "$script" ]]; then
     pass "executable $script"
   else

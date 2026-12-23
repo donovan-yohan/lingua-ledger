@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "./scripts/smoke",
+    "practice-day": "./scripts/practice-day",
     "check": "npm run lint && npm run test && npm run build",
     "start": "node --env-file-if-exists=.env server/main.ts",
     "backup": "node --env-file-if-exists=.env server/main.ts backup",

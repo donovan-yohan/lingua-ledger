@@ -91,6 +91,8 @@ const App = () => {
       </main>
     );
   }
+  // Whoever signs in next starts at the front page, not in the last person's settings.
+  if (!user && location.pathname === '/settings') return <Navigate to="/" replace />;
   if (!user) return <SignInPage night={night} session={state.session} onSignedIn={() => void reload()} />;
   if (location.pathname === '/desktop') return <ConnectDesktopPage night={night} name={user.name} />;
   if (!settings) {
