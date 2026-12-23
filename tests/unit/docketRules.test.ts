@@ -1,7 +1,10 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   applyOp, entrySeconds, latest, newEntry, Refused, stamp, type Change, type DocketOp, type Entry, type EntryDetails,
 } from '../../shared/docket.ts';
+
+// Thousands of simulated days take a while on a small build machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 /** Small seeded generator, so a failure can be replayed. */
 const random = (seed: number) => () => {

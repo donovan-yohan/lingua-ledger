@@ -26,10 +26,14 @@ To limit who can sign in, set `ALLOWED_EMAILS`. Google's test-user list will not
 
 ## Railway
 
-1. Create a service from your fork. `railway.json` selects the Dockerfile and the health check.
-2. Attach a volume at `/data`. The deploy fails without one, because the database would be lost on the next release.
-3. Generate a domain, then set `PUBLIC_URL` to it along with the two Google values and `ALLOWED_EMAILS`.
-4. Keep the service at one replica.
+You need the [Railway CLI](https://docs.railway.com/cli). `.railway/railway.ts` describes the service: the Dockerfile, the health check, one replica, and a volume at `/data` with daily and weekly backups.
+
+1. Run `npm ci`, then `railway init -n lingua-ledger`.
+2. Run `railway config plan` to see what will be created, and `railway config apply` to create it.
+3. Run `railway domain -s lingua-ledger`. Set `PUBLIC_URL` to that address, along with the two Google values and `ALLOWED_EMAILS`.
+4. Run `railway up -s lingua-ledger` to deploy.
+
+Do not add a second replica. Two servers cannot share one SQLite file. Without the volume, every release would erase the database.
 
 ## Docker
 
