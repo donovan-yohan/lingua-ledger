@@ -26,7 +26,9 @@ const google =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
     : undefined;
-const app = createApp({ db, origin, google, devLogin, devLoginHost: env.DEV_LOGIN_HOST });
+// Google's own test-user list does not apply to apps that only ask who someone is.
+const allowedEmails = env.ALLOWED_EMAILS?.split(',').map((email) => email.trim()).filter(Boolean);
+const app = createApp({ db, origin, google, allowedEmails, devLogin, devLoginHost: env.DEV_LOGIN_HOST });
 
 if (existsSync('dist/index.html')) {
   const page = readFileSync('dist/index.html', 'utf8');

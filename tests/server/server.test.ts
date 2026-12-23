@@ -365,11 +365,14 @@ describe('sign-in', () => {
     expect(closed.status).toBe(404);
   });
 
-  const googleRun = async (claims: (nonce: string) => object, tamper = (state: string) => state) => {
+  const googleRun = async (
+    claims: (nonce: string) => object, tamper = (state: string) => state, allowedEmails?: string[],
+  ) => {
     let nonce = '';
     let sent: URLSearchParams | undefined;
     const server = app({
       devLogin: false,
+      allowedEmails,
       google: { clientId: 'client', clientSecret: 'shh' },
       fetch: (async (_url: string, init: RequestInit) => {
         sent = init.body as URLSearchParams;
@@ -433,6 +436,32 @@ describe('sign-in', () => {
     const me = await server.request('/api/session', { headers: { Cookie: cookie!.split(';')[0] } });
     expect(((await me.json()) as { user: { name: string } }).user.name).toBe('ana');
     expect((await claim()).signedIn).toBe(false);
+  });
+
+  it('lets in only the people on the guest list, whatever the capitals', async () => {
+    const same = (state: string) => state;
+    const guest = await googleRun(good, same, ['bo@example.com', 'Ana@Example.com']);
+    expect(guest.location).toBe('/');
+    expect(guest.user).toMatchObject({ email: 'ana@example.com' });
+    db = openDatabase(':memory:');
+    for (const list of [['bo@example.com'], []]) {
+      const stranger = await googleRun(good, same, list);
+      expect(stranger.location).toBe('/?signin=uninvited');
+      expect(stranger.user).toBeNull();
+    }
+    expect(db.prepare('SELECT count(*) AS n FROM users').get()).toEqual({ n: 0 });
+  });
+
+  it('shuts out someone taken off the guest list, and keeps their practice', async () => {
+    const ana = await learner('ana');
+    await ana.send(start('a', 0));
+    const headers = { Cookie: ana.cookie, Origin: ORIGIN };
+    const closed = app({ allowedEmails: ['bo@example.com'] });
+    expect(await (await closed.request('/api/session', { headers })).json()).toMatchObject({ user: null });
+    expect((await closed.request('/api/docket', { headers })).status).toBe(401);
+    expect((await closed.request('/api/backup', { headers })).status).toBe(401);
+    const back = await app({ allowedEmails: ['ana@localhost'] }).request('/api/docket', { headers });
+    expect(((await back.json()) as Docket).entries).toHaveLength(1);
   });
 
   it('refuses a callback this browser did not start', async () => {

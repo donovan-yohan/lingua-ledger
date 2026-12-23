@@ -9,6 +9,7 @@ Lingua Ledger is one Node.js process that serves the site and keeps everything i
 | `PUBLIC_URL` | Yes | The address people open, such as `https://ledger.example.com` |
 | `DATABASE_PATH` | Yes | Where the SQLite file lives. It must survive a redeploy. The Docker image uses `/data/lingua-ledger.db` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For sign-in | From your own Google Cloud project |
+| `ALLOWED_EMAILS` | No | The only Google accounts let in, separated by commas. Without it, anyone with a Google account can sign in |
 | `PORT` | No | Defaults to `8787`. Railway sets it |
 | `HOST` | No | The network address to listen on. Everything by default, or only this computer when `DEV_LOGIN` is on |
 | `DEV_LOGIN` | No | Test sign-in. The server will not start with it on a public address |
@@ -21,13 +22,13 @@ Lingua Ledger is one Node.js process that serves the site and keeps everything i
 3. Add the redirect URI: your `PUBLIC_URL` followed by `/auth/google/callback`.
 4. Put the client ID and secret in the server's settings.
 
-While the consent screen is in testing, only the accounts you list there can sign in.
+To limit who can sign in, set `ALLOWED_EMAILS`. Google's test-user list will not do it: [Google skips that list](https://support.google.com/cloud/answer/15549945) for apps that ask only for these three scopes. Taking someone off `ALLOWED_EMAILS` shuts them out at the next deploy and keeps their data.
 
 ## Railway
 
 1. Create a service from your fork. `railway.json` selects the Dockerfile and the health check.
 2. Attach a volume at `/data`. The deploy fails without one, because the database would be lost on the next release.
-3. Generate a domain, then set `PUBLIC_URL` to it along with the two Google values.
+3. Generate a domain, then set `PUBLIC_URL` to it along with the two Google values and `ALLOWED_EMAILS`.
 4. Keep the service at one replica.
 
 ## Docker

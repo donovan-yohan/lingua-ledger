@@ -18,6 +18,8 @@ export interface AppOptions {
   /** Public address, for example https://ledger.example.com. */
   origin: string;
   google?: Omit<GoogleConfig, 'redirectUri'>;
+  /** The only people let in. Anyone with a Google account when absent, nobody when empty. */
+  allowedEmails?: string[];
   /** Pretend sign-in for testing. Refused unless the origin is this computer or the named trial host. */
   devLogin?: boolean;
   /** One private host, spelled out in full, where anyone who can reach it may use the pretend sign-in. */
@@ -27,7 +29,7 @@ export interface AppOptions {
 
 const BACKUP_LIMIT = 50 * 1024 * 1024;
 
-export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, fetch: request = fetch }: AppOptions) => {
+export const createApp = ({ db, origin, google, allowedEmails, devLogin = false, devLoginHost, fetch: request = fetch }: AppOptions) => {
   const { protocol, hostname } = new URL(origin);
   if (devLogin && !['localhost', '127.0.0.1', '[::1]', devLoginHost].includes(hostname)) {
     throw new Error('DEV_LOGIN lets anyone in. It only runs on localhost, or on the one host named in DEV_LOGIN_HOST.');
@@ -37,6 +39,14 @@ export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, 
   const oauthCookie = secure ? '__Host-ledger-oauth' : 'ledger-oauth';
   const cookie = { httpOnly: true, secure, sameSite: 'Lax', path: '/' } as const;
   const googleConfig = google && { ...google, redirectUri: `${origin}/auth/google/callback` };
+
+  const invited = allowedEmails && new Set(allowedEmails.map((email) => email.toLowerCase()));
+  const mayEnter = ({ email }: { email: string }): boolean => !invited || invited.has(email.toLowerCase());
+  /** Checked on every request, so taking someone off the list also ends the sessions they have. */
+  const visitor = (token: string | undefined): User | null => {
+    const user = userForToken(db, token);
+    return user && mayEnter(user) ? user : null;
+  };
 
   const app = new Hono<{ Variables: { user: User } }>();
   app.use(
@@ -66,7 +76,7 @@ export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, 
 
   app.get('/api/session', (c) =>
     c.json({
-      user: userForToken(db, getCookie(c, sessionCookie)),
+      user: visitor(getCookie(c, sessionCookie)),
       signIn: { google: Boolean(googleConfig), dev: devLogin },
     }),
   );
@@ -120,8 +130,9 @@ export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, 
       if (!googleConfig || !attempt || !code || c.req.query('state') !== attempt.state) {
         return c.redirect('/?signin=expired');
       }
-      const token = signIn(db, await exchangeCode(googleConfig, attempt, code, request));
-      setCookie(c, sessionCookie, token, { ...cookie, maxAge: SESSION_SECONDS });
+      const identity = await exchangeCode(googleConfig, attempt, code, request);
+      if (!mayEnter(identity)) return c.redirect('/?signin=uninvited');
+      setCookie(c, sessionCookie, signIn(db, identity), { ...cookie, maxAge: SESSION_SECONDS });
       return c.redirect('/');
     } catch (error) {
       console.error('Google sign-in failed:', error instanceof Error ? error.message : 'unknown error');
@@ -131,7 +142,7 @@ export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, 
 
   // Everything registered below requires a signed-in learner.
   app.use('/api/*', async (c, next) => {
-    const user = userForToken(db, getCookie(c, sessionCookie));
+    const user = visitor(getCookie(c, sessionCookie));
     // A tab left open says who it belongs to, so it cannot act for whoever signed in after.
     const expected = c.req.header('X-Ledger-User') ?? c.req.query('user') ?? user?.id;
     if (!user || user.id !== expected) return c.json({ error: 'Please sign in again.' }, 401);

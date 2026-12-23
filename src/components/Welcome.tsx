@@ -21,6 +21,7 @@ const PROBLEMS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled.',
   expired: 'That sign-in took too long. Please try again.',
   failed: 'Google sign-in did not work. Please try again.',
+  uninvited: 'That account is not on the guest list. Try the one you were invited with.',
   unavailable: 'Google sign-in is not set up on this server yet.',
 };
 
