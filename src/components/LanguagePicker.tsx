@@ -4,7 +4,7 @@ import { LANGUAGE_CATALOG } from '../lib/languageCatalog';
 import { Button } from './controls';
 
 const COLORS = ['#c0564a', '#d99a3d', '#5b8a72', '#4f7ea8', '#a2659b', '#8a6b4a', '#7a8f3c', '#c97a5b'];
-const COMMON = ['ja', 'es', 'fr', 'ko', 'zh', 'de', 'it', 'pt'];
+const COMMON = ['ja', 'cmn', 'es', 'fr', 'ko', 'de', 'it', 'pt'];
 
 /** Pick from the catalog, or add a language it does not know. */
 export const LanguagePicker = ({ chosen, onAdd }: { chosen: Language[]; onAdd: (language: Language) => void }) => {

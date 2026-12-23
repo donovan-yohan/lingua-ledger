@@ -42,7 +42,7 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   return (
     <Dialog title={entry ? 'Edit' : 'Add time'} onClose={onClose}>
       <form onSubmit={submit}>
-        <label>What was it?<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
+        <label>What was it?<input lang={chosen[0]} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
         <div className="pair">
           <label>
             Activity

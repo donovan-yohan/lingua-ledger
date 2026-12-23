@@ -51,9 +51,9 @@ export const EntryLabel = ({ entry }: { entry: Entry }) => {
       <Spot activity={entry.activity} />
       <div className="label">
         {entry.link ? (
-          <a className="name" href={entry.link} target="_blank" rel="noreferrer">{entryName(entry)}</a>
+          <a className="name" lang={entry.languages[0].id} href={entry.link} target="_blank" rel="noreferrer">{entryName(entry)}</a>
         ) : (
-          <b className="name">{entryName(entry)}</b>
+          <b className="name" lang={entry.languages[0].id}>{entryName(entry)}</b>
         )}
         <small>{languageNames(entry, settings)}{entry.title && ` · ${activityName(entry.activity)}`}</small>
       </div>

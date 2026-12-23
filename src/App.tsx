@@ -64,6 +64,13 @@ const App = () => {
   const user = ready?.session.user ?? null;
   const night = useNight(settings?.theme ?? 'auto');
 
+  // These fonts are large lists of small files, so fetch only the ones this learner reads.
+  const reads = settings?.languages.map((language) => language.id).join(' ') ?? '';
+  useEffect(() => {
+    if (/\bja\b/.test(reads)) void import('@fontsource/m-plus-rounded-1c/700.css');
+    if (/\b(cmn|zh)\b/.test(reads)) void import('@fontsource-variable/chiron-goround-tc/index.css');
+  }, [reads]);
+
   // Google brings everyone back to the front page, so remember a desktop request.
   useEffect(() => {
     if (!ready) return;

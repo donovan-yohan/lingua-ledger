@@ -52,4 +52,4 @@ Choose **Restore a backup** and pick a file exported from the original app. Your
 
 ## License
 
-[MIT](LICENSE) © 2026 Donovan Yohan. [Quicksand](https://fontsource.org/fonts/quicksand) and [M PLUS Rounded 1c](https://fontsource.org/fonts/m-plus-rounded-1c) are under the SIL Open Font License.
+[MIT](LICENSE) © 2026 Donovan Yohan. [Quicksand](https://fontsource.org/fonts/quicksand), [M PLUS Rounded 1c](https://fontsource.org/fonts/m-plus-rounded-1c) and [Chiron GoRound TC](https://fontsource.org/fonts/chiron-goround-tc) are under the SIL Open Font License.

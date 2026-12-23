@@ -9,6 +9,7 @@ export const LANGUAGE_CATALOG: readonly LanguageCatalogEntry[] = [
   ['ar', 'Arabic', 'العربية'], ['hy', 'Armenian', 'Հայերեն'],
   ['bn', 'Bengali', 'বাংলা'], ['bg', 'Bulgarian', 'Български'],
   ['ca', 'Catalan', 'Català'], ['zh', 'Chinese', '中文'],
+  ['cmn', 'Mandarin', '普通话'],
   ['hr', 'Croatian', 'Hrvatski'], ['cs', 'Czech', 'Čeština'],
   ['da', 'Danish', 'Dansk'], ['nl', 'Dutch', 'Nederlands'],
   ['en', 'English', 'English'], ['et', 'Estonian', 'Eesti'],

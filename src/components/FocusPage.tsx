@@ -26,7 +26,7 @@ export const FocusPage = ({ night }: { night: boolean }) => {
         <Scene night={night} />
         <div className="face">
           <p className="sub">{languageNames(current, settings)} · {activityName(current.activity)}</p>
-          <h1>{entryName(current)}</h1>
+          <h1 lang={current.languages[0].id}>{entryName(current)}</h1>
           <Clock entry={current} />
           <Transport entry={current} big />
           <Button icon="mini" onClick={() => void openMini()}>Mini timer</Button>

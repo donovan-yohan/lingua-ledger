@@ -10,6 +10,7 @@ Lingua Ledger is one Node.js process that serves the site and keeps everything i
 | `DATABASE_PATH` | Yes | Where the SQLite file lives. It must survive a redeploy. The Docker image uses `/data/lingua-ledger.db` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For sign-in | From your own Google Cloud project |
 | `PORT` | No | Defaults to `8787`. Railway sets it |
+| `HOST` | No | The network address to listen on. Everything by default, or only this computer when `DEV_LOGIN` is on |
 | `DEV_LOGIN` | No | Test sign-in. The server will not start with it on a public address |
 | `DEV_LOGIN_HOST` | No | One private host where the test sign-in is allowed. Anyone who can reach that host can sign in as anyone |
 

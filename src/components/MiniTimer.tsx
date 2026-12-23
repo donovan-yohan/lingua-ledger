@@ -26,15 +26,15 @@ export const MiniTimer = ({ floating = false }: { floating?: boolean }) => {
         <Spot activity={current.activity} />
         {choices.length > 1 ? (
           <select
-            aria-label="Switch to" value={current.id}
+            aria-label="Switch to" lang={current.languages[0].id} value={current.id}
             onChange={(event) => {
               const next = choices.find((entry) => entry.id === event.target.value);
               if (next) resume(next);
             }}
           >
-            {choices.map((entry) => <option key={entry.id} value={entry.id}>{entryName(entry)}</option>)}
+            {choices.map((entry) => <option key={entry.id} lang={entry.languages[0].id} value={entry.id}>{entryName(entry)}</option>)}
           </select>
-        ) : <b className="name">{entryName(current)}</b>}
+        ) : <b className="name" lang={current.languages[0].id}>{entryName(current)}</b>}
         <IconButton icon={floating ? 'open' : 'back'} name={floating ? 'Open Lingua Ledger' : 'Back to practice'} onClick={back} />
       </div>
       <small>{languageNames(current, settings)} · {activityName(current.activity)}</small>

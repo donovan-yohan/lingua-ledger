@@ -19,11 +19,14 @@ if (process.argv[2] === 'backup') {
   process.exit(0);
 }
 
+// The test sign-in trusts whoever can connect, so keep it on this computer unless told otherwise.
+const devLogin = env.DEV_LOGIN === '1';
+const hostname = env.HOST ?? (devLogin ? '127.0.0.1' : '0.0.0.0');
 const google =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
     : undefined;
-const app = createApp({ db, origin, google, devLogin: env.DEV_LOGIN === '1', devLoginHost: env.DEV_LOGIN_HOST });
+const app = createApp({ db, origin, google, devLogin, devLoginHost: env.DEV_LOGIN_HOST });
 
 if (existsSync('dist/index.html')) {
   const page = readFileSync('dist/index.html', 'utf8');
@@ -36,7 +39,7 @@ if (existsSync('dist/index.html')) {
   app.get('*', (c) => c.html(page));
 }
 
-const server = serve({ fetch: app.fetch, port }, () => console.log(`Lingua Ledger is on ${origin}`));
+const server = serve({ fetch: app.fetch, port, hostname }, () => console.log(`Lingua Ledger is on ${origin}`));
 const stop = (): void => {
   server.close(() => {
     db.close();

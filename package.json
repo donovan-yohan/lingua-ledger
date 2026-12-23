@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@fontsource-variable/chiron-goround-tc": "^5.3.2",
     "@fontsource-variable/quicksand": "^5.3.1",
     "@fontsource/m-plus-rounded-1c": "^5.3.1",
     "@testing-library/jest-dom": "^6.9.1",
