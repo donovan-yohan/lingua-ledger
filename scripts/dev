@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-HOST="${HOST:-0.0.0.0}"
-PORT="${PORT:-5175}"
-
-exec npm run dev -- --host "$HOST" --port "$PORT" "$@"
-
+npm run dev:server &
+trap 'kill %1 2>/dev/null || true' EXIT
+npm run dev -- "$@"

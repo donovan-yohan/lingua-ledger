@@ -1,0 +1,59 @@
+{
+  "name": "lingua-ledger-desktop",
+  "productName": "Lingua Ledger",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Lingua Ledger for the desktop, with a floating mini timer.",
+  "author": "Donovan Yohan",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "electron smoke.cjs",
+    "dist": "node build.cjs"
+  },
+  "build": {
+    "appId": "dev.lingualedger.desktop",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline.html",
+      "config.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

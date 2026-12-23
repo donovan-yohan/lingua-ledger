@@ -321,6 +321,8 @@ describe('backup', () => {
 describe('sign-in', () => {
   it('will not offer the pretend sign-in on a public address', async () => {
     expect(() => app({ origin: 'https://ledger.example.com' })).toThrow(/localhost/);
+    expect(() => app({ origin: 'https://ledger.example.com', devLoginHost: 'other.example.com' })).toThrow(/localhost/);
+    expect(() => app({ origin: 'https://trial.example.ts.net', devLoginHost: 'trial.example.ts.net' })).not.toThrow();
     const closed = await app({ devLogin: false }).request('/api/session/dev', {
       method: 'POST', headers: { Origin: ORIGIN }, body: '{"name":"ana"}',
     });
@@ -345,7 +347,7 @@ describe('sign-in', () => {
     const cookie = begin.headers.get('set-cookie')!.split(';')[0];
     const state = tamper(target.searchParams.get('state')!);
     const done = await server.request(`/auth/google/callback?code=c&state=${state}`, { headers: { Cookie: cookie } });
-    const session = done.headers.getSetCookie().find((value) => value.startsWith('session='))?.split(';')[0];
+    const session = done.headers.getSetCookie().find((value) => value.startsWith('ledger-session='))?.split(';')[0];
     const me = await server.request('/api/session', { headers: session ? { Cookie: session } : {} });
     return { location: done.headers.get('location'), user: ((await me.json()) as { user: unknown }).user, sent };
   };

@@ -9,7 +9,7 @@ export default defineConfig({
     proxy: Object.fromEntries(['/api', '/auth'].map((path) => [path, 'http://localhost:8787'])),
   },
   test: {
-    environment: 'jsdom',
+    environment: './tests/screensEnvironment.ts',
     env: { TZ: 'America/Toronto' },
     setupFiles: ['./tests/setup.ts'],
     coverage: {

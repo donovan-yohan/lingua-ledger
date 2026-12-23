@@ -1,17 +1,21 @@
+@import '@fontsource-variable/quicksand';
+@import '@fontsource/m-plus-rounded-1c/700.css';
+
 /* Lakeside cottage. Day and warm night share every rule below the tokens. */
 :root {
   --bg: #281e1b; --sheet: #40302a; --wash: #533e33; --ink: #ffedcc; --soft: #e1c6a6; --edge: #745745;
   --key: #ffbd70; --on-key: #422314; --press: #52250c; --in: #b8d697; --out: #ffa58c; --ring: #ffdc79;
-  --sky: #472e39; --haze: #eb874d; --far: #975039; --hill: #613638; --pine: #372629; --water: #a55638;
-  --grass: #51442b; --leaf: #98712d; --wall: #ed9950; --roof: #a03926; --window: #fff19b;
-  --display: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  --sky: #472e39; --sky-low: #6a3d42; --haze: #a5553f; --far: #975039; --hill: #613638; --pine: #33232a; --pine-light: #4d3533; --water: #a55638;
+  --grass: #51442b; --leaf: #98712d; --wall: #ed9950;
+  --wall-shade: #b8633a; --roof: #7f2c22; --roof-light: #b5472f; --window: #fff19b; --window-shade: #ffcf62;
   color-scheme: dark;
 }
 :root[data-theme='day'] {
   --bg: #f6edd7; --sheet: #fff9e9; --wash: #ecd9b4; --ink: #402f22; --soft: #67523c; --edge: #c9ac80;
   --key: #86401f; --on-key: #fff7de; --press: #52250c; --in: #426833; --out: #a03926; --ring: #953108;
-  --sky: #91c9b5; --haze: #ffdf96; --far: #a6b567; --hill: #799454; --pine: #4a7550; --water: #74b9a6;
-  --grass: #779842; --leaf: #bfd45d; --wall: #ffde98; --roof: #c14931; --window: #cfe8e0;
+  --sky: #8fcbc0; --sky-low: #b4dcc4; --haze: #ffe2a0; --far: #a6b567; --hill: #799454; --pine: #43704d; --pine-light: #5c8f58; --water: #74b9a6;
+  --grass: #779842; --leaf: #bfd45d; --wall: #ffe3a6;
+  --wall-shade: #e0ac68; --roof: #a83c28; --roof-light: #dc6244; --window: #dff3ec; --window-shade: #a9d5cb;
   color-scheme: light;
 }
 
@@ -20,16 +24,19 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 500 16px/1.4 ui-rounded, 'Trebuchet MS', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif;
+  font: 600 16px/1.4 'Quicksand Variable', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', ui-rounded, sans-serif;
 }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
-h1, .brand { font-family: var(--display); font-weight: 700; letter-spacing: -0.03em; }
+h1, .brand { font-weight: 700; letter-spacing: -0.02em; }
 h1 { font-size: 40px; line-height: 1.1; overflow-wrap: anywhere; }
 h2 { font-size: 20px; }
 a { color: var(--key); }
 small, .sub { color: var(--soft); font-size: 14px; }
-time { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.clock { display: inline-flex; font-weight: 700; white-space: nowrap; }
+.clock span { width: 0.615em; text-align: center; }
+.clock .colon { width: 0.32em; }
+.clock .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .live { color: var(--key); }
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 
@@ -47,8 +54,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .button:disabled { opacity: 0.55; cursor: default; }
 .button.round { padding: 0; }
 .button.soft { background: var(--wash); }
-.button.soft:hover { box-shadow: inset 0 0 0 1.5px var(--soft); }
-.button.outline { border: 1.5px solid var(--soft); }
+.button.soft:hover { background: var(--edge); }
+.button.outline { background: var(--sheet); box-shadow: 0 3px var(--edge); }
+.button.outline:hover { background: var(--wash); }
+.button.outline:active { box-shadow: 0 1px var(--edge); }
+.sheet .button.outline { background: var(--wash); }
 .button.primary {
   min-height: 50px; padding: 0 24px; background: var(--key); color: var(--on-key); font-size: 18px;
   box-shadow: 0 4px var(--press), inset 0 2px #ffffff42;
@@ -87,7 +97,7 @@ label.check { display: flex; align-items: center; gap: 12px; min-height: 44px; c
 .bar .active:not(.brand) { background: var(--wash); color: var(--key); }
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; width: min(770px, 92%); margin: 28px auto 56px; }
 .page.sheet { padding: 30px; }
-.scene { display: block; width: 100%; height: 170px; border-radius: 25px; }
+.scene { display: block; width: 100%; height: 200px; border-radius: 25px; }
 .practice > .top { margin-bottom: -4px; }
 
 /* Starting something */
@@ -95,7 +105,7 @@ label.check { display: flex; align-items: center; gap: 12px; min-height: 44px; c
 .tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .tool {
   display: grid; justify-items: center; gap: 4px; min-height: 92px; padding: 10px 2px 8px;
-  border: 1px solid var(--edge); border-radius: 22px; background: var(--sheet); box-shadow: 0 4px var(--edge);
+  border: 0; border-radius: 22px; background: var(--sheet); box-shadow: 0 4px var(--edge);
   font-weight: 700; cursor: pointer; transition: transform 0.12s, box-shadow 0.12s;
 }
 .tool:hover { background: var(--wash); }
@@ -103,16 +113,16 @@ label.check { display: flex; align-items: center; gap: 12px; min-height: 44px; c
 .tool:active { transform: translateY(3px); box-shadow: 0 1px var(--edge); }
 .tool .spot { transition: transform 0.16s; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.tabs button { min-height: 44px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 22px; background: none; font-weight: 700; cursor: pointer; }
+.tabs button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; font-weight: 700; cursor: pointer; }
 .tabs button:hover { background: var(--wash); }
-.tabs [aria-pressed='true'] { border-color: var(--key); background: var(--wash); color: var(--key); }
+.tabs [aria-pressed='true'] { background: var(--wash); color: var(--key); }
 
 /* The docket */
 .row { display: flex; align-items: center; gap: 12px; padding: 14px; }
 .row + .row { border-top: 1px dashed var(--edge); }
 .row.current { border: 0; border-radius: 22px; background: var(--sheet); }
 .row.current + .row { border-top: 0; }
-.row.current time { font-size: 28px; }
+.row.current .clock { font-size: 28px; }
 .label { display: grid; flex: 1; min-width: 0; }
 .label .name { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 .row .transport { width: 122px; min-height: 46px; padding: 0 14px; font-size: 16px; }
@@ -152,7 +162,7 @@ strong { font-size: 20px; }
 .focus .scene { height: 210px; border-radius: 0; }
 .face { display: grid; justify-items: center; gap: 12px; padding: 24px 24px 28px; text-align: center; }
 .face h1 { font-size: 30px; }
-.face time { font-size: clamp(56px, 14vw, 88px); line-height: 1.1; letter-spacing: -0.03em; }
+.face .clock { font-size: clamp(56px, 14vw, 88px); line-height: 1.1; letter-spacing: -0.03em; }
 .face .transport { min-width: 60%; }
 .face form { display: grid; gap: 14px; width: 100%; }
 .picker { display: grid; gap: 12px; }
@@ -160,11 +170,11 @@ strong { font-size: 20px; }
 .settings .chips { justify-content: start; }
 
 /* Small timer */
-.mini { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 2px; padding: 8px 14px 12px; }
+.mini { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 5px; padding: 8px 14px 12px; }
 .mini .spot { width: 30px; height: 30px; }
 .mini .name, .mini select { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .mini select { padding: 0 38px 0 8px; border: 0; }
-.mini time { font-size: 34px; line-height: 1.1; }
+.mini .clock { font-size: 34px; line-height: 1.1; }
 .mini .button.primary { min-height: 44px; padding: 0 14px; font-size: 16px; box-shadow: 0 2px var(--press); }
 .mini.floating { min-height: 100dvh; background: var(--sheet); }
 .mini.docked { position: fixed; right: 24px; bottom: 20px; z-index: 2; width: 312px; border-radius: 23px; }
@@ -205,15 +215,16 @@ summary { min-height: 44px; padding-top: 10px; font-weight: 700; cursor: pointer
   .scene { height: 128px; }
   .top { flex-wrap: wrap; }
   .top .button { padding: 0 10px; }
+  .top .button:first-child { margin-left: -10px; }
   .tools { gap: 6px; }
   .tool { min-height: 78px; font-size: 14px; }
   .tool .spot { width: 38px; height: 38px; }
-  .row { gap: 8px; padding: 12px 6px; }
+  .row { gap: 8px; padding: 12px 6px 12px 14px; }
   .row .spot { display: none; }
   .label .name { font-size: 16px; }
   .row.current { flex-wrap: wrap; padding: 14px 6px 14px 14px; }
   .row.current .label { flex-basis: 100%; }
-  .row.current time { flex: 1; font-size: 32px; line-height: 1.2; }
+  .row.current .clock { flex: 1; font-size: 32px; line-height: 1.2; }
   .row .transport { width: 92px; padding: 0 12px; font-size: 14px; }
   .row .transport:not(.primary) .icon { display: none; }
   .row .transport.primary { width: 122px; font-size: 16px; }

@@ -1,100 +1,193 @@
 import type { ReactElement } from 'react';
 import type { Activity } from '../../shared/docket.ts';
 
+/** Solid shapes, no outlines, to match the illustrations. */
 const ICONS = {
-  pause: 'M8 5v14M16 5v14',
-  play: 'M7 4l12 8-12 8Z',
-  plus: 'M12 5v14M5 12h14',
-  back: 'M10 5l-7 7 7 7M4 12h17',
-  close: 'M6 6l12 12M6 18L18 6',
-  focus: 'M4 9V5h5m6 0h5v4M4 15v4h5m6 0h5v-4M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
-  mini: 'M8 19H5q-2 0-2-2V6q0-2 2-2h14q2 0 2 2v3M11 12h10v8H11z',
-  week: 'M4 19V9m5 10V4m6 15v-6m5 6V7',
-  today: 'M3 6q4-3 9 0 5-3 9 0v14q-4-3-9 0-5-3-9 0ZM12 6v14',
-  check: 'M4 12l6 6L21 6',
-  edit: 'M5 14L16 3l5 5-11 11-7 2zM13 6l5 5',
-  gear: 'M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M6 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
-  next: 'M9 5l7 7-7 7',
-  prev: 'M15 5l-7 7 7 7',
-  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  pause: <><rect x="5" y="4" width="5" height="16" rx="2.5" /><rect x="14" y="4" width="5" height="16" rx="2.5" /></>,
+  play: <path d="M7 5.2c0-1.9 2-3 3.6-2l9 5.9c1.5 1 1.5 3.1 0 4.1l-9 5.9c-1.6 1-3.6-.1-3.6-2z" transform="translate(-1 1)" />,
+  plus: <><rect x="10" y="4" width="4" height="16" rx="2" /><rect x="4" y="10" width="16" height="4" rx="2" /></>,
+  close: <g transform="rotate(45 12 12)"><rect x="10" y="3" width="4" height="18" rx="2" /><rect x="3" y="10" width="18" height="4" rx="2" /></g>,
+  check: <path d="M4.6 11.2a2 2 0 0 1 2.8 0l2.6 2.6 6.6-7a2 2 0 0 1 2.9 2.7l-8 8.5a2 2 0 0 1-2.9 0l-4-4a2 2 0 0 1 0-2.8z" />,
+  back: <path d="M11.4 4.6a2 2 0 0 1 0 2.8L8.8 10H19a2 2 0 0 1 0 4H8.8l2.6 2.6a2 2 0 0 1-2.8 2.8l-6-6a2 2 0 0 1 0-2.8l6-6a2 2 0 0 1 2.8 0z" />,
+  open: <path transform="rotate(135 12 12)" d="M11.4 4.6a2 2 0 0 1 0 2.8L8.8 10H19a2 2 0 0 1 0 4H8.8l2.6 2.6a2 2 0 0 1-2.8 2.8l-6-6a2 2 0 0 1 0-2.8l6-6a2 2 0 0 1 2.8 0z" />,
+  prev: <path d="M15.4 4.6a2 2 0 0 1 0 2.8L10.8 12l4.6 4.6a2 2 0 0 1-2.8 2.8l-6-6a2 2 0 0 1 0-2.8l6-6a2 2 0 0 1 2.8 0z" />,
+  next: <path d="M8.6 4.6a2 2 0 0 0 0 2.8l4.6 4.6-4.6 4.6a2 2 0 0 0 2.8 2.8l6-6a2 2 0 0 0 0-2.8l-6-6a2 2 0 0 0-2.8 0z" />,
+  edit: <path d="M15.6 3.8a2.8 2.8 0 0 1 4 0l.6.6a2.8 2.8 0 0 1 0 4l-1.5 1.5-4.6-4.6zM12.7 6.7l4.6 4.6-7.5 7.5a3 3 0 0 1-1.5.8l-3.3.7a1.1 1.1 0 0 1-1.3-1.3l.7-3.3a3 3 0 0 1 .8-1.5z" />,
+  trash: <path d="M9 3h6a1.5 1.5 0 0 1 1.5 1.5V5H19a1.5 1.5 0 0 1 0 3H5a1.5 1.5 0 0 1 0-3h2.5v-.5A1.5 1.5 0 0 1 9 3zM6 9.5h12l-.8 9a2.8 2.8 0 0 1-2.8 2.5H9.6a2.8 2.8 0 0 1-2.8-2.5z" />,
+  focus: <><circle cx="12" cy="12" r="4.5" /><path d="M12 1.5a1.5 1.5 0 0 1 1.5 1.5v1.5h-3V3A1.5 1.5 0 0 1 12 1.5zM12 22.5a1.5 1.5 0 0 1-1.5-1.5v-1.5h3V21a1.5 1.5 0 0 1-1.5 1.5zM1.5 12A1.5 1.5 0 0 1 3 10.5h1.5v3H3A1.5 1.5 0 0 1 1.5 12zM22.5 12a1.5 1.5 0 0 1-1.5 1.5h-1.5v-3H21a1.5 1.5 0 0 1 1.5 1.5z" /></>,
+  mini: <path fillRule="evenodd" d="M5.5 4h13A3.5 3.5 0 0 1 22 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 16.5v-9A3.5 3.5 0 0 1 5.5 4zm7.5 8a1.5 1.5 0 0 0-1.5 1.5v2A1.5 1.5 0 0 0 13 17h4.5a1.5 1.5 0 0 0 1.5-1.5v-2a1.5 1.5 0 0 0-1.5-1.5z" />,
+  today: <path d="M2.5 6.5A2 2 0 0 1 4 4.6c2.7-.6 5.2-.1 7.2 1.3v13.6c-2-1.2-4.3-1.5-6.6-1a1.7 1.7 0 0 1-2.1-1.7zM21.5 6.5A2 2 0 0 0 20 4.6c-2.7-.6-5.2-.1-7.2 1.3v13.6c2-1.2 4.3-1.5 6.6-1a1.7 1.7 0 0 0 2.1-1.7z" />,
+  week: <><rect x="3" y="11" width="4.5" height="9" rx="2.2" /><rect x="9.8" y="4" width="4.5" height="16" rx="2.2" /><rect x="16.5" y="8" width="4.5" height="12" rx="2.2" /></>,
+  gear: <><rect x="2.5" y="5.5" width="19" height="3" rx="1.5" /><rect x="2.5" y="15.5" width="19" height="3" rx="1.5" /><circle cx="15.5" cy="7" r="3.8" /><circle cx="8.5" cy="17" r="3.8" /></>,
 };
 export type IconName = keyof typeof ICONS;
 
 export const Icon = ({ name }: { name: IconName }) => (
-  <svg
-    className="icon" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
-    fill={name === 'play' ? 'currentColor' : 'none'} strokeWidth={name === 'pause' ? 4 : 2}
-  >
-    <path d={ICONS[name]} />
-  </svg>
+  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">{ICONS[name]}</svg>
 );
 
-const STUDY = <><path fill="#ffcc77" d="M3 20q12-4 24 4 12-8 24-4v26q-13-4-24 3-11-7-24-3ZM27 24v24"/><path fill="#b4ce78" d="M27 24Q3 17 13 5q14 1 14 19Q27 5 44 3q3 14-17 21Z"/></>;
+/* Flat color with one shadow and one highlight, lit from the upper left. */
+const STUDY = (
+  <>
+    <path fill="#c9803a" d="M5 21q12-3 22 4 10-7 22-4v26q-12-3-22 4-10-7-22-4z" />
+    <path fill="#fff0c4" d="M7 18q11-3 20 4v26q-9-7-20-4z" />
+    <path fill="#f0d191" d="M47 18q-11-3-20 4v26q9-7 20-4z" />
+    <path fill="#8fb35c" d="M27 24Q8 22 9 7q17-2 18 17z" />
+    <path fill="#b9d67d" d="M27 24Q10 18 9 7q10 0 18 17z" />
+    <path fill="#6f9648" d="M27 24Q26 4 45 3q3 18-18 21z" />
+    <path fill="#a4c76a" d="M27 24Q27 8 45 3 42 16 27 24z" />
+  </>
+);
 const SPOTS: Partial<Record<Activity, ReactElement>> = {
-  listening: <><path fill="none" stroke="#f2b665" strokeWidth="7" d="M8 33V23C8 0 46 0 46 23v10"/><rect x="4" y="23" width="15" height="22" rx="6" fill="#ef875d"/><rect x="35" y="23" width="15" height="22" rx="6" fill="#ef875d"/><path stroke="#ffe5a3" d="M10 29v8m31-8v8"/></>,
-  watching: <><rect x="4" y="10" width="46" height="33" rx="8" fill="#f5b36e"/><path fill="#fff1c1" d="M22 17l13 9-13 9Z"/></>,
-  reading: <><path fill="#86b894" d="M3 13q12-6 24 1 12-7 24-1v32q-11-3-24 2-12-5-24-2Z"/><path fill="#fff0be" d="M7 9q11-5 20 3 9-8 20-3v30q-11-3-20 4-10-7-20-4ZM27 12v31"/><path stroke="#b6804f" d="M13 17l8 2m-8 5 7 2m13-7 8-2m-8 9 6-2"/></>,
-  writing: <><rect x="7" y="6" width="32" height="42" rx="5" fill="#f6a188"/><path d="M14 7v40M5 15h5M5 25h5M5 35h5"/><path fill="#ffdc7a" d="M24 34L42 8l8 6-19 26-10 4Z"/><path d="M24 34l7 6M39 13l8 6"/></>,
-  speaking: <><path fill="#b5cf8f" d="M5 23C5 1 49 1 49 23q0 19-23 17L13 48l1-11Q5 32 5 23Z"/><path d="M17 24v-3m10 9V15m10 9v-3"/></>,
+  listening: (
+    <>
+      <path fill="#f2b665" d="M7 30V25a20 20 0 0 1 40 0v5h-7v-5a13 13 0 0 0-26 0v5z" />
+      <path fill="#d08d3f" d="M27 5a20 20 0 0 1 20 20v5h-7v-5A13 13 0 0 0 27 12z" />
+      <rect x="4" y="25" width="15" height="22" rx="7" fill="#ef875d" />
+      <path fill="#c65f3c" d="M12 47q5-2 5-11t-4-11a7 7 0 0 1 6 7v8a7 7 0 0 1-7 7z" />
+      <rect x="7" y="29" width="4" height="9" rx="2" fill="#ffc4a0" />
+      <rect x="35" y="25" width="15" height="22" rx="7" fill="#ef875d" />
+      <path fill="#c65f3c" d="M43 47q5-2 5-11t-4-11a7 7 0 0 1 6 7v8a7 7 0 0 1-7 7z" />
+      <rect x="38" y="29" width="4" height="9" rx="2" fill="#ffc4a0" />
+    </>
+  ),
+  watching: (
+    <>
+      <path fill="#a8643a" d="M13 41h8l-3 8h-5zM41 41h-8l3 8h5z" />
+      <path fill="#d08d3f" d="M26 14 17 4a2 2 0 0 1 3-2l8 9 7-9a2 2 0 0 1 3 2l-8 10z" />
+      <rect x="4" y="11" width="46" height="33" rx="10" fill="#f5b36e" />
+      <path fill="#d08740" d="M50 21v13a10 10 0 0 1-10 10H14a10 10 0 0 1-9-6q30 6 45-17z" />
+      <rect x="10" y="17" width="34" height="21" rx="6" fill="#4d7f7c" />
+      <path fill="#6da39a" d="M16 17h20L20 38h-4a6 6 0 0 1-6-6v-9a6 6 0 0 1 6-6z" />
+      <path fill="#fff3cf" d="M23 23.5q0-2 1.8-1l7 4q1.7 1 0 2l-7 4q-1.8 1-1.8-1z" />
+    </>
+  ),
+  reading: (
+    <>
+      <path fill="#3f7659" d="M27 13q-11-6-24-2v33q13-4 24 3 11-7 24-3V11q-13-4-24 2z" />
+      <path fill="#5f9a78" d="M27 13q-11-6-24-2v33q13-4 24 3z" />
+      <path fill="#fff3cf" d="M27 12Q18 5 7 8v31q11-2 20 5z" />
+      <path fill="#f0d191" d="M27 12q9-7 20-4v31q-11-2-20 5z" />
+      <path fill="#dcb878" d="M27 12q3-2.5 6-3.5v32q-3 1-6 3.5z" />
+      <path fill="#e2c288" d="M12 16q5-.5 9 1.5v3q-4-2-9-1.5zM12 23q5-.5 9 1.5v3q-4-2-9-1.5zM12 30q5-.5 9 1.5v3q-4-2-9-1.5z" />
+      <path fill="#d86a4c" d="M38 7.5q3-.3 6 0V24l-3-3-3 3z" />
+    </>
+  ),
+  writing: (
+    <>
+      <rect x="6" y="6" width="33" height="43" rx="7" fill="#f29a80" />
+      <path fill="#cf6c55" d="M39 14v28a7 7 0 0 1-7 7H13a7 7 0 0 1-6-4q27 2 32-31z" />
+      <path fill="#cf6c55" d="M13 6h2v43h-2a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7z" />
+      <rect x="19" y="13" width="15" height="9" rx="3" fill="#fff3cf" />
+      <path fill="#ffd166" d="M22 36 41 9l8 6-19 26z" />
+      <path fill="#dc9d33" d="M26 38.7 45 12l4 3-19 26z" />
+      <path fill="#f08a8a" d="M41 9l2-3q1.6-2 3.7-.6l3.6 2.6q2 1.6.7 3.6L49 15z" />
+      <path fill="#f7dcae" d="M22 36l8 5-9.5 5.5z" />
+      <path fill="#5a3a2e" d="M21 42.5l3 1.9-3.5 2.1z" />
+    </>
+  ),
+  speaking: (
+    <>
+      <path fill="#dc9d33" d="M51 33q0 9-9 10l1 7-8-6q-13 0-14-10z" />
+      <path fill="#ffcc77" d="M51 31q0 9-9 10l1 7-8-6q-14 0-14-11t15-11 15 11z" />
+      <path fill="#7fa35c" d="M4 20Q4 4 23 4t19 16-19 15q-3 0-6-.6L8 41l1.5-9Q4 27.5 4 20z" />
+      <path fill="#b5d38c" d="M4 20Q4 4 23 4q15 0 18 10-3 16-24 17-6 0-9-1-4-4-4-10z" />
+      <circle cx="14" cy="19" r="3.2" fill="#fffbe6" /><circle cx="23" cy="19" r="3.2" fill="#fffbe6" /><circle cx="32" cy="19" r="3.2" fill="#fffbe6" />
+    </>
+  ),
 };
 
 /** The little sticker for an activity. Always decorative: the words carry the meaning. */
 export const Spot = ({ activity }: { activity?: Activity }) => (
-  <svg className="spot" viewBox="0 0 54 54" aria-hidden="true" stroke="#512e20" strokeWidth="2.7" strokeLinejoin="round" strokeLinecap="round">
-    <g transform="rotate(-9 27 27)">{(activity && SPOTS[activity]) ?? STUDY}</g>
+  <svg className="spot" viewBox="0 0 54 54" aria-hidden="true">
+    <g transform="rotate(-6 27 27)">{(activity && SPOTS[activity]) ?? STUDY}</g>
   </svg>
 );
 
-const Trees = ({ at, fill }: { at: [x: number, y: number, scale: number][]; fill: string }) =>
+const TREE = 'M0-112q5 3 20 36 1 6-6 6 8 10 13 22 2 8-7 8 9 10 14 20 2 8-8 8h-52q-10 0-8-8 5-10 14-20-9 0-7-8 5-12 13-22-7 0-6-6 15-33 20-36z';
+const TREE_SHADE = 'M0-112q5 3 20 36 1 6-6 6 8 10 13 22 2 8-7 8 9 10 14 20 2 8-8 8H6q12-8 2-28 10-6 0-30 6-8-8-42z';
+const Trees = ({ at, fill, distant = false }: { at: [x: number, y: number, scale: number][]; fill: string; distant?: boolean }) =>
   at.map(([x, y, scale]) => (
-    <path key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(${scale})`} fill={fill} d="M-4 4v-23q-38 5-20-13l9-13q-19 4-7-11l13-18q-12 3-5-9L0-110l16 30q5 10-6 6l15 24q5 10-10 6l14 20q5 10-25 5V4Z" />
+    <g key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(${scale})`}>
+      {!distant && <path fill="#5b382a" d="M-4-14h8V4h-8z" />}
+      <path fill={fill} d={TREE} />
+      {!distant && <path fill="#1c0f16" opacity=".2" d={TREE_SHADE} />}
+    </g>
   ));
 
-const DISTANT = Array.from({ length: 26 }, (_, i): [number, number, number] => [i * 21, 155, ((i * 17) % 9) / 23 + 0.25]);
+const DISTANT = Array.from({ length: 37 }, (_, i): [number, number, number] => [i * 21 - 130, 155, ((i * 17) % 9) / 23 + 0.25]);
+const STARS = Array.from({ length: 34 }, (_, i) => ({ x: ((i * 137) % 750) - 125, y: 24 + ((i * 37) % 30) })).filter(
+  ({ x }) => Math.abs(x - 156) > 50 && Math.abs(x - 360) > 18,
+);
 const LEAVES = Array.from({ length: 45 }, (_, i) => ({
-  x: i % 3 ? (i * 37) % 162 : 500 - ((i * 67) % 88),
-  y: 199 + ((i * 29) % 35),
+  x: i % 3 ? ((i * 37) % 190) - 130 : 632 - ((i * 67) % 150),
+  y: 194 + ((i * 29) % 15),
   berry: i % 4 === 0,
   turn: i % 2 ? 32 : -32,
 }));
 
-/** A cottage by a lake. Colors come from the day or night theme. */
+/** A cottage by a lake, in flat bands of color. The theme sets day or night. */
 export const Scene = ({ night }: { night: boolean }) => (
-  <svg className="scene" viewBox="0 0 500 230" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="sky" x2="0" y2="1">
-        <stop stopColor="var(--sky)" />
-        <stop offset=".71" stopColor="var(--haze)" />
-      </linearGradient>
-      <radialGradient id="glow">
-        <stop stopColor="#ffda76" stopOpacity=".55" />
-        <stop offset="1" stopColor="#ffbd58" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    <path fill="url(#sky)" d="M0 0h500v230H0z" />
-    <circle cx="156" cy="67" r="65" fill="url(#glow)" />
-    <circle cx="156" cy="67" r="25" fill="#fff0b6" />
+  <svg className="scene" viewBox="-135 14 770 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path fill="var(--sky)" d="M-135 0h770v230h-770z" />
+    <ellipse cx="250" cy="150" rx="450" ry="92" fill="var(--sky-low)" />
+    <ellipse cx="250" cy="150" rx="330" ry="62" fill="var(--haze)" />
+    <g fill="#ffe9a3">
+      <circle cx="156" cy="58" r="42" opacity=".16" />
+      <circle cx="156" cy="58" r="33" opacity=".24" />
+      <circle cx="156" cy="58" r="24" fill="#fff0b6" />
+      {night && <path fill="#f3d484" d="M166 36a24 24 0 1 1-30 35 25 25 0 0 0 30-35z" />}
+    </g>
     {night ? (
-      Array.from({ length: 27 }, (_, i) => (
+      STARS.map(({ x, y }, i) => (
         <path
           key={i} className={i % 3 ? undefined : 'spark'} fill="#ffe9a3" d="M0-6Q0 0 5 0Q0 0 0 6Q0 0-5 0Q0 0 0-6"
-          transform={`translate(${(i * 137) % 500} ${9 + ((i * 37) % 85)}) scale(${i % 4 ? 0.32 : 1})`}
+          transform={`translate(${x} ${y}) scale(${i % 4 ? 0.36 : 0.9})`}
         />
       ))
     ) : (
-      <path fill="#fff3ce" d="M40 65q0-12 19-11 13-28 31-6 23-2 25 17ZM350 52q3-12 18-11 13-26 35-4 20-2 26 15Z"/>
+      <g fill="#fffaf0">
+        <path d="M-70 74a11 11 0 0 1 2-21 17 17 0 0 1 32-5 14 14 0 0 1 22 9 9 9 0 0 1 0 17z" />
+        <path fill="#e8efe2" d="M-70 74a11 11 0 0 1-9-9q34 6 72-6a9 9 0 0 1-7 15z" />
+        <path d="M452 60a9 9 0 0 1 2-17 14 14 0 0 1 26-4 11 11 0 0 1 18 7 7 7 0 0 1 0 14z" />
+        <path fill="#e8efe2" d="M452 60a9 9 0 0 1-7-7q28 4 58-5a7 7 0 0 1-5 12z" />
+      </g>
     )}
-    <path fill="var(--far)" d="M0 98Q45 60 137 112Q211 66 285 107Q410 51 500 103V174H0Z"/><path fill="var(--hill)" d="M0 86Q85 82 198 136Q274 84 377 120L500 68V180H0Z"/>
-    <Trees at={DISTANT} fill="var(--hill)" />
-    <path fill="var(--water)" d="M0 150h500v80H0z"/><g stroke="#ffe595" strokeLinecap="round" opacity=".76" strokeWidth="3">
-<path d="M133 156h42m-36 7h42m-24 7h10m-36 6h24m15 5h20m-38 6h17m-69-18h18m-27 11h19m85-20h24m4 26h32m-62 10h30"/></g>
-    <path fill="var(--grass)" d="M208 159Q254 137 380 142L500 110V230H303q-46-19 24-27 26-8-22-14l-69-5q-45-6 9-14Z"/>
-    <Trees at={[[238, 155, 0.68], [264, 155, 0.94], [401, 159, 1.15], [431, 160, 0.9], [488, 166, 1.6]]} fill="var(--pine)" />
-    <g stroke="#542b20" strokeLinejoin="round" strokeWidth="3">
-<path fill="var(--wall)" d="M277 157v-49l38-42 39 41v52Z"/><path fill="#ad5a34" d="M354 159v-52l32 4v44Z"/><path fill="#98412a" d="M346 87V57h16v33"/><path fill="var(--roof)" d="M261 115q25-23 47-57l45 7q20 36 44 49l-45 4-39-43-37 43Z"/><path d="M277 106l33-42 29 3" stroke="#f57c41" fill="none"/><path fill="#663924" d="M302 158v-26a10 10 0 0 1 20 0v26"/><path fill="var(--window)" d="M281 125h14v18h-14zM330 125h15v18h-15zM363 124h14v19h-14z"/><circle fill="var(--window)" cx="313" cy="104" r="9"/><path d="M313 96v16m-8-8h16m-17 55h20"/></g>
-<path d="M354 50q-10-10 6-16t-2-23" stroke="#ffeac1" strokeWidth="7" strokeLinecap="round" fill="none" opacity=".43"/><path fill="#df9346" d="M307 160q68 12 44 23t-9 47h75q-70-26-43-43t-55-27Z"/><circle cx="331" cy="133" r="63" fill="url(#glow)"/>
-    <Trees at={[[3, 186, 1.74], [50, 176, 1.23], [82, 170, 0.85], [456, 216, 1.48], [493, 222, 2.13]]} fill="var(--pine)" />
-    <path fill="var(--pine)" d="M0 143q55-4 109 35t175 52H0ZM377 230q60-51 123-51v51Z"/>
+    <path fill="var(--far)" d="M-135 108Q-80 72 0 98 45 62 137 112 211 72 285 107 410 56 500 103 570 72 635 100V174H-135z" />
+    <path fill="var(--hill)" d="M-135 104Q-60 82 0 94 85 90 198 136 274 92 377 122L500 88Q570 78 635 104V180H-135z" />
+    <Trees at={DISTANT} fill="var(--hill)" distant />
+    <path fill="var(--water)" d="M-135 150h770v80h-770z" />
+    <g stroke="#ffe595" strokeLinecap="round" opacity=".76" strokeWidth="3">
+<path d="M133 156h42m-36 7h42m-24 7h10m-36 6h24m15 5h20m-38 6h17m-69-18h18m-27 11h19"/></g>
+    <path fill="var(--grass)" d="M208 159Q254 137 380 142L500 126Q570 118 635 128V230H303q-46-19 24-27 26-8-22-14l-69-5q-45-6 9-14z" />
+    <path fill="#1c0f16" opacity=".14" d="M303 230q-46-19 24-27 26-8-22-14l-69-5q-30-4-14-9 8 5 40 6l60 5q46 8 12 20-50 10-5 24z" />
+    <Trees at={[[240, 158, 0.55], [264, 158, 0.75], [404, 160, 0.9]]} fill="var(--pine-light)" />
+    <path fill="#8a3c27" d="M346 90V60a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v36z" />
+    <path fill="#b25638" d="M346 90V60a3 3 0 0 1 3-3h4v36z" />
+    <path fill="var(--wall)" d="M277 157v-49l38-42 39 41v52z" />
+    <path fill="var(--wall-shade)" d="M354 159v-52l32 4v44z" />
+    <path fill="var(--wall-shade)" d="M277 108l38-42 39 41v9l-39-41-38 42z" />
+    <path fill="var(--roof)" d="M308 58l45 7q20 36 44 49l-45 4z" />
+    <path fill="var(--roof-light)" d="M261 115q25-23 47-57 4-3 7 2l37 55v3l-7 1-31-42-37 40-12 2z" />
+    <path fill="#663924" d="M301 158v-25a11 11 0 0 1 22 0v25z" />
+    <path fill="#8a5232" d="M301 158v-25a11 11 0 0 1 11-11v36z" />
+    <circle cx="318" cy="143" r="1.8" fill="#ffcf70" />
+    <g fill="var(--window)">
+      <rect x="281" y="124" width="15" height="19" rx="4" /><rect x="329" y="124" width="16" height="19" rx="4" /><rect x="363" y="124" width="15" height="19" rx="4" />
+      <circle cx="313" cy="100" r="8" />
+    </g>
+    <g fill="var(--window-shade)">
+      <path d="M296 128v11a4 4 0 0 1-4 4h-10zM345 128v11a4 4 0 0 1-4 4h-10zM378 128v11a4 4 0 0 1-4 4h-9z" /><path d="M321 100a8 8 0 0 1-13 6z" />
+    </g>
+    <g fill="#ffeac1" opacity=".55">
+      <circle cx="357" cy="49" r="5" />
+      <circle cx="364" cy="39" r="7" />
+      <circle cx="358" cy="27" r="8" />
+    </g>
+    <path fill="#df9346" d="M301 158q74 14 44 25t-9 47h75q-70-26-43-43t-45-29z" />
+    <Trees at={[[24, 190, 0.8], [-22, 184, 1.05], [446, 164, 0.8], [532, 176, 1]]} fill="var(--pine-light)" />
+    <Trees at={[[-62, 194, 1.35], [-108, 206, 1.55], [486, 176, 1.15], [640, 212, 1.9], [580, 200, 1.4]]} fill="var(--pine)" />
+    <path fill="var(--pine)" d="M-135 176q110-6 180 18t170 40h-350zM400 230q90-44 235-42v42z" />
     {LEAVES.map(({ x, y, berry, turn }, i) => (
       <ellipse
         key={i} cx={x} cy={y} rx={berry ? 3 : 7} ry="3" transform={`rotate(${turn} ${x} ${y})`}
@@ -104,9 +197,9 @@ export const Scene = ({ night }: { night: boolean }) => (
     {night && (
       <g fill="#ffe071" className="spark">
         <circle cx="214" cy="134" r="2" />
-        <circle cx="96" cy="156" r="2" />
-        <circle cx="409" cy="156" r="3" />
-        <circle cx="427" cy="168" r="2" />
+        <circle cx="76" cy="150" r="2" />
+        <circle cx="425" cy="150" r="3" />
+        <circle cx="440" cy="172" r="2" />
       </g>
     )}
   </svg>

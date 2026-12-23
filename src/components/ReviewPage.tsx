@@ -13,6 +13,8 @@ const Stretches = ({ entry }: { entry: Entry }) => {
     <small>
       {entry.intervals.map((interval) => {
         const end = interval.endedAt ?? now;
+        // Seconds-long taps still count in the total, but listing them is noise.
+        if (end - interval.startedAt < 60_000 && entry.intervals.length > 1) return null;
         return (
           <span key={interval.id} className={end - interval.startedAt > LONG_STRETCH ? 'stretch long' : 'stretch'}>
             {timeOfDay(interval.startedAt)} to {interval.endedAt === null ? 'now' : timeOfDay(end)}

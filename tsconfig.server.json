@@ -23,6 +23,6 @@
   "include": [
     "server",
     "shared",
-    "tests/server"
+    "tests/server/*.ts"
   ]
 }

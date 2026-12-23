@@ -63,7 +63,16 @@ export const EntryLabel = ({ entry }: { entry: Entry }) => {
 
 export const Clock = ({ entry }: { entry: Entry }) => {
   const { now, running } = usePractice();
-  return <time className={running?.id === entry.id ? 'live' : ''}>{clock(entrySeconds(entry, now))}</time>;
+  const text = clock(entrySeconds(entry, now));
+  return (
+    <time className={running?.id === entry.id ? 'clock live' : 'clock'}>
+      <span className="spoken">{text}</span>
+      {/* The font's digits differ in width. Fixed slots keep the clock from wobbling. */}
+      {[...text].map((character, index) => (
+        <span key={text.length - index} className={character === ':' ? 'colon' : undefined} aria-hidden="true">{character}</span>
+      ))}
+    </time>
+  );
 };
 
 export const Transport = ({ entry, big = false }: { entry: Entry; big?: boolean }) => {

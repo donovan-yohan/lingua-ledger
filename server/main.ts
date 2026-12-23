@@ -23,7 +23,7 @@ const google =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
     : undefined;
-const app = createApp({ db, origin, google, devLogin: env.DEV_LOGIN === '1' });
+const app = createApp({ db, origin, google, devLogin: env.DEV_LOGIN === '1', devLoginHost: env.DEV_LOGIN_HOST });
 
 if (existsSync('dist/index.html')) {
   const page = readFileSync('dist/index.html', 'utf8');

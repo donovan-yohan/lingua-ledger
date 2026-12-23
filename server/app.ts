@@ -18,21 +18,23 @@ export interface AppOptions {
   /** Public address, for example https://ledger.example.com. */
   origin: string;
   google?: Omit<GoogleConfig, 'redirectUri'>;
-  /** Pretend sign-in for local testing. Refused unless the origin is this computer. */
+  /** Pretend sign-in for testing. Refused unless the origin is this computer or the named trial host. */
   devLogin?: boolean;
+  /** One private host, spelled out in full, where anyone who can reach it may use the pretend sign-in. */
+  devLoginHost?: string;
   fetch?: typeof fetch;
 }
 
 const BACKUP_LIMIT = 50 * 1024 * 1024;
 
-export const createApp = ({ db, origin, google, devLogin = false, fetch: request = fetch }: AppOptions) => {
+export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, fetch: request = fetch }: AppOptions) => {
   const { protocol, hostname } = new URL(origin);
-  if (devLogin && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
-    throw new Error('DEV_LOGIN lets anyone in. It only runs on localhost.');
+  if (devLogin && !['localhost', '127.0.0.1', '[::1]', devLoginHost].includes(hostname)) {
+    throw new Error('DEV_LOGIN lets anyone in. It only runs on localhost, or on the one host named in DEV_LOGIN_HOST.');
   }
   const secure = protocol === 'https:';
-  const sessionCookie = secure ? '__Host-session' : 'session';
-  const oauthCookie = secure ? '__Host-oauth' : 'oauth';
+  const sessionCookie = secure ? '__Host-ledger-session' : 'ledger-session';
+  const oauthCookie = secure ? '__Host-ledger-oauth' : 'ledger-oauth';
   const cookie = { httpOnly: true, secure, sameSite: 'Lax', path: '/' } as const;
   const googleConfig = google && { ...google, redirectUri: `${origin}/auth/google/callback` };
 

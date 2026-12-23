@@ -14,7 +14,7 @@ export const MiniTimer = ({ floating = false }: { floating?: boolean }) => {
     return floating ? (
       <main className="mini floating">
         <p className="sub">Nothing on the go.</p>
-        <IconButton icon="back" name="Open Lingua Ledger" onClick={back} />
+        <IconButton icon="open" name="Open Lingua Ledger" onClick={back} />
       </main>
     ) : null;
   }
@@ -35,7 +35,7 @@ export const MiniTimer = ({ floating = false }: { floating?: boolean }) => {
             {choices.map((entry) => <option key={entry.id} value={entry.id}>{entryName(entry)}</option>)}
           </select>
         ) : <b className="name">{entryName(current)}</b>}
-        <IconButton icon="back" name={floating ? 'Open Lingua Ledger' : 'Back to practice'} onClick={back} />
+        <IconButton icon={floating ? 'open' : 'back'} name={floating ? 'Open Lingua Ledger' : 'Back to practice'} onClick={back} />
       </div>
       <small>{languageNames(current, settings)} · {activityName(current.activity)}</small>
       <div className="spread">

@@ -1,67 +1,36 @@
-# Lingua Ledger Agent Guide
-
-This file is the entry point for work in this repository. Keep it short and
-repo-specific; put changing product detail in `docs/work-packet.md` and source
-routing in `docs/context-map.md`.
+# Lingua Ledger agent guide
 
 ## Before editing
 
-1. Read `docs/interaction-spec.md` for observable product behavior and
-   `docs/product-research.md` for the dated evidence and design direction.
-2. Read `docs/work-packet.md` for the current intent, non-goals, risks, and
-   acceptance evidence.
-3. Read `docs/context-map.md` and inspect the real implementation at the paths
-   it names.
-4. Run `./scripts/agentic-harness` before broad changes so scaffold drift or
-   secret exposure is visible early.
+1. Read [the product rules](docs/product.md) for what the app promises and leaves out.
+2. Run `./scripts/agentic-harness` before broad changes.
 
-## Stack and runtime
+## Where things are
 
-- React 19, TypeScript, and Vite.
-- npm is the package manager; keep `package-lock.json` authoritative.
-- Local development defaults to `http://localhost:5175`.
-- Supabase is required for runtime accounts and persistence. An unconfigured
-  build remains signed out and must explain the missing configuration.
-- Never fake an authenticated production session.
+| Concern | Location |
+| --- | --- |
+| Timer rules, study days, totals | `shared/docket.ts`. The browser and server both run this file |
+| Server: routes, sign-in, storage, backup files | `server/` |
+| Offline queue and sync | `src/lib/docketStore.ts` |
+| What the screens can do | `src/lib/practice.tsx` |
+| Screens | `src/components/` |
+| Illustrations and icons | `src/components/art.tsx` |
+| Colors, type and layout | `src/styles.css` |
+| Desktop window and mini timer | `desktop/` |
 
-## Canonical commands
+## Rules
 
-Run repository wrappers rather than assembling one-off commands:
+- Change timing behavior only in `shared/docket.ts`. `tests/unit/docketRules.test.ts` plays thousands of random days against it. Every minute counts once, and delivering a change twice does nothing the second time.
+- The learner's device picks the study day with `studyDay`. Never derive one from a UTC timestamp.
+- Every query names the signed-in user. Add a two-person test with any new route.
+- `server/` runs directly in Node, so use only TypeScript that can be erased, and import with `.ts` extensions.
+- Database migrations are append only.
+- The pretend sign-in must never start on a public address.
+- Art is flat color with one shadow and one highlight. No outlines, no serif type. Keep it original.
+- Icon-only buttons need a name. Keep 44 px targets, visible focus, and reduced motion.
 
-- `./scripts/dev` — Vite development server on port 5175 by default.
-- `./scripts/test` — deterministic automated tests.
-- `./scripts/lint` — repository harness followed by source linting.
-- `./scripts/build` — production TypeScript/Vite build.
-- `./scripts/smoke` — build and prove the preview responds over HTTP.
-- `./scripts/agentic-harness` — delivery scaffold and security guardrails.
+## Checks
 
-Pass extra command arguments after the wrapper. Override local ports with
-`PORT`; the smoke port uses `SMOKE_PORT`.
+`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing `desktop/`, start a server with `DEV_LOGIN=1` and run `LEDGER_URL=http://localhost:8787 npm test` there.
 
-## Product and security invariants
-
-- A tracked item and each learning session have an explicit owner in hosted
-  mode. User-owned Supabase tables require row-level security keyed to that
-  owner.
-- Runtime persistence is authenticated and user-scoped through Supabase.
-- YouTube support stores links and public metadata. Do not download or proxy
-  video media, and do not request YouTube account scopes for simple URL
-  tracking.
-- Use only Supabase publishable configuration in browser code. Secret and
-  service-role credentials must never enter the repository or client bundle.
-- Preserve accessibility basics: labeled controls, keyboard reachability,
-  visible focus, sufficient contrast, and reduced-motion behavior.
-- Do not silently replace user-authored data when fixtures or schema shapes change.
-
-## Delivery contract
-
-- Keep changes scoped to the active work packet and call out assumptions that
-  change product behavior.
-- Add tests at the domain or UI seam where a regression would occur.
-- `./scripts/lint`, `./scripts/test`, `./scripts/build`, and
-  `./scripts/smoke` must pass before handoff.
-- Report exact commands and exit codes. For a commit or PR, also report the
-  tested head SHA; evidence from an older behavior-changing head is historical,
-  not a current release verdict.
-- Never sweep unrelated changes with `git add -A`, rewrite user work, or push
-  directly to a protected branch.
+Stage files by name. Do not push directly to `main`.

@@ -1,0 +1,24 @@
+# Product rules
+
+Lingua Ledger answers two questions: what am I practicing right now, and where did my practice time go?
+
+## Promises
+
+- Several tasks can be unfinished at once. One clock runs. Starting or resuming a task pauses the other at the same moment.
+- Nothing is lost by closing the page, losing the connection or switching devices.
+- A day is reviewed and saved once. Saving twice, or retrying after a failure, never duplicates time.
+- A task's activity can be corrected without moving another task's time.
+- A clock that ran for more than three hours asks whether it was forgotten.
+- Every language is supported. A bilingual session counts once overall and by its share in each language.
+- Leaving focus, closing the mini timer or changing pages never touches the clock.
+
+## Decisions
+
+- **The day turns over at 4 am.** Practice at half past midnight belongs to the evening before. A session belongs to the day it began.
+- **Picking up yesterday's task starts a new row today.** Yesterday keeps its own time.
+- **Input** is listening, watching and reading. **Output** is writing and speaking. Vocabulary, grammar and similar work is counted as study, in neither group.
+- **Offline work is placed by when it happened.** If two devices overlap, each minute is still counted once.
+
+## Left out of version 1
+
+Community feeds, leaderboards, challenges, reviews and discovery had no shared data behind them. Voice logging matched keywords rather than understanding speech. The media library, journal, collections, goals and public profiles worked, but did not help anyone track a day of practice. Data from those screens is kept in backups.

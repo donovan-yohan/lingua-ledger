@@ -19,10 +19,8 @@ required_files=(
   package.json
   package-lock.json
   AGENTS.md
-  docs/context-map.md
-  docs/work-packet.md
-  docs/product-research.md
-  docs/interaction-spec.md
+  docs/product.md
+  docs/hosting.md
   scripts/agentic-harness
   scripts/dev
   scripts/test
@@ -58,7 +56,7 @@ const fs = require('node:fs');
 
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const scripts = packageJson.scripts ?? {};
-const required = ['dev', 'test', 'lint', 'build', 'preview'];
+const required = ['dev', 'start', 'test', 'lint', 'build'];
 const missing = required.filter((name) => typeof scripts[name] !== 'string' || scripts[name].trim() === '');
 
 if (missing.length > 0) {
@@ -97,13 +95,11 @@ else
   fail "tracked environment files: ${tracked_env[*]}"
 fi
 
-secret_pattern="(SUPABASE_(SERVICE_ROLE|SECRET)_KEY[[:space:]]*[:=][[:space:]]*[\"']?[A-Za-z0-9._-]{20,}|sb_secret_[A-Za-z0-9_-]{20,})"
-if git grep -I -q -E "$secret_pattern" -- . ':!package-lock.json' 2>/dev/null; then
-  secret_files="$(git grep -I -l -E "$secret_pattern" -- . ':!package-lock.json' 2>/dev/null || true)"
-  printf 'Potential elevated key material found in: %s\n' "$secret_files" >&2
-  fail "possible Supabase service-role or secret key detected"
+secret_pattern="(GOCSPX-[A-Za-z0-9_-]{20,}|GOOGLE_CLIENT_SECRET[[:space:]]*=[[:space:]]*[A-Za-z0-9_-]{16,})"
+if secret_files="$(git grep -I -l -E "$secret_pattern" -- . ':!package-lock.json' 2>/dev/null)"; then
+  fail "possible Google client secret in: $secret_files"
 else
-  pass "no elevated Supabase key material in tracked text"
+  pass "no Google client secret in tracked text"
 fi
 
 if [[ -f scripts/lint ]] && grep -Fq 'scripts/agentic-harness' scripts/lint; then

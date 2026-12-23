@@ -1,121 +1,55 @@
 # Lingua Ledger
 
-**Every language. One living record.**
+Track language practice that happens in pieces. Start listening, pause for lunch, write for five minutes, pick the podcast back up on the way home, then save the day once.
 
-Lingua Ledger is a multi-language-first immersion tracker for books, shows,
-podcasts, conversations, lessons, and linked YouTube videos. It combines fast
-logging, a persistent stopwatch, goals, journaling, collections, discovery,
-community challenges, and detailed progress views in one responsive web app.
+![The practice screen at night](docs/practice.png)
 
-The hosted site and self-hosted installations use the same [MIT-licensed](LICENSE)
-code. Each installation uses its own Supabase project for Google sign-in,
-account data, and private image storage. Forking the repository copies the
-application and database schema, not anyone’s study history.
+- **One clock, many tasks.** Starting or resuming something pauses whatever was running. Unfinished tasks wait for you.
+- **Focus.** One task and its time. Escape or **Exit focus** brings everything back, and the clock never notices.
+- **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.
+- **Look back.** Input (listening, watching, reading) and output (writing, speaking) by day and week, for one language or all of them.
+- **Mini timer.** A small window that floats over your other apps.
+- **Works offline.** Changes wait on your device and are delivered once.
 
-## Why it exists
+## Run it
 
-Most free language trackers assume one active target language. Lingua Ledger's
-default view is **All languages**: every active language keeps a stable color,
-quick logging never requires changing workspaces, and combined analytics can be
-filtered down without losing the broader learning picture.
-
-It also treats YouTube as real learning media. Paste a normal, shortened,
-Shorts, live, embed, Music, or privacy-enhanced URL; the app normalizes the
-video, fetches public metadata when possible, and tracks watched minutes beside
-every other medium. No YouTube account scope or API key is needed for the core
-flow.
-
-## Prototype capabilities
-
-- Add and track unlimited languages, activity logs, media, and collections.
-- Multi-language dashboard, goals, heatmap, streaks, and advanced analytics.
-- Manual, timer, and voice-assisted session logging.
-- YouTube URL import with oEmbed and deterministic fallback metadata.
-- Personal library with general-media and YouTube entry, progress, status,
-  ratings, private notes, labels, and custom covers.
-- Image-aware journal, custom public profile, badge, and vanity collection URLs.
-- Media discovery, difficulty/enjoyment metadata, reviews, social feed,
-  leaderboards, and shared challenges.
-- Supabase Google OAuth, per-user RLS, private image uploads, and
-  sanitized cross-account public profile/collection projections.
-- Light/dark theme and responsive desktop/mobile navigation.
-
-See [product research](docs/product-research.md) for the dated source inventory
-and [interaction specification](docs/interaction-spec.md) for observable
-behavior.
-
-## Run locally
-
-Use Node.js 22 and npm. For sign-in and sync, [configure Supabase](#enable-supabase-and-google-sign-in)
-before starting the development server.
+You need Node.js 22.18 or newer.
 
 ```bash
 npm ci
-./scripts/dev
+cp .env.example .env
+npm run build
+npm start
 ```
 
-Open <http://localhost:5175> and sign in with a configured Google account.
+Open <http://localhost:8787>. The example settings turn on a test sign-in that only works on your own computer.
 
-Use the same gates as CI:
+While changing the code, run `npm run dev:server` and `npm run dev` in two terminals and open <http://localhost:5175>.
+
+## Host your own
+
+One server, one SQLite file. See [hosting](docs/hosting.md) for Railway, any Docker host, Google sign-in and backups. Each installation has its own accounts and data.
+
+## Desktop app
+
+The [desktop app](desktop) is the same site in its own window, with a mini timer that stays on top. It opens one installation, chosen when you build it:
 
 ```bash
-./scripts/lint
-./scripts/test
-./scripts/build
-./scripts/smoke
+cd desktop
+npm ci
+LEDGER_URL=https://ledger.example.com npm run dist -- --mac --win
 ```
 
-## Enable Supabase and Google sign-in
+Installers land in `desktop/release`. They are not code signed, so macOS and Windows will warn before opening a copy that was downloaded.
 
-The app intentionally does not ship credentials. Create a Supabase Free project
-and copy the example environment file locally:
+## Moving from the first version
 
-```bash
-cp .env.example .env.local
-```
+Choose **Restore a backup** and pick a file exported from the original app. Your sessions come across with their dates and language splits. The media library, journal, goals and collections have no screen in this version. They stay in the backups you download.
 
-Set the public project URL and publishable key, then follow
-[backend setup](docs/backend-setup.md) to apply the schema and configure a Google
-OAuth client. Never expose a Supabase secret or service-role key to Vite.
+## Contributing
 
-Without those values, the app remains signed out and explains that account
-configuration is required.
-
-## Host your own copy
-
-1. Follow [backend setup](docs/backend-setup.md) to apply the migrations to your
-   own Supabase project and configure Google sign-in for your domain.
-2. Import your fork into Vercel as a Vite project. Set `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_PUBLISHABLE_KEY` in the production environment before building.
-   Vite embeds both in the browser bundle. Keep the Google client secret in
-   Supabase and leave production settings out of pull request previews.
-3. Build with `npm run build` and serve `dist/`. Vercel uses the included
-   [rewrite](vercel.json). On another static host, serve `index.html` for app
-   routes such as `/auth/callback` without redirecting the browser.
-4. Sign in, save a session, then sign in again in a fresh browser profile and
-   check that the session reappears. See [deployment checks](docs/backend-setup.md#verification-and-deployment)
-   for the provider check and account isolation tests.
-
-## Repository map
-
-- `src/App.tsx` — application composition and mutations.
-- `src/components/` — screens, shell, and interaction surfaces.
-- `src/lib/` — domain model, analytics, persistence, YouTube parsing, and auth.
-- `supabase/migrations/` — hosted schema, indexes, storage, and RLS.
-- `docs/` — research, interaction contract, context map, and active work packet.
-- `scripts/` — canonical development and release gates.
-
-Start with [AGENTS.md](AGENTS.md) before making broad changes.
-
-## Free-upfront architecture
-
-Supabase Free is the recommended BaaS because the product is relational and
-needs Google OAuth, user-owned rows, and optional images. The free tier is a
-good prototype fit but may pause inactive projects and does not include managed
-automatic backups; export data periodically and move tiers before promising
-always-on availability. A static Vite build can be hosted on Vercel Hobby for a
-personal, non-commercial prototype.
+`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` run the same checks as CI. Start with [AGENTS.md](AGENTS.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 Donovan Yohan.
+[MIT](LICENSE) © 2026 Donovan Yohan. [Quicksand](https://fontsource.org/fonts/quicksand) and [M PLUS Rounded 1c](https://fontsource.org/fonts/m-plus-rounded-1c) are under the SIL Open Font License.
