@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
@@ -23,14 +22,22 @@ const memoryStorage = (): Storage => {
 let db: Db;
 let network: 'up' | 'down' | 'reply-lost';
 let request: typeof fetch;
+let userId: string;
+let signInAs: (name: string) => Promise<string>;
 beforeEach(async () => {
   db = openDatabase(':memory:');
   network = 'up';
   const app = createApp({ db, origin: ORIGIN, devLogin: true });
-  const login = await app.request('/api/session/dev', {
-    method: 'POST', headers: { Origin: ORIGIN }, body: '{"name":"ana"}',
-  });
-  const Cookie = login.headers.get('set-cookie')!.split(';')[0];
+  let Cookie = '';
+  signInAs = async (name) => {
+    const login = await app.request('/api/session/dev', {
+      method: 'POST', headers: { Origin: ORIGIN }, body: JSON.stringify({ name }),
+    });
+    Cookie = login.headers.get('set-cookie')!.split(';')[0];
+    const session = await app.request('/api/session', { headers: { Cookie } });
+    return ((await session.json()) as { user: { id: string } }).user.id;
+  };
+  userId = await signInAs('ana');
   request = (async (path: string, init: RequestInit = {}) => {
     if (network === 'down') throw new TypeError('Failed to fetch');
     const response = await app.request(path, { ...init, headers: { ...init.headers, Cookie, Origin: ORIGIN } });
@@ -38,7 +45,7 @@ beforeEach(async () => {
     return response;
   }) as typeof fetch;
 });
-const device = (storage = memoryStorage()) => createDocketStore({ userId: 'ana', request, storage });
+const device = (storage = memoryStorage()) => createDocketStore({ userId, request, storage });
 
 const at = (minute: number) => nine + minute * 60_000;
 const begin = (entryId: string, minute: number): DocketOp => ({
@@ -111,4 +118,41 @@ it('keeps waiting work when the session has ended', async () => {
   store.send(begin('book', 0), pause('book', 5));
   expect(await store.sync()).toBe('signed-out');
   expect(totals(store)).toEqual({ book: 5 });
+});
+
+it('never delivers one learner\'s time to whoever signed in next', async () => {
+  const oldTab = device();
+  network = 'down';
+  oldTab.send(begin('book', 0), pause('book', 5));
+  await oldTab.sync();
+  const ben = await signInAs('ben');
+  network = 'up';
+  expect(await oldTab.sync()).toBe('signed-out');
+  expect(totals(oldTab)).toEqual({ book: 5 });
+  expect(db.prepare('SELECT COUNT(*) AS n FROM entries WHERE user_id = ?').get(ben)).toEqual({ n: 0 });
+
+  await signInAs('ana');
+  expect(await oldTab.sync()).toBe('synced');
+  expect(totals(oldTab)).toEqual({ book: 5 });
+});
+
+it('keeps server time after a reload when nothing has changed', async () => {
+  const storage = memoryStorage();
+  const slow = () => createDocketStore({ userId, request, storage, clock: () => Date.now() - 3 * 3_600_000 });
+  await slow().sync();
+  const reloaded = slow();
+  await reloaded.sync();
+  expect(Math.abs(reloaded.now() - Date.now())).toBeLessThan(5000);
+});
+
+it('keeps waiting work when browser storage is full and another tab speaks up', async () => {
+  const full = { ...memoryStorage(), setItem: () => { throw new Error('full'); } };
+  const store = device(full);
+  const disconnect = store.connect();
+  await store.sync();
+  network = 'down';
+  store.send(begin('book', 0), pause('book', 5));
+  window.dispatchEvent(new StorageEvent('storage', { key: `ledger:${userId}:docket` }));
+  expect(totals(store)).toEqual({ book: 5 });
+  disconnect();
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Settings } from '../../shared/settings.ts';
-import { api, ApiError } from './api';
+import { actAs, api, ApiError } from './api';
 
 export interface Learner {
   id: string;
@@ -52,6 +52,7 @@ export const useAccount = () => {
   const reload = useCallback(async (): Promise<void> => {
     try {
       const session = await api<Session>('/api/session');
+      actAs(session.user?.id ?? null);
       const saved = session.user
         ? await api<{ revision: number; settings: Settings | null }>('/api/settings')
         : { revision: 0, settings: null };
@@ -59,6 +60,7 @@ export const useAccount = () => {
     } catch (error) {
       const last = cached();
       if (last && error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+        actAs(last.session.user?.id ?? null);
         setState({ phase: 'ready', ...last });
       } else {
         setState({ phase: 'unreachable', message: error instanceof Error ? error.message : 'Please try again.' });

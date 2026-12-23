@@ -132,7 +132,9 @@ export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, 
   // Everything registered below requires a signed-in learner.
   app.use('/api/*', async (c, next) => {
     const user = userForToken(db, getCookie(c, sessionCookie));
-    if (!user) return c.json({ error: 'Please sign in again.' }, 401);
+    // A tab left open says who it belongs to, so it cannot act for whoever signed in after.
+    const expected = c.req.header('X-Ledger-User') ?? c.req.query('user') ?? user?.id;
+    if (!user || user.id !== expected) return c.json({ error: 'Please sign in again.' }, 401);
     c.set('user', user);
     return next();
   });
@@ -142,7 +144,7 @@ export const createApp = ({ db, origin, google, devLogin = false, devLoginHost, 
     if (c.req.query('since') === String(docketVersion(db, id))) return c.body(null, 204);
     return c.json(readDocket(db, id));
   });
-  app.post('/api/docket', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+  app.post('/api/docket', bodyLimit({ maxSize: 2 * 1024 * 1024 }), async (c) => {
     const body = z.object({ ops: z.array(z.unknown()).max(500) }).safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'That change was not valid.' }, 400);
     const { id } = c.get('user');

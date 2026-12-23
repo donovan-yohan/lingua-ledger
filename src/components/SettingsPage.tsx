@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Settings } from '../../shared/settings.ts';
 import type { Learner } from '../lib/account';
-import { api } from '../lib/api';
+import { api, backupUrl } from '../lib/api';
 import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
 import { LanguagePicker } from './LanguagePicker';
@@ -70,7 +70,7 @@ export const SettingsPage = ({ user, onSave, onSignOut, onReload }: SettingsPage
       <section>
         <h2>Your data</h2>
         <div className="line wrap">
-          <a className="button soft" href="/api/backup" download>Download a backup</a>
+          <a className="button soft" href={backupUrl()} download>Download a backup</a>
           <Restore hasData={view.entries.length > 0} onRestored={() => { syncNow(); run(onReload()); }} />
         </div>
       </section>
@@ -85,7 +85,7 @@ export const SettingsPage = ({ user, onSave, onSignOut, onReload }: SettingsPage
       </section>
       {leaving && (
         <Dialog title="Delete your account?" onClose={() => setLeaving(false)}>
-          <p>This erases your practice, languages and settings. <a href="/api/backup" download>Download a backup</a> if you might want them.</p>
+          <p>This erases your practice, languages and settings. <a href={backupUrl()} download>Download a backup</a> if you might want them.</p>
           <footer className="spread">
             <Button look="primary" onClick={() => setLeaving(false)}>Keep it</Button>
             <Button onClick={() => run(api<void>('/api/account', 'DELETE').then(onReload))}>Delete everything</Button>

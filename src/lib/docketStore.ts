@@ -1,3 +1,4 @@
+import { learnerHeader } from './api.ts';
 import { applyOp, Refused, type Docket, type DocketOp, type Entry, type OpResult } from '../../shared/docket.ts';
 
 export type SyncState = 'synced' | 'saving' | 'offline' | 'signed-out';
@@ -35,7 +36,7 @@ export interface DocketStoreOptions {
 }
 
 const POLL_MS = 4000;
-const BATCH = 200;
+const BATCH = 50;
 
 const optimistic = (entries: Entry[], queue: QueuedOp[], now: number): Entry[] =>
   queue.reduce((current, { op }) => {
@@ -71,6 +72,10 @@ export const createDocketStore = ({
   // Memory stays authoritative for this tab if storage is full or blocked.
   let queue = read<QueuedOp[]>(queueKey, []);
   let offset = 0;
+  /** Until the first reply, the server's clock is unknown even if the docket is cached. */
+  let heardFromServer = false;
+  /** False once a write fails. From then on this tab's memory holds work storage does not. */
+  let stored = true;
   let sync: SyncState = queue.length > 0 ? 'saving' : 'synced';
   let refusal: string | null = null;
   const listeners = new Set<() => void>();
@@ -94,7 +99,7 @@ export const createDocketStore = ({
       // Another tab may have queued work since this one last looked.
       storage.setItem(queueKey, JSON.stringify(change(read<QueuedOp[]>(queueKey, []))));
     } catch {
-      // Delivery continues from memory.
+      stored = false;
     }
   };
   const mergeQueue = (): void => {
@@ -103,6 +108,7 @@ export const createDocketStore = ({
   };
   const accept = (next: Docket): void => {
     offset = next.now - clock();
+    heardFromServer = true;
     if (docket && next.version < docket.version) return;
     docket = next;
     try {
@@ -120,10 +126,10 @@ export const createDocketStore = ({
         const response = batch.length > 0
           ? await request('/api/docket', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { ...learnerHeader(userId), 'Content-Type': 'application/json' },
               body: JSON.stringify({ ops: batch.map((item) => item.op) }),
             })
-          : await request(`/api/docket?since=${docket?.version ?? ''}`);
+          : await request(`/api/docket?since=${heardFromServer ? docket?.version : ''}`, { headers: learnerHeader(userId) });
         if (response.status === 401) return 'signed-out';
         if (!response.ok) return 'offline';
         if (response.status !== 204) {
@@ -186,7 +192,7 @@ export const createDocketStore = ({
         if (event.key !== queueKey && event.key !== docketKey) return;
         const shared = read<Docket | null>(docketKey, null);
         if (shared && shared.version >= (docket?.version ?? 0)) docket = shared;
-        queue = read<QueuedOp[]>(queueKey, []);
+        if (stored) queue = read<QueuedOp[]>(queueKey, []);
         publish();
       };
       const timer = window.setInterval(refresh, POLL_MS);

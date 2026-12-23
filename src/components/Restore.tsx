@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { BackupPreview } from '../../shared/settings.ts';
-import { api } from '../lib/api';
+import { api, backupUrl } from '../lib/api';
 import { duration } from '../lib/format';
 import { Button, Dialog } from './controls';
 
@@ -55,7 +55,7 @@ export const Restore = ({ hasData, onRestored }: { hasData: boolean; onRestored:
           {found.preview.archived.length > 0 && (
             <p>Your {found.preview.archived.join(', ')} have no screen in this version. They stay in your backups.</p>
           )}
-          {hasData && <p><b>This replaces everything you have here now.</b> <a href="/api/backup" download>Download it first</a></p>}
+          {hasData && <p><b>This replaces everything you have here now.</b> <a href={backupUrl()} download>Download it first</a></p>}
           {error && <p role="alert">{error}</p>}
           <footer className="spread">
             <Button onClick={() => setFound(null)}>Cancel</Button>

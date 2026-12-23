@@ -6,12 +6,19 @@ export class ApiError extends Error {
   }
 }
 
+let learnerId: string | null = null;
+/** Every later request is made for this person, or refused if someone else has signed in. */
+export const actAs = (id: string | null): void => { learnerId = id; };
+export const learnerHeader = (id: string | null = learnerId): Record<string, string> => (id ? { 'X-Ledger-User': id } : {});
+export const backupUrl = (): string => `/api/backup?user=${encodeURIComponent(learnerId ?? '')}`;
+
 export const api = async <Result>(path: string, method = 'GET', body?: unknown): Promise<Result> => {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      headers: { ...learnerHeader(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError(0, 'You seem to be offline. Try again in a moment.');
