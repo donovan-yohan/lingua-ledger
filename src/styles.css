@@ -28,6 +28,7 @@ body {
 /* Shared characters are drawn differently in Chinese and Japanese. */
 :lang(cmn), :lang(zh) { font-family: 'Quicksand Variable', 'Chiron GoRound TC Variable', 'Yuanti SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif; }
 h1, h2, p, ul { margin: 0; padding: 0; }
+::placeholder { color: var(--soft); opacity: 1; }
 ul { list-style: none; }
 h1, .brand { font-weight: 700; letter-spacing: -0.02em; }
 h1 { font-size: 40px; line-height: 1.1; overflow-wrap: anywhere; }

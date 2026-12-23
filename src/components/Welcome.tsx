@@ -74,7 +74,7 @@ export const SignInPage = ({ night, session, onSignedIn }: { night: boolean; ses
       ))}
       {dev && (
         <form onSubmit={pretend} className="pretend">
-          <label>Test sign-in, this computer only<input required maxLength={40} placeholder="Any name" value={name} onChange={(event) => setName(event.target.value)} /></label>
+          <label>Test sign-in<input required maxLength={40} placeholder="Any name" value={name} onChange={(event) => setName(event.target.value)} /></label>
           <Button type="submit" look={google ? 'outline' : 'primary'}>Come in</Button>
         </form>
       )}
