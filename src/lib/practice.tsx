@@ -1,0 +1,146 @@
+import {
+  createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode,
+} from 'react';
+import {
+  entrySeconds, runningInterval, studyDay, timedSeconds, type Activity, type Entry, type EntryDetails, type Interval,
+} from '../../shared/docket.ts';
+import type { Language, Settings } from '../../shared/settings.ts';
+import { createDocketStore, type DocketView } from './docketStore';
+
+/** After this long without a break, ask whether the clock was forgotten. */
+export const LONG_STRETCH = 3 * 60 * 60 * 1000;
+
+export interface Practice {
+  view: DocketView;
+  now: number;
+  today: string;
+  settings: Settings;
+  /** Languages offered for new practice. */
+  languages: Language[];
+  open: Entry[];
+  running: Entry | undefined;
+  /** The running entry, or the one most recently worked on. */
+  current: Entry | undefined;
+  /** A stretch long enough to have been forgotten, until the learner answers. */
+  forgotten: { entry: Entry; interval: Interval } | null;
+  lastRemoved: Entry | null;
+  start: (activity: Activity, languageId: string) => void;
+  resume: (entry: Entry) => void;
+  pause: () => void;
+  edit: (entry: Entry, patch: Partial<EntryDetails>, minutes?: number) => void;
+  add: (details: EntryDetails, minutes: number) => void;
+  remove: (entry: Entry) => void;
+  undoRemove: () => void;
+  saveDay: (entries: Entry[]) => void;
+  stillGoing: () => void;
+  stoppedAt: (at: number) => void;
+  syncNow: () => void;
+  dismissRefusal: () => void;
+}
+
+const PracticeContext = createContext<Practice | null>(null);
+
+const newId = (): string => crypto.randomUUID();
+const lastWorked = (entry: Entry): number => entry.intervals.at(-1)?.startedAt ?? entry.createdAt;
+
+export const PracticeProvider = ({ userId, settings, children }: { userId: string; settings: Settings; children: ReactNode }) => {
+  const store = useMemo(() => createDocketStore({ userId }), [userId]);
+  useEffect(() => store.connect(), [store]);
+  const view = useSyncExternalStore(store.subscribe, store.getView);
+  const [now, setNow] = useState(store.now);
+  const [lastRemoved, setLastRemoved] = useState<Entry | null>(null);
+  const [answered, setAnswered] = useState<{ intervalId: string; at: number } | null>(null);
+
+  const open = useMemo(() => view.entries.filter((entry) => entry.status === 'open'), [view.entries]);
+  const running = open.find((entry) => runningInterval(entry));
+  const runningId = running && runningInterval(running)?.id;
+  useEffect(() => {
+    const tick = (): void => setNow(store.now());
+    tick();
+    const timer = window.setInterval(tick, runningId ? 1000 : 15_000);
+    return () => window.clearInterval(timer);
+  }, [store, runningId, view]);
+
+  const today = studyDay(now);
+  const current = running ?? [...open].sort((a, b) => lastWorked(b) - lastWorked(a))[0];
+
+  const interval = running && runningInterval(running);
+  const since = interval && answered?.intervalId === interval.id ? answered.at : interval?.startedAt;
+  const forgotten = running && interval && since !== undefined && now - since > LONG_STRETCH ? { entry: running, interval } : null;
+
+  const begin = useCallback(
+    (details: EntryDetails) =>
+      store.send({ type: 'start', entryId: newId(), intervalId: newId(), at: store.now(), details }),
+    [store],
+  );
+
+  const value: Practice = {
+    view, now, today, settings, open, running, current, forgotten, lastRemoved,
+    languages: settings.languages.filter((language) => language.active),
+    start: (activity, languageId) =>
+      begin({
+        activity, title: '', note: '', link: '', day: studyDay(store.now()), languages: [{ id: languageId, weight: 1 }],
+      }),
+    resume: (entry) => {
+      const day = studyDay(store.now());
+      if (entry.day === day) {
+        store.send({ type: 'resume', entryId: entry.id, intervalId: newId(), at: store.now() });
+      } else {
+        // Yesterday's row keeps yesterday's time. Picking it up again is a new row for today.
+        const { activity, title, note, link, languages } = entry;
+        begin({ activity, title, note, link, languages, day });
+      }
+    },
+    pause: () => {
+      const target = running && runningInterval(running);
+      if (target) store.send({ type: 'pause', intervalId: target.id, at: store.now() });
+    },
+    edit: (entry, patch, minutes) =>
+      store.send({
+        type: 'edit',
+        entryId: entry.id,
+        patch:
+          minutes === undefined
+            ? patch
+            : { ...patch, adjustSeconds: Math.round(minutes * 60 - timedSeconds(entry, store.now())) },
+      }),
+    add: (details, minutes) =>
+      store.send({ type: 'add', entryId: newId(), seconds: Math.round(minutes * 60), details }),
+    remove: (entry) => {
+      store.send({ type: 'remove', entryId: entry.id, at: store.now() });
+      setLastRemoved(entry);
+    },
+    undoRemove: () => {
+      if (lastRemoved) store.send({ type: 'restore', entryId: lastRemoved.id });
+      setLastRemoved(null);
+    },
+    saveDay: (entries) => {
+      const at = store.now();
+      const worked = entries.filter((entry) => entrySeconds(entry, at) > 0);
+      const untouched = entries.filter((entry) => entrySeconds(entry, at) === 0);
+      store.send(
+        ...untouched.map((entry) => ({ type: 'remove', entryId: entry.id, at }) as const),
+        ...(worked.length > 0 ? [{ type: 'file', entryIds: worked.map((entry) => entry.id), at } as const] : []),
+      );
+      setLastRemoved(null);
+    },
+    stillGoing: () => {
+      if (interval) setAnswered({ intervalId: interval.id, at: store.now() });
+    },
+    stoppedAt: (at) => {
+      if (interval) store.send({ type: 'pause', intervalId: interval.id, at });
+    },
+    syncNow: () => void store.sync(),
+    dismissRefusal: store.dismissRefusal,
+  };
+
+  return <PracticeContext.Provider value={value}>{children}</PracticeContext.Provider>;
+};
+
+// The provider and its hook share one context instance on purpose.
+// eslint-disable-next-line react-refresh/only-export-components
+export const usePractice = (): Practice => {
+  const practice = useContext(PracticeContext);
+  if (!practice) throw new Error('usePractice must be used inside PracticeProvider');
+  return practice;
+};

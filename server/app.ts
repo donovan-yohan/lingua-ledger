@@ -37,7 +37,18 @@ export const createApp = ({ db, origin, google, devLogin = false, fetch: request
   const googleConfig = google && { ...google, redirectUri: `${origin}/auth/google/callback` };
 
   const app = new Hono<{ Variables: { user: User } }>();
-  app.use(secureHeaders({ strictTransportSecurity: secure ? 'max-age=31536000' : false }));
+  app.use(
+    secureHeaders({
+      strictTransportSecurity: secure ? 'max-age=31536000' : false,
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'none'"],
+        frameAncestors: ["'self'"],
+      },
+    }),
+  );
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store');
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.header('Origin') !== origin) {

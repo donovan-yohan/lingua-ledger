@@ -19,7 +19,7 @@ const settings: Settings = {
     { id: 'ja', name: 'Japanese', nativeName: '日本語', color: '#c0564a', active: true },
     { id: 'es', name: 'Spanish', nativeName: 'Español', color: '#d99a3d', active: true },
   ],
-  theme: 'system',
+  theme: 'auto',
   weekStartsOn: 1,
 };
 
@@ -146,13 +146,33 @@ describe('docket', () => {
     expect(minutes(docket)).toEqual({ podcast: 10 });
   });
 
-  it('trims a clock left running overnight', async () => {
+  it('ends an overnight clock when the learner really stopped, whatever arrives after', async () => {
     const { send } = await learner('ana');
     await send(start('book', 0));
-    const { docket } = await send(
-      { type: 'trim', intervalId: 'book-1', endedAt: nineAm + 20 * MINUTE }, pause('book-1', 600),
-    );
+    const { docket } = await send(pause('book-1', 20), pause('book-1', 600));
     expect(minutes(docket)).toEqual({ book: 20 });
+  });
+
+  it('honours an offline morning even though something later is already saved', async () => {
+    const { send } = await learner('ana');
+    await send(start('evening', 600), pause('evening-1', 630));
+    const { docket } = await send(
+      start('podcast', 0), pause('podcast-1', 12), start('diary', 180), start('book', 185), pause('book-1', 195),
+    );
+    expect(minutes(docket)).toEqual({ evening: 30, podcast: 12, diary: 5, book: 10 });
+  });
+
+  it('lets a second device pause what it resumed, even if the first already had it running', async () => {
+    const { send } = await learner('ana');
+    const { docket } = await send(start('book', 0), resume('book', 2, 5), pause('book-2', 9));
+    expect(minutes(docket)).toEqual({ book: 9 });
+    expect(docket.entries[0].intervals.every((interval) => interval.endedAt !== null)).toBe(true);
+  });
+
+  it('ignores time from removed entries when placing a late one', async () => {
+    const { send } = await learner('ana');
+    await send(start('mistake', 5), { type: 'remove', entryId: 'mistake', at: nineAm + 9 * MINUTE });
+    expect(minutes((await send(start('book', 0), pause('book-1', 20))).docket)).toEqual({ book: 20 });
   });
 
   it('refuses links that are not web pages', async () => {
@@ -215,7 +235,7 @@ describe('accounts', () => {
     expect((await put(3, 'light')).status).toBe(409);
     expect((await put(0, 'light')).status).toBe(200);
     expect((await put(1, 'dark')).status).toBe(200);
-    expect((await put(1, 'system')).status).toBe(409);
+    expect((await put(1, 'auto')).status).toBe(409);
     expect(await (await call('/api/settings')).json()).toEqual({ revision: 2, settings: { ...settings, theme: 'dark' } });
   });
 

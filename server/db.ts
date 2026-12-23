@@ -52,6 +52,7 @@ const MIGRATIONS = [
     entry_id TEXT NOT NULL,
     started_at INTEGER NOT NULL,
     ended_at INTEGER CHECK (ended_at IS NULL OR ended_at >= started_at),
+    provisional INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, id),
     FOREIGN KEY (user_id, entry_id) REFERENCES entries(user_id, id) ON DELETE CASCADE
   ) STRICT;

@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'react';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { entrySeconds } from '../shared/docket.ts';
+import type { Settings } from '../shared/settings.ts';
+import { Icon, Spot } from './components/art';
+import { Button } from './components/controls';
+import { FocusPage } from './components/FocusPage';
+import { LookBackPage } from './components/LookBackPage';
+import { MiniTimer } from './components/MiniTimer';
+import { PracticePage } from './components/PracticePage';
+import { ReviewPage } from './components/ReviewPage';
+import { SettingsPage } from './components/SettingsPage';
+import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome';
+import { useAccount } from './lib/account';
+import { clock, entryName } from './lib/format';
+import { PracticeProvider, usePractice } from './lib/practice';
+
+const RETURN_TO = 'ledger:return-to';
+
+const isNight = (theme: Settings['theme'], hour: number): boolean =>
+  theme === 'auto' ? hour < 7 || hour >= 18 : theme === 'dark';
+
+const useNight = (theme: Settings['theme']): boolean => {
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const timer = window.setInterval(() => setHour(new Date().getHours()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const night = isNight(theme, hour);
+  useEffect(() => {
+    document.documentElement.dataset.theme = night ? 'night' : 'day';
+  }, [night]);
+  return night;
+};
+
+/** Things the learner should know about, wherever they are. Quiet when all is well. */
+const Notices = () => {
+  const { view, lastRemoved, undoRemove, dismissRefusal } = usePractice();
+  return (
+    <div className="notices" aria-live="polite">
+      {view.sync === 'offline' && <p className="sheet">Offline. Your time is kept on this device.</p>}
+      {view.sync === 'signed-out' && (
+        <p className="sheet">You were signed out. Your time is kept here. <a href="/">Sign in</a></p>
+      )}
+      {view.refusal && <p className="sheet">{view.refusal} <Button onClick={dismissRefusal}>OK</Button></p>}
+      {lastRemoved && <p className="sheet">Removed {entryName(lastRemoved)}. <Button onClick={undoRemove}>Undo</Button></p>}
+    </div>
+  );
+};
+
+const PageTitle = () => {
+  const { running, now } = usePractice();
+  useEffect(() => {
+    document.title = running ? `${clock(entrySeconds(running, now))} · ${entryName(running)}` : 'Lingua Ledger';
+  }, [running, now]);
+  return null;
+};
+
+const App = () => {
+  const { state, reload, saveSettings, signOut } = useAccount();
+  const location = useLocation();
+  const ready = state.phase === 'ready' ? state : null;
+  const settings = ready?.settings ?? null;
+  const user = ready?.session.user ?? null;
+  const night = useNight(settings?.theme ?? 'auto');
+
+  // Google brings everyone back to the front page, so remember a desktop request.
+  useEffect(() => {
+    if (!ready) return;
+    if (!user && location.pathname === '/desktop') sessionStorage.setItem(RETURN_TO, location.pathname + location.search);
+    if (user) {
+      const target = sessionStorage.getItem(RETURN_TO);
+      sessionStorage.removeItem(RETURN_TO);
+      if (target && location.pathname !== '/desktop') window.location.replace(target);
+    }
+  }, [ready, user, location]);
+
+  if (state.phase === 'loading') return <main className="focus" aria-busy="true"><p className="sub">Opening your ledger…</p></main>;
+  if (state.phase === 'unreachable') {
+    return (
+      <main className="focus">
+        <p role="alert">{state.message}</p>
+        <Button look="primary" onClick={() => void reload()}>Try again</Button>
+      </main>
+    );
+  }
+  if (!user) return <SignInPage night={night} session={state.session} onSignedIn={() => void reload()} />;
+  if (location.pathname === '/desktop') return <ConnectDesktopPage night={night} name={user.name} />;
+  if (!settings) {
+    return (
+      <SetupPage
+        night={night} name={user.name} onDone={(first) => saveSettings((existing) => existing ?? first)}
+        onRestored={() => void reload()} onSignOut={() => void signOut()}
+      />
+    );
+  }
+
+  const page = (
+    <>
+      <header className="bar">
+        <NavLink to="/" className="brand" aria-label="Lingua Ledger"><Spot /><span>Lingua Ledger</span></NavLink>
+        <nav aria-label="Main">
+          <NavLink to="/" end className="button"><Icon name="today" />Practice</NavLink>
+          <NavLink to="/look-back" className="button"><Icon name="week" />Look back</NavLink>
+        </nav>
+        <NavLink to="/settings" className="button round" aria-label="Settings" title="Settings"><Icon name="gear" /></NavLink>
+      </header>
+      <main className={/^\/(look-back|settings)/.test(location.pathname) ? 'with-dock' : ''}>
+        <Routes>
+          <Route path="/" element={<PracticePage night={night} />} />
+          <Route path="/review/:day" element={<ReviewPage />} />
+          <Route path="/look-back/:day?" element={<LookBackPage />} />
+          <Route
+            path="/settings"
+            element={
+              <SettingsPage
+                user={user} onSignOut={signOut} onReload={reload}
+                onSave={(change) => saveSettings((latest) => change(latest ?? settings))}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      {/^\/(look-back|settings)/.test(location.pathname) && <MiniTimer />}
+    </>
+  );
+
+  return (
+    <PracticeProvider key={user.id} userId={user.id} settings={settings}>
+      <PageTitle />
+      <Routes>
+        <Route path="/mini" element={<MiniTimer floating />} />
+        <Route path="/focus" element={<FocusPage night={night} />} />
+        <Route path="*" element={page} />
+      </Routes>
+      {location.pathname !== '/mini' && <Notices />}
+    </PracticeProvider>
+  );
+};
+
+export default App;

@@ -1,0 +1,39 @@
+import type { Activity, Entry } from '../../shared/docket.ts';
+import type { Settings } from '../../shared/settings.ts';
+
+export const BELT = ['listening', 'watching', 'reading', 'writing', 'speaking'] as const satisfies Activity[];
+
+export const VERBS: Record<(typeof BELT)[number], string> = {
+  listening: 'Listen', watching: 'Watch', reading: 'Read', writing: 'Write', speaking: 'Speak',
+};
+
+export const activityName = (activity: Activity): string => activity[0].toUpperCase() + activity.slice(1);
+
+export const entryName = (entry: Pick<Entry, 'title' | 'activity'>): string => entry.title || activityName(entry.activity);
+
+/** 5:07 or 1:05:07 */
+export const clock = (seconds: number): string => {
+  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60];
+  return (parts[0] > 0 ? parts : parts.slice(1))
+    .map((part, index) => (index === 0 ? String(part) : String(part).padStart(2, '0')))
+    .join(':');
+};
+
+/** 45 min, 2 h, 2 h 5 min */
+export const duration = (seconds: number): string => {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+};
+
+const noon = (day: string): Date => new Date(`${day}T12:00:00`);
+export const longDay = (day: string): string =>
+  noon(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+export const shortDay = (day: string): string => noon(day).toLocaleDateString(undefined, { weekday: 'short' });
+export const timeOfDay = (at: number): string =>
+  new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+export const languageNames = (entry: Entry, settings: Settings): string =>
+  entry.languages
+    .map((share) => settings.languages.find((language) => language.id === share.id)?.name ?? share.id)
+    .join(' + ');

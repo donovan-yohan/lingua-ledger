@@ -1,0 +1,104 @@
+import { useState, type FormEvent } from 'react';
+import { ACTIVITIES, creditedSeconds, entrySeconds, type Activity, type Entry } from '../../shared/docket.ts';
+import { activityName } from '../lib/format';
+import { usePractice } from '../lib/practice';
+import { Button, Dialog } from './controls';
+
+/** Edit an entry, or write one in by hand for time the clock missed. */
+export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: string; onClose: () => void }) => {
+  const { settings, languages, now, today, add, edit, remove } = usePractice();
+  const [seconds] = useState(entry ? entrySeconds(entry, now) : 0);
+  const shownMinutes = String(Math.round(seconds / 60) || '');
+  const [minutes, setMinutes] = useState(shownMinutes);
+  const [title, setTitle] = useState(entry?.title ?? '');
+  const [activity, setActivity] = useState<Activity>(entry?.activity ?? 'listening');
+  const [date, setDate] = useState(entry?.day ?? day);
+  const [link, setLink] = useState(entry?.link ?? '');
+  const [note, setNote] = useState(entry?.note ?? '');
+  const [shares, setShares] = useState<Record<string, string>>(() =>
+    entry
+      ? Object.fromEntries(entry.languages.map(({ id }) => [id, String(Math.round(creditedSeconds(entry, id, now) / 60) || 1)]))
+      : { [languages[0].id]: '1' },
+  );
+  const chosen = Object.keys(shares);
+  const offered = settings.languages.filter((language) => language.active || language.id in shares);
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    const before = entry?.languages.map((share) => share.id).join();
+    const sharesTouched = chosen.length > 1 || before !== chosen.join();
+    const details = {
+      title, activity, link: link.trim(), note, day: date,
+      languages: entry && !sharesTouched
+        ? entry.languages
+        : chosen.map((id) => ({ id, weight: chosen.length === 1 ? 1 : Number(shares[id]) })),
+    };
+    if (!entry) add(details, Number(minutes));
+    // Leaving the minutes alone must not round away the seconds.
+    else edit(entry, details, minutes === shownMinutes ? undefined : Number(minutes));
+    onClose();
+  };
+
+  return (
+    <Dialog title={entry ? 'Edit' : 'Add time'} onClose={onClose}>
+      <form onSubmit={submit}>
+        <label>What was it?<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
+        <div className="pair">
+          <label>
+            Activity
+            <select value={activity} onChange={(event) => setActivity(event.target.value as Activity)}>
+              {ACTIVITIES.map((name) => <option key={name} value={name}>{activityName(name)}</option>)}
+            </select>
+          </label>
+          <label>
+            Minutes
+            <input
+              type="number" min={entry ? 0 : 1} max={1440} step="any" required={!entry} inputMode="decimal"
+              value={minutes} onChange={(event) => setMinutes(event.target.value)}
+            />
+          </label>
+        </div>
+        {offered.length > 1 && (
+          <fieldset>
+            <legend>{chosen.length > 1 ? 'Minutes in each language' : 'Language'}</legend>
+            {offered.map((language) => (
+              <div className="share" key={language.id}>
+                <label className="check">
+                  <input
+                    type="checkbox" checked={language.id in shares}
+                    disabled={chosen.length === 1 && language.id in shares}
+                    onChange={() =>
+                      setShares((previous) => {
+                        const { [language.id]: known, ...rest } = previous;
+                        return known === undefined ? { ...previous, [language.id]: Object.values(previous)[0] } : rest;
+                      })
+                    }
+                  />
+                  {language.name}
+                </label>
+                {chosen.length > 1 && language.id in shares && (
+                  <input
+                    type="number" min="0.1" step="any" required aria-label={`Minutes in ${language.name}`} value={shares[language.id]}
+                    onChange={(event) => setShares({ ...shares, [language.id]: event.target.value })}
+                  />
+                )}
+              </div>
+            ))}
+          </fieldset>
+        )}
+        <details open={Boolean(link || note)}>
+          <summary>Link, note and day</summary>
+          <label>Link<input type="url" pattern="https?://.+" placeholder="https://" value={link} onChange={(event) => setLink(event.target.value)} /></label>
+          <label>Note<textarea rows={3} maxLength={5000} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+          <label>Day<input type="date" required max={today} value={date} onChange={(event) => setDate(event.target.value)} /></label>
+        </details>
+        <footer className="spread">
+          {entry ? (
+            <Button icon="trash" onClick={() => { remove(entry); onClose(); }}>Remove</Button>
+          ) : <span />}
+          <Button type="submit" look="primary">Done</Button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+};

@@ -20,7 +20,7 @@ export const settingsSchema = z.strictObject({
     .max(100)
     .refine((all) => new Set(all.map((language) => language.id)).size === all.length, 'Repeated language')
     .refine((all) => all.some((language) => language.active), 'Keep one language active'),
-  theme: z.enum(['light', 'dark', 'system']),
+  theme: z.enum(['light', 'dark', 'auto']),
   weekStartsOn: z.union([z.literal(0), z.literal(1)]),
 }) satisfies z.ZodType<Settings>;
 
@@ -36,7 +36,7 @@ const current = z.object({
       createdAt: time,
       filedAt: time.nullable(),
       intervals: z.array(
-        z.strictObject({ id, startedAt: time, endedAt: time.nullable() }).refine(
+        z.strictObject({ id, startedAt: time, endedAt: time.nullable(), provisional: z.boolean() }).refine(
           (interval) => interval.endedAt === null || interval.endedAt >= interval.startedAt,
           'An interval ends before it starts',
         ),
@@ -68,7 +68,7 @@ const first = z.looseObject({
     }),
   ),
   media: z.array(z.looseObject({ id: z.string(), title: z.string(), sourceUrl: z.string().optional() })),
-  preferences: z.looseObject({ theme: settingsSchema.shape.theme, weekStartsOn: settingsSchema.shape.weekStartsOn }),
+  preferences: z.looseObject({ theme: z.enum(['light', 'dark', 'system']), weekStartsOn: settingsSchema.shape.weekStartsOn }),
   activeTimer: z
     .looseObject({
       id,
@@ -151,7 +151,7 @@ const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => 
       languages: file.languages.map(({ id: languageId, name, nativeName, color: tint, active }) => ({
         id: languageId, name, nativeName, active, color: color.safeParse(tint).data ?? '#5b8a72',
       })),
-      theme: file.preferences.theme,
+      theme: file.preferences.theme === 'system' ? 'auto' : file.preferences.theme,
       weekStartsOn: file.preferences.weekStartsOn,
     }),
   };

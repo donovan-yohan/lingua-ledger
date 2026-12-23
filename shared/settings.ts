@@ -9,7 +9,8 @@ export interface Language {
 
 export interface Settings {
   languages: Language[];
-  theme: 'light' | 'dark' | 'system';
+  /** Auto follows the hour: day from 7 am, warm night from 6 pm. */
+  theme: 'light' | 'dark' | 'auto';
   weekStartsOn: 0 | 1;
 }
 

@@ -1,0 +1,81 @@
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import type { Entry } from '../../shared/docket.ts';
+import { entrySeconds } from '../../shared/docket.ts';
+import { activityName, clock, entryName, languageNames } from '../lib/format';
+import { usePractice } from '../lib/practice';
+import { Icon, Spot, type IconName } from './art';
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  icon?: IconName;
+  look?: 'plain' | 'primary' | 'soft' | 'outline';
+};
+export const Button = ({ icon, look = 'plain', children, className = '', ...rest }: ButtonProps) => (
+  <button type="button" className={`button ${look} ${children ? '' : 'round'} ${className}`} {...rest}>
+    {icon && <Icon name={icon} />}
+    {children}
+  </button>
+);
+/** An icon on its own always carries its name for screen readers and as a tooltip. */
+export const IconButton = ({ name, ...rest }: Omit<ButtonProps, 'children' | 'title'> & { name: string; icon: IconName }) => (
+  <Button aria-label={name} title={name} {...rest} />
+);
+
+export const Dialog = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog} className="sheet dialog" aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <header className="spread">
+        <h2>{title}</h2>
+        <IconButton icon="close" name="Close" onClick={onClose} />
+      </header>
+      {children}
+    </dialog>
+  );
+};
+
+export const EntryLabel = ({ entry }: { entry: Entry }) => {
+  const { settings } = usePractice();
+  return (
+    <>
+      <Spot activity={entry.activity} />
+      <div className="label">
+        {entry.link ? (
+          <a className="name" href={entry.link} target="_blank" rel="noreferrer">{entryName(entry)}</a>
+        ) : (
+          <b className="name">{entryName(entry)}</b>
+        )}
+        <small>{languageNames(entry, settings)}{entry.title && ` · ${activityName(entry.activity)}`}</small>
+      </div>
+    </>
+  );
+};
+
+export const Clock = ({ entry }: { entry: Entry }) => {
+  const { now, running } = usePractice();
+  return <time className={running?.id === entry.id ? 'live' : ''}>{clock(entrySeconds(entry, now))}</time>;
+};
+
+export const Transport = ({ entry, big = false }: { entry: Entry; big?: boolean }) => {
+  const { running, pause, resume } = usePractice();
+  const live = running?.id === entry.id;
+  const verb = live ? 'Pause' : 'Resume';
+  return (
+    <Button
+      icon={live ? 'pause' : 'play'} look={live || big ? 'primary' : 'soft'} className="transport"
+      aria-label={`${verb} ${entryName(entry)}`} onClick={() => (live ? pause() : resume(entry))}
+    >
+      {verb}
+    </Button>
+  );
+};

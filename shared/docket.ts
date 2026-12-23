@@ -18,6 +18,11 @@ export interface Interval {
   id: string;
   startedAt: number;
   endedAt: number | null;
+  /**
+   * The end was imposed by later practice that was already known, not chosen by
+   * the learner. Their own pause or switch may still arrive and move it earlier.
+   */
+  provisional: boolean;
 }
 
 /** Weights are relative, so a 25/20 bilingual hour stays 25/20 after a correction. */
@@ -61,7 +66,6 @@ export type DocketOp =
   | { type: 'start'; entryId: string; intervalId: string; at: number; details: EntryDetails }
   | { type: 'resume'; entryId: string; intervalId: string; at: number }
   | { type: 'pause'; intervalId: string; at: number }
-  | { type: 'trim'; intervalId: string; endedAt: number }
   | { type: 'add'; entryId: string; seconds: number; details: EntryDetails }
   | { type: 'edit'; entryId: string; patch: Partial<EntryDetails> & { adjustSeconds?: number } }
   | { type: 'remove'; entryId: string; at: number }
@@ -140,38 +144,43 @@ export const totalsFor = (entries: readonly Entry[], languageId: string | 'all',
 /** A refusal the learner can act on. Anything else is a fault. */
 export class Refused extends Error {}
 
-const allIntervals = (entries: readonly Entry[]): Interval[] => entries.flatMap((entry) => entry.intervals);
-
+/** End matching intervals no later than this. Never extends one that already ended. */
 const stopClock = (entries: readonly Entry[], at: number, matches: (interval: Interval, entry: Entry) => boolean): Entry[] =>
   entries.map((entry) => {
-    const running = runningInterval(entry);
-    if (!running || !matches(running, entry)) return entry;
-    const endedAt = Math.max(running.startedAt, at);
+    const ends = (interval: Interval): boolean =>
+      (interval.endedAt === null || interval.endedAt > at) && matches(interval, entry);
+    if (!entry.intervals.some(ends)) return entry;
     return {
       ...entry,
-      intervals: entry.intervals.map((interval) => (interval === running ? { ...interval, endedAt } : interval)),
+      intervals: entry.intervals.map((interval) =>
+        ends(interval) ? { ...interval, endedAt: Math.max(interval.startedAt, at), provisional: false } : interval,
+      ),
     };
   });
 
+const isLive = (interval: Interval): boolean => interval.endedAt === null || interval.provisional;
+
 const startClock = (entries: readonly Entry[], entryId: string, intervalId: string, requestedAt: number): Entry[] => {
-  const known = allIntervals(entries);
   const owner = entries.find((entry) => entry.id === entryId);
-  if (owner?.status !== 'open' || owner.removedAt !== null || runningInterval(owner) || known.some((interval) => interval.id === intervalId)) return [...entries];
+  if (owner?.status !== 'open' || owner.removedAt !== null || entries.some((entry) => entry.intervals.some((interval) => interval.id === intervalId))) return [...entries];
 
   let at = requestedAt;
-  const next = stopClock(entries, at, (interval) => interval.startedAt <= at);
+  const next = stopClock(entries, at, (interval) => isLive(interval) && interval.startedAt <= at);
   // Each minute counts once, even when an offline device reports late: begin
   // after whatever already covers this moment and stop where the next begins.
-  const others = allIntervals(next).sort((left, right) => left.startedAt - right.startedAt);
+  const others = next
+    .filter((entry) => entry.removedAt === null)
+    .flatMap((entry) => entry.intervals.filter((interval) => interval.endedAt !== interval.startedAt))
+    .sort((left, right) => left.startedAt - right.startedAt);
   for (const other of others) {
     if (other.startedAt <= at && other.endedAt !== null && other.endedAt > at) at = other.endedAt;
   }
-  const endedAt = others.find((other) => other.startedAt > at)?.startedAt ?? null;
+  const endedAt = others.find((other) => other.startedAt >= at)?.startedAt ?? null;
   return next.map((entry) =>
     entry.id === entryId
       ? {
           ...entry,
-          intervals: [...entry.intervals, { id: intervalId, startedAt: at, endedAt }].sort(
+          intervals: [...entry.intervals, { id: intervalId, startedAt: at, endedAt, provisional: endedAt !== null }].sort(
             (left, right) => left.startedAt - right.startedAt,
           ),
         }
@@ -219,16 +228,6 @@ export const applyOp = (entries: readonly Entry[], op: DocketOp, now: number): E
     }
     case 'pause':
       return stopClock(entries, past(op.at), (interval) => interval.id === op.intervalId);
-    case 'trim':
-      return entries.map((entry) => {
-        const target = entry.intervals.find((interval) => interval.id === op.intervalId);
-        if (!target || entry.removedAt !== null) return entry;
-        const endedAt = Math.max(target.startedAt, Math.min(op.endedAt, target.endedAt ?? now));
-        return {
-          ...entry,
-          intervals: entry.intervals.map((interval) => (interval === target ? { ...interval, endedAt } : interval)),
-        };
-      });
     case 'add':
       return createEntry(entries, op.entryId, op.details, op.seconds, now);
     case 'edit':
@@ -238,13 +237,13 @@ export const applyOp = (entries: readonly Entry[], op: DocketOp, now: number): E
       });
     case 'remove':
       if (find(op.entryId).removedAt !== null) return [...entries];
-      return update(stopClock(entries, past(op.at), (_, entry) => entry.id === op.entryId), op.entryId, { removedAt: now });
+      return update(stopClock(entries, past(op.at), (interval, entry) => interval.endedAt === null && entry.id === op.entryId), op.entryId, { removedAt: now });
     case 'restore':
       return update(entries, find(op.entryId).id, { removedAt: null });
     case 'file': {
       const ids = new Set(op.entryIds);
       op.entryIds.forEach(find);
-      return stopClock(entries, past(op.at), (_, entry) => ids.has(entry.id)).map((entry) =>
+      return stopClock(entries, past(op.at), (interval, entry) => interval.endedAt === null && ids.has(entry.id)).map((entry) =>
         ids.has(entry.id) && entry.status === 'open' && entry.removedAt === null
           ? { ...entry, status: 'filed', filedAt: now }
           : entry,

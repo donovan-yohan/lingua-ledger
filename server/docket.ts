@@ -29,7 +29,6 @@ const op = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('resume'), entryId: id, intervalId: id, at: time }),
   z.strictObject({ type: z.literal('pause'), intervalId: id, at: time }),
   z.strictObject({ type: z.literal('add'), entryId: id, seconds: seconds.min(1), details }),
-  z.strictObject({ type: z.literal('trim'), intervalId: id, endedAt: time }),
   z.strictObject({
     type: z.literal('edit'),
     entryId: id,
@@ -58,6 +57,7 @@ interface IntervalRow {
   entry_id: string;
   started_at: number;
   ended_at: number | null;
+  provisional: number;
 }
 
 export const docketVersion = (db: Db, userId: string): number =>
@@ -69,7 +69,7 @@ export const readEntries = (db: Db, userId: string): Entry[] => {
     .prepare('SELECT * FROM entries WHERE user_id = ? ORDER BY created_at, id')
     .all(userId) as unknown as EntryRow[];
   const intervals = db
-    .prepare('SELECT id, entry_id, started_at, ended_at FROM intervals WHERE user_id = ? ORDER BY started_at, id')
+    .prepare('SELECT id, entry_id, started_at, ended_at, provisional FROM intervals WHERE user_id = ? ORDER BY started_at, id')
     .all(userId) as unknown as IntervalRow[];
   const byEntry = Map.groupBy(intervals, (interval) => interval.entry_id);
   return rows.map((row) => ({
@@ -89,6 +89,7 @@ export const readEntries = (db: Db, userId: string): Entry[] => {
       id: interval.id,
       startedAt: interval.started_at,
       endedAt: interval.ended_at,
+      provisional: interval.provisional === 1,
     })),
   }));
 };
@@ -108,7 +109,7 @@ export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => 
        adjust_seconds = excluded.adjust_seconds, filed_at = excluded.filed_at, removed_at = excluded.removed_at`,
   );
   const clear = db.prepare('DELETE FROM intervals WHERE user_id = ? AND entry_id = ?');
-  const insert = db.prepare('INSERT INTO intervals (user_id, id, entry_id, started_at, ended_at) VALUES (?, ?, ?, ?, ?)');
+  const insert = db.prepare('INSERT INTO intervals (user_id, id, entry_id, started_at, ended_at, provisional) VALUES (?, ?, ?, ?, ?, ?)');
   for (const entry of changed) {
     save.run(
       userId, entry.id, entry.activity, entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
@@ -119,7 +120,7 @@ export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => 
   // Separate pass: the clock being stopped must leave before the new one arrives.
   for (const entry of changed) {
     for (const interval of entry.intervals) {
-      insert.run(userId, interval.id, entry.id, interval.startedAt, interval.endedAt);
+      insert.run(userId, interval.id, entry.id, interval.startedAt, interval.endedAt, Number(interval.provisional));
     }
   }
 };

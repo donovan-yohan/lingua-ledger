@@ -1,0 +1,97 @@
+import { useState } from 'react';
+import type { Settings } from '../../shared/settings.ts';
+import type { Learner } from '../lib/account';
+import { api } from '../lib/api';
+import { usePractice } from '../lib/practice';
+import { Button, Dialog } from './controls';
+import { LanguagePicker } from './LanguagePicker';
+import { Restore } from './Restore';
+
+interface SettingsPageProps {
+  user: Learner;
+  onSave: (change: (settings: Settings) => Settings) => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onReload: () => Promise<void>;
+}
+
+export const SettingsPage = ({ user, onSave, onSignOut, onReload }: SettingsPageProps) => {
+  const { settings, view, syncNow } = usePractice();
+  const [error, setError] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const run = (work: Promise<void>): void => {
+    setError('');
+    void work.catch((problem: Error) => setError(problem.message));
+  };
+  const active = settings.languages.filter((language) => language.active);
+  const unsent = view.sync !== 'synced';
+
+  return (
+    <div className="page sheet settings">
+      <h1>Settings</h1>
+      {error && <p role="alert">{error}</p>}
+      <section>
+        <h2>Languages</h2>
+        {settings.languages.map((language) => (
+          <label className="check" key={language.id}>
+            <input
+              type="checkbox" checked={language.active} disabled={language.active && active.length === 1}
+              onChange={() =>
+                run(onSave((latest) => ({
+                  ...latest,
+                  languages: latest.languages.map((item) => (item.id === language.id ? { ...item, active: !language.active } : item)),
+                })))
+              }
+            />
+            {language.name} <small lang={language.id}>{language.nativeName}</small>
+          </label>
+        ))}
+        <LanguagePicker
+          chosen={settings.languages}
+          onAdd={(language) => run(onSave((latest) => ({ ...latest, languages: [...latest.languages, language] })))}
+        />
+      </section>
+      <section>
+        <h2>Look</h2>
+        <div className="tabs" role="group" aria-label="Theme">
+          {([['auto', 'By the clock'], ['light', 'Day'], ['dark', 'Night']] as const).map(([theme, label]) => (
+            <button key={theme} type="button" aria-pressed={settings.theme === theme} onClick={() => run(onSave((latest) => ({ ...latest, theme })))}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="tabs" role="group" aria-label="Week starts on">
+          {([[1, 'Monday first'], [0, 'Sunday first']] as const).map(([weekStartsOn, label]) => (
+            <button key={label} type="button" aria-pressed={settings.weekStartsOn === weekStartsOn} onClick={() => run(onSave((latest) => ({ ...latest, weekStartsOn })))}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h2>Your data</h2>
+        <div className="line wrap">
+          <a className="button soft" href="/api/backup" download>Download a backup</a>
+          <Restore hasData={view.entries.length > 0} onRestored={() => { syncNow(); run(onReload()); }} />
+        </div>
+      </section>
+      <section>
+        <h2>Account</h2>
+        <p className="sub">{user.name} · {user.email}</p>
+        {unsent && <p role="alert">Some practice has not reached the server yet. Reconnect before signing out.</p>}
+        <div className="line wrap">
+          <Button look="outline" disabled={unsent} onClick={() => run(onSignOut())}>Sign out</Button>
+          <Button onClick={() => setLeaving(true)}>Delete account</Button>
+        </div>
+      </section>
+      {leaving && (
+        <Dialog title="Delete your account?" onClose={() => setLeaving(false)}>
+          <p>This erases your practice, languages and settings. <a href="/api/backup" download>Download a backup</a> if you might want them.</p>
+          <footer className="spread">
+            <Button look="primary" onClick={() => setLeaving(false)}>Keep it</Button>
+            <Button onClick={() => run(api<void>('/api/account', 'DELETE').then(onReload))}>Delete everything</Button>
+          </footer>
+        </Dialog>
+      )}
+    </div>
+  );
+};
