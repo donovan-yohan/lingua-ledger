@@ -73,6 +73,15 @@ const SPOTS: Partial<Record<Activity, ReactElement>> = {
       <path fill="#d86a4c" d="M38 7.5q3-.3 6 0V24l-3-3-3 3z" />
     </>
   ),
+  playing: (
+    <>
+      <path fill="#4f9088" d="M17 13h20a14 14 0 0 1 14 12l2 13a6.6 6.6 0 0 1-11.5 5.5L35 37H19l-6.5 6.5A6.6 6.6 0 0 1 1 38l2-13a14 14 0 0 1 14-12z" />
+      <path fill="#7dbbac" d="M17 13h20a14 14 0 0 1 13 9q-3 12-17 12H17q-9 1-12 9a6.6 6.6 0 0 1-4-5l2-13a14 14 0 0 1 14-12z" />
+      <path fill="#fff3cf" d="M14.5 18h4a1 1 0 0 1 1 1v3h3a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1h-3v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-3h-3a1 1 0 0 1-1-1V23a1 1 0 0 1 1-1h3v-3a1 1 0 0 1 1-1z" />
+      <circle cx="35" cy="28" r="4" fill="#ef875d" />
+      <circle cx="43" cy="22" r="4" fill="#ffd166" />
+    </>
+  ),
   writing: (
     <>
       <rect x="6" y="6" width="33" height="43" rx="7" fill="#f29a80" />

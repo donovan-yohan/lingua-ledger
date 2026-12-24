@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ACTIVITIES, creditedSeconds, entrySeconds, type Activity, type Entry } from '../../shared/docket.ts';
-import { activityName } from '../lib/format';
+import { ACTIVITIES, creditedSeconds, entrySeconds, FOCUSES, type Activity, type Entry, type Focus } from '../../shared/docket.ts';
+import { activityName, focusName } from '../lib/format';
 import { smoothly } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
@@ -13,6 +13,7 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   const [minutes, setMinutes] = useState(shownMinutes);
   const [title, setTitle] = useState(entry?.title ?? '');
   const [activity, setActivity] = useState<Activity>(entry?.activity ?? 'listening');
+  const [focuses, setFocuses] = useState<readonly Focus[]>(entry?.focuses ?? []);
   const [date, setDate] = useState(entry?.day ?? day);
   const [link, setLink] = useState(entry?.link ?? '');
   const [note, setNote] = useState(entry?.note ?? '');
@@ -28,7 +29,7 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const details = {
-      title, activity, link: link.trim(), note, day: date,
+      title, activity, focuses: FOCUSES.filter((focus) => focuses.includes(focus)), link: link.trim(), note, day: date,
       // The fields show whole minutes. An untouched split keeps its exact proportions.
       languages: entry && !sharesTouched
         ? entry.languages
@@ -59,6 +60,20 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
             />
           </label>
         </div>
+        <fieldset className="tags">
+          <legend>Focuses</legend>
+          {FOCUSES.map((focus) => {
+            const on = focuses.includes(focus);
+            return (
+              <button
+                key={focus} type="button" aria-pressed={on}
+                onClick={() => setFocuses(on ? focuses.filter((other) => other !== focus) : [...focuses, focus])}
+              >
+                {focusName(focus)}
+              </button>
+            );
+          })}
+        </fieldset>
         {offered.length > 1 && (
           <fieldset>
             <legend>{chosen.length > 1 ? 'Minutes in each language' : 'Language'}</legend>

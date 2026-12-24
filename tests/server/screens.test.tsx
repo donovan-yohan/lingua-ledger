@@ -120,6 +120,26 @@ it('asks about a clock left running and fixes it', async () => {
   expect(screen.queryByRole('form', { name: 'Still going?' })).toBeNull();
 });
 
+it('tags a game with several focuses and counts it as input', async () => {
+  await signIn();
+  await press('Play, Japanese');
+  await at('08:20:00');
+  await press('Edit Playing');
+  for (const name of ['Review', 'Kanji', 'Vocab']) await press(name);
+  await press('Done');
+  expect(await screen.findByText('Japanese · Kanji, Vocab, Review')).toBeVisible();
+  await press('Edit Playing');
+  expect(screen.getByRole('button', { name: 'Kanji', pressed: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Pitch accent', pressed: false })).toBeVisible();
+  await press('Vocab');
+  await press('Done');
+  expect(await screen.findByText('Japanese · Kanji, Review')).toBeVisible();
+  await press('Review day');
+  await press('Save day');
+  expect(await screen.findByText('· Kanji, Review')).toBeVisible();
+  expect(split('Input')).toBe('Input 20 min');
+});
+
 it('brings back a removed entry', async () => {
   await signIn();
   await press('Speak, Japanese');

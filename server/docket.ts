@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  ACTIVITIES, applyOp, newEntry, Refused, settle, type Docket, type DocketOp, type Entry, type OpResult,
+  ACTIVITIES, applyOp, FOCUSES, newEntry, Refused, settle, type Docket, type DocketOp, type Entry, type OpResult,
 } from '../shared/docket.ts';
 import { transaction, type Db } from './db.ts';
 
@@ -12,8 +12,11 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }, 'Not a real date');
+const focuses = z.array(z.enum(FOCUSES)).refine((all) => new Set(all).size === all.length, 'Repeated focus');
 export const details = z.strictObject({
   activity: z.enum(ACTIVITIES),
+  // Missing from older backups, and from devices that have not reloaded since focuses arrived.
+  focuses: focuses.default([]),
   title: z.string().max(200),
   note: z.string().max(5000),
   link: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(2000)]),
@@ -34,7 +37,11 @@ const op = z.discriminatedUnion('type', [
     type: z.literal('edit'),
     entryId: id,
     at: time,
-    patch: details.partial().extend({ correction: z.strictObject({ seconds, taps: tapIds }).optional() }),
+    patch: details.partial().extend({
+      // Without this, the default above would clear the focuses on every edit that does not mention them.
+      focuses: focuses.optional(),
+      correction: z.strictObject({ seconds, taps: tapIds }).optional(),
+    }),
   }),
   z.strictObject({ type: z.literal('remove'), entryId: id, at: time, stops: tapIds }),
   z.strictObject({ type: z.literal('restore'), entryId: id, at: time }),
@@ -44,6 +51,7 @@ const op = z.discriminatedUnion('type', [
 interface EntryRow {
   id: string;
   activity: Entry['activity'];
+  focuses: string;
   title: string;
   note: string;
   link: string;
@@ -76,7 +84,9 @@ export const readEntries = (db: Db, userId: string): Entry[] => {
     .all(userId) as unknown as TapRow[];
   const byEntry = Map.groupBy(taps, (tap) => tap.entry_id);
   return settle(rows.map((row) =>
-    newEntry(row.id, { ...row, languages: JSON.parse(row.languages) as Entry['languages'] }, row.created_at, {
+    newEntry(row.id, {
+      ...row, languages: JSON.parse(row.languages) as Entry['languages'], focuses: JSON.parse(row.focuses) as Entry['focuses'],
+    }, row.created_at, {
       filedAt: row.filed_at,
       removedAt: row.removed_at,
       correction: row.correction === null ? null : (JSON.parse(row.correction) as Entry['correction']),
@@ -96,9 +106,9 @@ export const readDocket = (db: Db, userId: string): Docket => ({
 
 export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => {
   const save = db.prepare(
-    `INSERT INTO entries (user_id, id, activity, title, note, link, languages, day, created_at, filed_at, removed_at, correction, halts, chosen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, id) DO UPDATE SET activity = excluded.activity, title = excluded.title, note = excluded.note,
+    `INSERT INTO entries (user_id, id, activity, focuses, title, note, link, languages, day, created_at, filed_at, removed_at, correction, halts, chosen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, id) DO UPDATE SET activity = excluded.activity, focuses = excluded.focuses, title = excluded.title, note = excluded.note,
        link = excluded.link, languages = excluded.languages, day = excluded.day, filed_at = excluded.filed_at,
        removed_at = excluded.removed_at, correction = excluded.correction, halts = excluded.halts, chosen_at = excluded.chosen_at`,
   );
@@ -108,7 +118,7 @@ export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => 
   );
   for (const entry of changed) {
     save.run(
-      userId, entry.id, entry.activity, entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
+      userId, entry.id, entry.activity, JSON.stringify(entry.focuses), entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
       entry.day, entry.createdAt, entry.filedAt, entry.removedAt, entry.correction && JSON.stringify(entry.correction),
       JSON.stringify(entry.halts), JSON.stringify(entry.chosenAt),
     );

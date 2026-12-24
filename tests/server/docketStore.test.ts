@@ -50,7 +50,7 @@ const device = (storage = memoryStorage()) => createDocketStore({ userId, reques
 const at = (minute: number) => nine + minute * 60_000;
 const begin = (entryId: string, minute: number): Change => ({
   type: 'start', entryId, intervalId: `${entryId}-1`, at: at(minute),
-  details: { activity: 'reading', title: entryId, note: '', link: '', languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' },
+  details: { activity: 'reading', focuses: [], title: entryId, note: '', link: '', languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' },
 });
 const pause = (minute: number): Change => ({ type: 'pause', at: at(minute) });
 const correct = (entryId: string, minutes: number, minute: number): Change => ({
@@ -64,6 +64,20 @@ it('shows a change before the server answers', () => {
   store.send(begin('book', 0), pause(10));
   expect(totals(store)).toEqual({ book: 10 });
   expect(store.getView().sync).toBe('saving');
+});
+
+it('opens a copy this device kept from before focuses existed', async () => {
+  const storage = memoryStorage();
+  const before = device(storage);
+  before.send(begin('book', 0), pause(10));
+  await before.sync();
+  const key = `ledger:${userId}:docket`;
+  storage.setItem(key, storage.getItem(key)!.replaceAll(/"focuses":\[\],?/g, ''));
+  expect(storage.getItem(key)).not.toContain('"focuses":');
+  network = 'down';
+  const after = device(storage);
+  expect(after.getView().entries.map((entry) => entry.focuses)).toEqual([[]]);
+  expect(totals(after)).toEqual({ book: 10 });
 });
 
 it('keeps offline minutes through a restart, then delivers them once', async () => {

@@ -1,13 +1,17 @@
-import type { Activity, Entry } from '../../shared/docket.ts';
+import type { Activity, Entry, Focus } from '../../shared/docket.ts';
 import type { Settings } from '../../shared/settings.ts';
 
-export const BELT = ['listening', 'watching', 'reading', 'writing', 'speaking'] as const satisfies Activity[];
+export const BELT = ['listening', 'watching', 'reading', 'playing', 'writing', 'speaking'] as const satisfies Activity[];
 
 export const VERBS: Record<(typeof BELT)[number], string> = {
-  listening: 'Listen', watching: 'Watch', reading: 'Read', writing: 'Write', speaking: 'Speak',
+  listening: 'Listen', watching: 'Watch', reading: 'Read', playing: 'Play', writing: 'Write', speaking: 'Speak',
 };
 
-export const activityName = (activity: Activity): string => activity[0].toUpperCase() + activity.slice(1);
+const capital = (word: string): string => word[0].toUpperCase() + word.slice(1);
+export const activityName = (activity: Activity): string => capital(activity);
+export const focusName = (focus: Focus): string => capital(focus);
+/** Kanji, Pitch accent. Empty when there are none. */
+export const focusNames = ({ focuses }: Pick<Entry, 'focuses'>): string => focuses.map(focusName).join(', ');
 
 export const entryName = (entry: Pick<Entry, 'title' | 'activity'>): string => entry.title || activityName(entry.activity);
 

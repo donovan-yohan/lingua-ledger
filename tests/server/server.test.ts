@@ -11,7 +11,7 @@ const ORIGIN = 'http://localhost:8787';
 const MINUTE = 60_000;
 const nineAm = Date.parse('2026-12-22T09:00:00-05:00');
 const details = (patch: Partial<EntryDetails> = {}): EntryDetails => ({
-  activity: 'listening', title: 'Podcast', note: '', link: '',
+  activity: 'listening', focuses: [], title: 'Podcast', note: '', link: '',
   languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22', ...patch,
 });
 
@@ -185,6 +185,28 @@ describe('docket', () => {
     expect(minutes((await send(start('book', 0), pause('book-1', 20))).docket)).toEqual({ book: 20 });
   });
 
+  it('keeps several focuses on an entry, and only a change to them replaces them', async () => {
+    const { send } = await learner('ana');
+    const focusesAfter = async (minute: number, patch: Partial<EntryDetails>) => {
+      const { results, docket } = await send({ type: 'edit', entryId: 'a', at: at(minute), patch });
+      return [results[0].ok, docket.entries[0].focuses];
+    };
+    await send(start('a', 0, { focuses: ['kanji', 'review'] }));
+    expect(await focusesAfter(1, { title: 'Renamed' })).toEqual([true, ['kanji', 'review']]);
+    expect(await focusesAfter(2, { focuses: ['pitch accent'] })).toEqual([true, ['pitch accent']]);
+    expect(await focusesAfter(3, { focuses: ['vocab', 'vocab'] })).toEqual([false, ['pitch accent']]);
+    expect(await focusesAfter(4, { focuses: [] })).toEqual([true, []]);
+  });
+
+  it('accepts practice from a device that has not heard of focuses', async () => {
+    const { send } = await learner('ana');
+    const { focuses: _focuses, ...old } = details();
+    const { results, docket } = await send({ ...start('a', 0), details: old } as DocketOp, pause('a-1', 10));
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(docket.entries[0].focuses).toEqual([]);
+    expect(minutes(docket)).toEqual({ a: 10 });
+  });
+
   it('refuses links that are not web pages', async () => {
     const { send } = await learner('ana');
     const { results } = await send(start('a', 0, { link: 'javascript:alert(1)' }), start('b', 1, { link: 'https://example.com' }));
@@ -331,12 +353,16 @@ describe('backup', () => {
   it('round-trips everything, including retired data, into another account', async () => {
     const ana = await learner('ana');
     await post(ana.call, 'restore', oldFile);
-    await ana.send(start('live', 0, { languages: [{ id: 'es', weight: 1 }] }), pause('live-1', 9), resume('live', 2, 20));
+    await ana.send(start('live', 0, { focuses: ['kanji', 'conjugations'], languages: [{ id: 'es', weight: 1 }] }), pause('live-1', 9), resume('live', 2, 20));
     const file = await (await ana.call('/api/backup')).json();
     const ben = await learner('ben');
     expect((await post(ben.call, 'restore', file)).status).toBe(204);
     const again = (await (await ben.call('/api/backup')).json()) as Record<string, unknown>;
     expect({ ...again, exportedAt: '' }).toEqual({ ...(file as object), exportedAt: '' });
+    expect((again.entries as EntryDetails[]).map((entry) => entry.focuses)).toContainEqual(['kanji', 'conjugations']);
+    const older = JSON.parse(JSON.stringify(file), (key, value: unknown) => (key === 'focuses' ? undefined : value)) as unknown;
+    expect((await post(ben.call, 'restore', older)).status).toBe(204);
+    expect((await docketOf(ben.call)).entries.every((entry) => entry.focuses.length === 0)).toBe(true);
     expect((again.archive as typeof oldFile).journals).toEqual([{ id: 'j1', body: 'hola' }]);
   });
 

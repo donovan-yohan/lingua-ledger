@@ -1,14 +1,17 @@
 /** The docket: study entries made of timed intervals. Shared by server and client. */
 
 export const ACTIVITIES = [
-  'listening', 'watching', 'reading', 'speaking', 'writing',
+  'listening', 'watching', 'reading', 'playing', 'speaking', 'writing',
   'vocabulary', 'grammar', 'lesson', 'flashcards', 'pronunciation', 'other',
 ] as const;
 export type Activity = (typeof ACTIVITIES)[number];
+/** What the learner was working on, whatever the activity. An entry can have several, or none. */
+export const FOCUSES = ['kanji', 'vocab', 'pitch accent', 'conjugations', 'review'] as const;
+export type Focus = (typeof FOCUSES)[number];
 export type Direction = 'input' | 'output' | 'study';
 
 export const directionOf = (activity: Activity): Direction => {
-  if (activity === 'listening' || activity === 'watching' || activity === 'reading') return 'input';
+  if (activity === 'listening' || activity === 'watching' || activity === 'reading' || activity === 'playing') return 'input';
   if (activity === 'speaking' || activity === 'writing') return 'output';
   return 'study';
 };
@@ -49,6 +52,7 @@ export interface LanguageShare {
 
 export interface EntryDetails {
   activity: Activity;
+  focuses: Focus[];
   title: string;
   note: string;
   /** Optional web address, or an empty string. */
@@ -59,7 +63,7 @@ export interface EntryDetails {
 }
 
 /** Values where the learner's latest choice wins, however late an older one arrives. */
-const CHOICES = ['activity', 'title', 'note', 'link', 'languages', 'day', 'correction', 'removedAt'] as const;
+const CHOICES = ['activity', 'focuses', 'title', 'note', 'link', 'languages', 'day', 'correction', 'removedAt'] as const;
 type Choice = (typeof CHOICES)[number];
 
 export interface Entry extends EntryDetails {
@@ -250,11 +254,12 @@ export const stopped = (entries: readonly Entry[], at: number): Entry[] =>
 
 export const newEntry = (
   id: string,
-  { activity, title, note, link, languages, day }: EntryDetails,
+  // A device that has not reloaded since focuses arrived leaves them out.
+  { activity, focuses = [], title, note, link, languages, day }: Omit<EntryDetails, 'focuses'> & Partial<EntryDetails>,
   createdAt: number,
   known: Partial<Entry> = {},
 ): Entry => ({
-  id, activity, title: title.trim(), note, link, languages, day, createdAt,
+  id, activity, focuses, title: title.trim(), note, link, languages, day, createdAt,
   taps: [], halts: [], correction: null, filedAt: null, removedAt: null, chosenAt: {}, status: 'open', intervals: [], ...known,
 });
 

@@ -47,7 +47,7 @@ const layoutOf = ({ entries, sync, refusal, loaded }: DocketView): string =>
   JSON.stringify([
     sync === 'offline' || sync === 'signed-out' ? sync : '', refusal, loaded,
     entries.map((entry) => [
-      entry.id, entry.status, entry.day, entry.activity, entry.title, entry.languages, Boolean(runningInterval(entry)),
+      entry.id, entry.status, entry.day, entry.activity, entry.focuses, entry.title, entry.languages, Boolean(runningInterval(entry)),
     ]),
   ]);
 
@@ -98,7 +98,7 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
     languages: settings.languages.filter((language) => language.active),
     start: (activity, languageId) =>
       begin({
-        activity, title: '', note: '', link: '', day: studyDay(store.now()), languages: [{ id: languageId, weight: 1 }],
+        activity, focuses: [], title: '', note: '', link: '', day: studyDay(store.now()), languages: [{ id: languageId, weight: 1 }],
       }),
     resume: (entry) => {
       const day = studyDay(store.now());
@@ -106,8 +106,8 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
         store.send({ type: 'resume', entryId: entry.id, intervalId: newId() });
       } else {
         // Yesterday's row keeps yesterday's time. Picking it up again is a new row for today.
-        const { activity, title, note, link, languages } = entry;
-        begin({ activity, title, note, link, languages, day });
+        const { activity, focuses, title, note, link, languages } = entry;
+        begin({ activity, focuses, title, note, link, languages, day });
       }
     },
     pause: () => {

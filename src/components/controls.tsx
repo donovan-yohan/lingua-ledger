@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { Entry } from '../../shared/docket.ts';
 import { entrySeconds } from '../../shared/docket.ts';
-import { activityName, clock, entryName, languageNames } from '../lib/format';
+import { activityName, clock, entryName, focusNames, languageNames } from '../lib/format';
 import { usePractice } from '../lib/practice';
 import { Icon, Spot, type IconName } from './art';
 
@@ -57,7 +57,7 @@ export const EntryLabel = ({ entry }: { entry: Entry }) => {
         ) : (
           <b className="name" lang={entry.languages[0].id}>{entryName(entry)}</b>
         )}
-        <small>{languageNames(entry, settings)}{entry.title && ` · ${activityName(entry.activity)}`}</small>
+        <small>{[languageNames(entry, settings), entry.title && activityName(entry.activity), focusNames(entry)].filter(Boolean).join(' · ')}</small>
       </div>
     </>
   );

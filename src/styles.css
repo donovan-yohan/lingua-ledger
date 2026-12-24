@@ -104,7 +104,7 @@ label.check { display: flex; align-items: center; gap: 12px; min-height: 44px; c
 
 /* Starting something */
 .belt { display: grid; gap: 10px; }
-.tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
 .tool {
   display: grid; justify-items: center; gap: 4px; min-height: 92px; padding: 10px 2px 8px;
   border: 0; border-radius: 22px; background: var(--sheet); box-shadow: 0 4px var(--edge);
@@ -230,6 +230,10 @@ button.slip { cursor: pointer; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 fieldset { margin: 0; padding: 8px 14px; border: 1px solid var(--edge); border-radius: 14px; }
 legend { padding: 0 6px; font-weight: 700; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
+.tags button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--wash); font-weight: 700; cursor: pointer; }
+.tags button:hover { background: var(--edge); }
+.tags [aria-pressed='true'], .tags [aria-pressed='true']:hover { background: var(--key); color: var(--on-key); }
 .share { display: flex; align-items: center; justify-content: space-between; }
 .share input[type='number'] { width: 90px; }
 details[open] { display: grid; gap: 14px; }
@@ -314,6 +318,7 @@ body:has(.notices p) .page { margin-bottom: 88px; }
   /* Seven days side by side leave room for a picture, not a name. */
   .calendar:not(.single) .slip { justify-content: center; padding: 1px 0 0 5px; }
   .calendar:not(.single) .slip > :not(.spot) { display: none; }
+  .slip .focuses { display: none; }
   .cell { min-height: 78px; padding: 3px 2px; }
   .cell { grid-template-columns: minmax(0, 1fr); }
   .cell .date { display: grid; justify-items: center; justify-content: center; align-content: start; min-height: 48px; margin: 0; }

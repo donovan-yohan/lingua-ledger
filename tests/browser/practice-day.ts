@@ -202,9 +202,11 @@ const day = async (): Promise<void> => {
   part('Giving it a very long name');
   await click('Edit Listening');
   await fill('What was it?', LONG);
+  for (const focus of ['Kanji', 'Pitch accent', 'Conjugations']) await click(focus);
   await shot('03-edit');
   await click('Done');
   await says('the name shows', LONG);
+  await says('and what it was for', 'Kanji, Pitch accent, Conjugations');
   await near('renaming leaves the time alone', 'listening', 25);
   await fits('Today with a long name');
 

@@ -71,7 +71,13 @@ export const createDocketStore = ({
     }
   };
 
-  let docket = read<Docket | null>(docketKey, null);
+  /** A copy kept since before focuses existed has none. */
+  const readDocket = (): Docket | null => {
+    const kept = read<Docket | null>(docketKey, null);
+    return kept && { ...kept, entries: kept.entries.map((entry) => ({ ...entry, focuses: entry.focuses ?? [] })) };
+  };
+
+  let docket = readDocket();
   // Memory stays authoritative for this tab if storage is full or blocked.
   let queue = read<QueuedOp[]>(queueKey, []);
   let offset = 0;
@@ -201,7 +207,7 @@ export const createDocketStore = ({
       };
       const onStorage = (event: StorageEvent): void => {
         if (event.key !== queueKey && event.key !== docketKey) return;
-        const shared = read<Docket | null>(docketKey, null);
+        const shared = readDocket();
         if (shared && shared.version >= (docket?.version ?? 0)) docket = shared;
         if (stored) queue = read<QueuedOp[]>(queueKey, []);
         publish();

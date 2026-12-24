@@ -60,6 +60,7 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX taps_entry ON taps(user_id, entry_id);
   `,
+  `ALTER TABLE entries ADD COLUMN focuses TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(focuses));`,
 ];
 
 export type Db = DatabaseSync;

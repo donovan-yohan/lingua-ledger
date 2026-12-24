@@ -115,6 +115,7 @@ const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => 
       const item = media.get(log.mediaId ?? '');
       return newEntry(log.id, {
         activity: log.category,
+        focuses: [],
         title: (log.action || item?.title || '').trim().slice(0, 200),
         note: (log.note ?? '').slice(0, 5000),
         link: link(item?.sourceUrl),
@@ -128,6 +129,7 @@ const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => 
     const at = Date.parse(timer.startedAt);
     entries.push(newEntry(timer.id, {
       activity: timer.category,
+      focuses: [],
       title: timer.action.trim().slice(0, 200),
       note: '',
       link: '',
