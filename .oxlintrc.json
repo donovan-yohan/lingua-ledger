@@ -76,7 +76,8 @@
           "error",
           {
             "argsIgnorePattern": "^$",
-            "varsIgnorePattern": "^$"
+            "varsIgnorePattern": "^$",
+            "reportVarsOnlyUsedAsTypes": true
           }
         ],
         "no-useless-backreference": "error",
