@@ -12,10 +12,11 @@ interface Installer {
 }
 
 const NAMES: Record<System, string> = { windows: 'Windows', mac: 'Mac', android: 'Android', ios: 'iPhone and iPad' };
+const HOME_SCREEN = 'In Chrome, open the menu and choose Add to home screen.';
 const HOW: Record<System, string> = {
   windows: 'Windows will warn you about it. Choose More info, then Run anyway.',
   mac: 'The Mac blocks it the first time. Open System Settings, then Privacy & Security, and choose Open Anyway.',
-  android: 'In Chrome, open the menu and choose Add to home screen.',
+  android: 'Open the file when it finishes. Your phone will ask to allow installs from this browser, and may offer to scan the app. Say yes to both.',
   ios: 'In Safari, tap Share, then Add to Home Screen.',
 };
 
@@ -30,7 +31,7 @@ const Get = ({ system, installer, main }: { system: System; installer?: Installe
         </a>
       )}
       {main && install && !installer && <Button look={look} onClick={install}>Add to home screen</Button>}
-      <p className="sub">{HOW[system]}</p>
+      <p className="sub">{system === 'android' && !installer ? HOME_SCREEN : HOW[system]}</p>
     </>
   );
 };

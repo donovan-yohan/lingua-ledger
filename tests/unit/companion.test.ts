@@ -81,6 +81,20 @@ it('leaves a pause they pressed alone, and does not ask about it', () => {
   expect(at.log).toEqual([]);
 });
 
+it('asks again when they come back long after pressing pause', () => {
+  const at = desk();
+  at.see(0, anki);
+  at.start(ANKI);
+  at.watch(1, 60, anki);
+  at.press(undefined);
+  at.watch(61, 90, anki);
+  at.watch(91, 300);
+  expect(at.see(301, anki)).toBeNull();
+  at.watch(302, 700);
+  expect(at.see(701, anki)).toBe(ANKI);
+  expect(at.log).toEqual([]);
+});
+
 it('takes back a question nobody answered, and does not repeat one that was', () => {
   const at = desk();
   expect([at.see(0, video(true)), at.see(5)]).toEqual([VIDEO, null]);

@@ -1,3 +1,5 @@
+import type { PhoneBridge } from './phone';
+
 /** A picked app in use right now. `playing` is null for one that is only in front. */
 export interface AppActivity {
   id: string;
@@ -13,13 +15,14 @@ export interface CompanionBridge {
   list: () => Promise<{ id: string; name: string }[]>;
   /** The only apps to look at. Each look arrives as a `ledger-activity` event. */
   watch: (ids: string[]) => void;
-  /** Show the small window without taking the keyboard. */
-  offer: () => void;
-  startsWithSystem: () => Promise<boolean>;
-  startWithSystem: (on: boolean) => Promise<boolean>;
+  /** Ask, without taking the keyboard. */
+  offer: (name: string) => void;
+  /** Null where there is no choice to make. */
+  startsWithSystem: () => Promise<boolean | null>;
+  startWithSystem: (on: boolean) => Promise<boolean | null>;
 }
 
-/** What the desktop app adds. Everything else is the same website. */
+/** What the installed apps add. Everything else is the same website. */
 export interface DesktopBridge {
   openMini: () => void;
   hideMini: () => void;
@@ -36,6 +39,7 @@ export interface DesktopBridge {
   /** A copy of the site is on this device, so the app may open it without a connection. */
   opensOffline?: () => void;
   companion?: CompanionBridge;
+  phone?: PhoneBridge;
 }
 
 declare global {

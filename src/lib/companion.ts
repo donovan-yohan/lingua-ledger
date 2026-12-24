@@ -47,12 +47,14 @@ export const step = (state: Following, { active, now, runningId, runningSince = 
   for (const app of active) if (app.id in asked) asked[app.id] = now;
 
   let { timing } = state;
-  if (timing && ((runningId && runningId !== timing.entryId) || !openIds.includes(timing.entryId))) timing = null;
+  // They paused it by hand, then left the app for a while. Coming back is a fresh start, so it may ask.
+  const moved = timing && !timing.auto && !runningId && !(timing.appId in asked);
+  if (timing && (moved || (runningId && runningId !== timing.entryId) || !openIds.includes(timing.entryId))) timing = null;
   if (timing) {
     const { appId, entryId, seenAt } = timing;
     timing = { ...timing, seenAt: now };
-    asked[appId] = now;
     const here = inUse.some((app) => app.id === appId);
+    if (runningId || timing.auto || here) asked[appId] = now;
     if (runningId) {
       if (now - seenAt >= MISSED && runningSince < seenAt) {
         return { next: { offer: null, asked, timing: { ...timing, auto: true } }, pauseAt: timing.leftAt ?? seenAt };
@@ -96,7 +98,8 @@ export const useWatchedApps = (): [WatchedApp[], (apps: WatchedApp[]) => void] =
   }, [key]);
   const save = useCallback((next: WatchedApp[]) => {
     localStorage.setItem(key, JSON.stringify(next));
-    setApps(next);
+    // Browsers tell every page but this one, and other parts of this page want to know too.
+    window.dispatchEvent(new StorageEvent('storage', { key }));
   }, [key]);
   return [apps, save];
 };
@@ -140,7 +143,11 @@ export const useCompanion = () => {
       if (pauseAt !== undefined) stoppedAt(pauseAt);
       const back = open.find((entry) => entry.id === resumeId);
       if (back) resume(back);
-      if (next.offer && next.offer.id !== before.offer?.id) companion.offer();
+      if (next.offer && next.offer.id !== before.offer?.id) {
+        companion.offer(next.offer.name);
+        // Out of sight on a phone, this may not have heard about a clock running elsewhere.
+        if (window.ledgerDesktop?.phone) latest.current.practice.syncNow();
+      }
       if (!next.offer && before.offer && !running) window.ledgerDesktop?.hideMini();
     };
     window.addEventListener('ledger-activity', look);

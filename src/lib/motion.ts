@@ -1,5 +1,6 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
+import { outOfSight } from './sight';
 
 /** Changes waiting for the browser to remember how the page looks now. */
 let waiting: (() => void)[] | null = null;
@@ -25,7 +26,8 @@ document.addEventListener('click', ({ target, clientX, clientY }) => {
 }, true);
 
 const still = (): boolean =>
-  typeof document.startViewTransition !== 'function' || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Out of sight, a move would wait for ever to be drawn.
+  typeof document.startViewTransition !== 'function' || document.hidden || outOfSight || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Make a change that moves things, and let the browser carry them from where

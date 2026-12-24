@@ -4,6 +4,7 @@ import { useCompanion } from '../lib/companion';
 import { leaveMini } from '../lib/desktop';
 import { activityName, entryName, languageNames } from '../lib/format';
 import { entryTravels } from '../lib/motion';
+import { usePhoneTimer } from '../lib/phone';
 import { usePractice } from '../lib/practice';
 import { useSiteUpdate } from '../lib/updates';
 import { StartOffer } from './apps';
@@ -18,6 +19,7 @@ const drag = (event: MouseEvent): void => {
 /** The desktop app's small window: the timer, or an app asking to start it. */
 export const FloatingTimer = () => {
   const { offer, accept, decline } = useCompanion();
+  usePhoneTimer({ accept, decline });
   const outdated = useSiteUpdate();
   // Nothing here is lost by reloading, except a question waiting for an answer.
   useEffect(() => {

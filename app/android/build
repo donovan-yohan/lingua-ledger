@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build the Android app for one site, without Gradle. The result is app/android/out/Lingua-Ledger.apk.
+#   LEDGER_URL             the https site the app opens and looks to for updates
+#   ANDROID_KEYSTORE       a keystore made with keytool, holding one key called "ledger"
+#   ANDROID_KEYSTORE_PASS  a file with its password
+#   ANDROID_DEBUG          set to 1 to look inside its pages from Chrome. Never publish that one.
+cd "$(dirname "${BASH_SOURCE[0]}")"
+: "${LEDGER_URL:?Set LEDGER_URL to the site this app should open.}"
+: "${ANDROID_KEYSTORE:?Set ANDROID_KEYSTORE to your keystore.}"
+: "${ANDROID_KEYSTORE_PASS:?Set ANDROID_KEYSTORE_PASS to the file with its password.}"
+sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+tools="$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)"
+platform="$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)/android.jar"
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -1)"
+IFS=. read -r major minor patch <<<"$version"
+code=$((major * 1000000 + minor * 1000 + patch))
+stdlib="$(find -L "$(brew --prefix kotlin)" -name kotlin-stdlib.jar | head -1)"
+
+rm -rf out && mkdir -p out/java out/classes out/dex out/site/values
+printf '<resources><string name="site">%s</string></resources>' "${LEDGER_URL%/}" >out/site/values/site.xml
+"$tools/aapt2" compile --dir res -o out/res.zip
+"$tools/aapt2" compile --dir out/site -o out/site.zip
+"$tools/aapt2" link ${ANDROID_DEBUG:+--debug-mode} -I "$platform" --manifest AndroidManifest.xml --version-code "$code" --version-name "$version" \
+  --java out/java -o out/base.apk out/res.zip out/site.zip
+javac -nowarn -d out/classes $(find out/java -name '*.java')
+kotlinc src/*.kt -classpath "$platform:out/classes" -d out/app.jar -jvm-target 17 -nowarn
+(cd out/classes && jar cf ../r.jar .)
+"$tools/d8" --release --lib "$platform" --min-api 29 --output out/dex out/app.jar out/r.jar "$stdlib"
+(cd out/dex && zip -q ../base.apk classes*.dex)
+"$tools/zipalign" -f 4 out/base.apk out/aligned.apk
+"$tools/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-pass "file:$ANDROID_KEYSTORE_PASS" --ks-key-alias ledger \
+  --v4-signing-enabled false --out out/Lingua-Ledger.apk out/aligned.apk
+printf '{ "version": "%s", "code": %s }\n' "$version" "$code" >out/android.json
+ls -l out/Lingua-Ledger.apk

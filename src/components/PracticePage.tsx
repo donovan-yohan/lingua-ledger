@@ -111,7 +111,7 @@ export const PracticePage = ({ night }: { night: boolean }) => {
         {current && (
           <div className="line">
             <Button icon="focus" onClick={() => void navigate('/focus')}>Focus</Button>
-            <Button icon="mini" onClick={() => void openMini().then((opened) => setBlocked(!opened))}>Mini timer</Button>
+            {!window.LedgerPhone && <Button icon="mini" onClick={() => void openMini().then((opened) => setBlocked(!opened))}>Mini timer</Button>}
           </div>
         )}
       </div>

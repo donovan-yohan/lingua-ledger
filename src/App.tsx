@@ -16,6 +16,7 @@ import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome'
 import { useAccount } from './lib/account';
 import { clock, entryName } from './lib/format';
 import { smoothly, travels } from './lib/motion';
+import { usePhoneWake } from './lib/phone';
 import { PracticeProvider, usePractice } from './lib/practice';
 
 const RETURN_TO = 'ledger:return-to';
@@ -57,6 +58,7 @@ const useShownLocation = () => {
 /** Things the learner should know about, wherever they are. Quiet when all is well. */
 const Notices = () => {
   const { view, lastRemoved, undoRemove, dismissRefusal } = usePractice();
+  usePhoneWake();
   const location = useLocation();
   return (
     <div className="notices" aria-live="polite">

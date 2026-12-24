@@ -19,6 +19,7 @@
 | Settings waiting to be sent | `src/lib/unsentSettings.ts`, merged by `shared/settings.ts` |
 | Opening without a connection | `src/offline.js`, filled in by `vite.config.ts` |
 | Mac and Windows apps | `app/`. `src/lib/desktop.ts` lists what they add |
+| Android app | `app/android/`, talking to `src/lib/phone.ts`. Its notifications are run by the `/mini` page, kept open out of sight |
 
 ## Rules
 
@@ -33,6 +34,6 @@
 
 ## Checks
 
-`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing a screen, also run `./scripts/practice-day`: it drives the Ardia browser through a learner's whole day and leaves screenshots in `.evidence/`. Write browser checks there with the `ardia` command line, not Playwright. Nothing in CI builds `app/`. After changing it, build it and try it on a real Mac and Windows PC.
+`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing a screen, also run `./scripts/practice-day`: it drives the Ardia browser through a learner's whole day and leaves screenshots in `.evidence/`. Write browser checks there with the `ardia` command line, not Playwright. Nothing in CI builds `app/`. After changing it, build it and try it on a real Mac, Windows PC or phone. Install the Android app from the site, not with `adb`: Android treats the two differently.
 
 Stage files by name. Do not push directly to `main`.

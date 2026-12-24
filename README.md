@@ -10,7 +10,7 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 - **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.
 - **Look back.** Input (listening, watching, reading, playing) and output (writing, speaking) on a calendar, by day, week or month, for one language or all of them.
 - **Mini timer.** A small window that floats over your other apps.
-- **Notices practice.** On Windows, pick the apps you learn with. The timer offers to start when one plays something, fills in the title, and pauses when it does.
+- **Notices practice.** On Windows and Android, pick the apps you learn with. It offers to start the timer when you use one, and pauses when you leave. On Windows it also follows what is playing and fills in the title.
 - **Works offline.** After the first visit it opens without a connection. Changes wait on your device and are delivered once.
 
 ## Run it
@@ -32,11 +32,11 @@ While changing the code, run `npm run dev:server` and `npm run dev` in two termi
 
 One server, one SQLite file. See [hosting](docs/hosting.md) for Railway, any Docker host, Google sign-in and backups. Each installation has its own accounts and data.
 
-## Mac and Windows apps
+## Mac, Windows and Android apps
 
-The [apps](app) are the same site with a floating timer. On Windows, the timer also notices the apps you pick. It looks only at those. Your list stays on that computer, and nothing reaches your ledger until you press **Start**.
+The [apps](app) are the same site with a floating timer. On Android the timer lives in the notifications. On Windows and Android it also notices the apps you pick. Your list stays on that device, other apps are ignored, and nothing reaches your ledger until you press **Start**.
 
-Each build opens one site and gets its updates from there. To make both on a Mac, install [Rust](https://rustup.rs) with the `aarch64-apple-darwin`, `x86_64-apple-darwin` and `x86_64-pc-windows-msvc` targets, `cargo-xwin`, and Homebrew's `llvm`, `lld` and `nsis`. Then:
+Each build opens one site and gets its updates from there. To make the Mac and Windows apps on a Mac, install [Rust](https://rustup.rs) with the `aarch64-apple-darwin`, `x86_64-apple-darwin` and `x86_64-pc-windows-msvc` targets, `cargo-xwin`, and Homebrew's `llvm`, `lld` and `nsis`. Then:
 
 ```bash
 cd app
@@ -48,6 +48,15 @@ LEDGER_URL=https://ledger.example.com TAURI_SIGNING_PRIVATE_KEY=~/ledger.key ./r
 Keep that key safe and out of the repository. Installed apps accept only updates signed with it. Raise `version` in `app/Cargo.toml` for each release, then [put the files on your server](docs/hosting.md#apps).
 
 The apps are not signed with an Apple or Microsoft certificate, so both systems warn the first time.
+
+The [Android app](app/android) needs the Android SDK, JDK 17 and Homebrew's `kotlin`:
+
+```bash
+keytool -genkeypair -keystore ~/ledger.jks -alias ledger -keyalg RSA -keysize 4096 -validity 20000   # once
+LEDGER_URL=https://ledger.example.com ANDROID_KEYSTORE=~/ledger.jks ANDROID_KEYSTORE_PASS=~/ledger.pass ./app/android/build
+```
+
+`ledger.pass` is a file holding the keystore's password. Keep both safe too: a phone refuses an update signed with a different key. Android blocks usage access for apps that come from a website, so the app explains how to unlock it in Settings.
 
 ## Moving from the first version
 

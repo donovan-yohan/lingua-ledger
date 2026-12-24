@@ -30,7 +30,7 @@ export const FocusPage = ({ night }: { night: boolean }) => {
           <h1 lang={current.languages[0].id}>{entryName(current)}</h1>
           <Clock entry={current} />
           <Transport entry={current} big />
-          <Button icon="mini" onClick={() => void openMini()}>Mini timer</Button>
+          {!window.LedgerPhone && <Button icon="mini" onClick={() => void openMini()}>Mini timer</Button>}
         </div>
       </section>
     </main>

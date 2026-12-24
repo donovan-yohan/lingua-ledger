@@ -1,4 +1,5 @@
 import { learnerHeader } from './api.ts';
+import { inView } from './sight.ts';
 import {
   applyOp, latest, Refused, renameFocuses, stamp, type Change, type Docket, type DocketOp, type Entry, type OpResult,
 } from '../../shared/docket.ts';
@@ -206,7 +207,7 @@ export const createDocketStore = ({
     connect: () => {
       const refresh = (): void => {
         // A hidden window has nothing to show, but may still have something to send.
-        if (document.visibilityState === 'visible' || queue.length > 0) void syncNow();
+        if (inView() || queue.length > 0) void syncNow();
       };
       const onStorage = (event: StorageEvent): void => {
         if (event.key !== queueKey && event.key !== docketKey) return;

@@ -64,7 +64,8 @@ export const useAppUpdate = (): AppUpdate | null => {
   }, [updater]);
   const install = useCallback(() => {
     setPhase('installing');
-    updater?.install().catch(() => setPhase('failed'));
+    // A desktop app is replaced before this returns. On a phone, Android may still be asking.
+    updater?.install().then(() => setPhase('ready'), () => setPhase('failed'));
   }, [updater]);
   return phase && { phase, install };
 };

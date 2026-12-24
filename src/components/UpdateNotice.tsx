@@ -5,7 +5,7 @@ import { Button, IconButton } from './controls';
 
 const SAY: Record<AppUpdate['phase'], string> = {
   ready: 'There is a new version of the app.',
-  installing: 'Updating. The app will reopen by itself.',
+  installing: window.LedgerPhone ? 'Getting the update.' : 'Updating. The app will reopen by itself.',
   failed: 'The update did not finish.',
 };
 

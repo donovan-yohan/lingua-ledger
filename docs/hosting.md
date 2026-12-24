@@ -48,7 +48,7 @@ Put it behind something that provides HTTPS. Sign-in cookies are marked secure w
 
 ## Apps
 
-Put the files from `app/release-files` in a `downloads` folder beside the database, or set `DOWNLOADS_PATH`. The site then offers them at `/download`, and installed apps find the update there within six hours. Copy `latest.json` last, because that is the file that announces the update. New files replace the old ones.
+Put the files from `app/release-files`, and `Lingua-Ledger.apk` and `android.json` from `app/android/out`, in a `downloads` folder beside the database, or set `DOWNLOADS_PATH`. The site then offers them at `/download`, and installed apps find the update there within six hours. Copy `latest.json` and `android.json` last, because they announce the update. New files replace the old ones.
 
 Most changes need no new app. The apps show the site, so they change when it does.
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { withTags, type Settings } from '../../shared/settings.ts';
 import { actAs, api, ApiError } from './api';
+import { inView } from './sight';
 import { smoothly } from './motion';
 import { readUnsent, sendUnsent, unsentKey, writeUnsent, type SavedSettings, type Unsent } from './unsentSettings';
 
@@ -111,7 +112,7 @@ export const useAccount = () => {
       if (!account) return;
       if (readUnsent(userId)) {
         await send(account, userId);
-      } else if (document.visibilityState === 'visible') {
+      } else if (inView()) {
         const saved = await api<SavedSettings>('/api/settings');
         if (known.current && saved.revision > known.current.revision) keep({ session: account.session, ...saved });
       }
@@ -152,6 +153,8 @@ export const useAccount = () => {
 
   const signOut = useCallback(async (): Promise<void> => {
     await api('/api/session', 'DELETE');
+    window.ledgerDesktop?.companion?.watch([]);
+    window.ledgerDesktop?.phone?.timer(null);
     await reload();
   }, [reload]);
 

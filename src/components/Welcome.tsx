@@ -136,10 +136,10 @@ export const ConnectDesktopPage = ({ night, name }: { night: boolean; name: stri
     <Front night={night}>
       <Spot />
       {state === 'done' ? (
-        <><h1>All set</h1><p>Go back to the desktop app.</p></>
+        <><h1>All set</h1><p>Go back to the app.</p></>
       ) : (
         <>
-          <h1>Connect the desktop app?</h1>
+          <h1>Connect the app?</h1>
           <p>It will be signed in as {name}. Only connect if the app shows the code <b>{matchCode(challenge)}</b>.</p>
           {state !== 'ask' && <p role="alert">{state}</p>}
           <Button
