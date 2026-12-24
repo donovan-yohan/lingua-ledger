@@ -156,8 +156,10 @@ const Insights = ({ state, selectedLanguage }: InsightsProps) => {
 
   const localDateKey = (() => {
     try {
+      // oxlint-disable-next-line react/purity -- today's date is read on each render
       return toLocalDateKey(new Date(), tz);
     } catch {
+      // oxlint-disable-next-line react/purity -- today's date is read on each render
       return toLocalDateKey(new Date(), 'UTC');
     }
   })();

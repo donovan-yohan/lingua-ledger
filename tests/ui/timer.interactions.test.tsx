@@ -11,6 +11,7 @@ const TimerHarness = () => {
   const initial = createSeedState();
   initial.activeTimer = {
     id: 'timer-regression',
+    // oxlint-disable-next-line react/purity -- the fixture timer starts now
     startedAt: new Date().toISOString(),
     accumulatedSeconds: 120,
     languageIds: ['lang-es'],

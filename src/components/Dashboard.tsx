@@ -156,8 +156,10 @@ const Dashboard = ({
 
   const localDateKey = (() => {
     try {
+      // oxlint-disable-next-line react/purity -- today's date is read on each render
       return toLocalDateKey(new Date(), timeZone);
     } catch {
+      // oxlint-disable-next-line react/purity -- today's date is read on each render
       return toLocalDateKey(new Date(), 'UTC');
     }
   })();
@@ -337,6 +339,7 @@ const Dashboard = ({
 
   const chartAccessibleDescription = `${scopeLabel} weekly trend shows the last 7 days as stacked language allocations. Each session contributes only its wall-clock duration across the stack.`;
 
+  // oxlint-disable-next-line react/purity -- the greeting follows the current hour
   const greetingHour = new Date().getHours();
   const greeting =
     greetingHour < 5

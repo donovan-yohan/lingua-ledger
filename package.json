@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4175 --strictPort",
     "typecheck": "tsc -b --pretty false",
-    "lint": "eslint . --max-warnings 0 && ./scripts/agentic-harness",
+    "lint": "oxlint . --max-warnings 0 && ./scripts/agentic-harness",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run tests/unit",
@@ -29,7 +29,6 @@
     "recharts": "^3.9.2"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -38,14 +37,10 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
-    "eslint": "^10.0.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.3",
-    "globals": "^17.4.0",
     "jsdom": "^27.4.0",
+    "oxlint": "1.99.0",
     "tailwindcss": "^4.3.2",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.63.0",
+    "typescript": "7.1.2",
     "vite": "^8.1.4",
     "vitest": "^4.1.10"
   },
