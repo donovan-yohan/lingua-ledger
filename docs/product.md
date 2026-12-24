@@ -19,6 +19,7 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 - **Input** is listening, watching, reading and playing a game. **Output** is writing and speaking. Vocabulary, grammar and similar work is counted as study, in neither group.
 - **Tags** are the learner's own, one list for each language. New languages begin with a recommended set that can be renamed or deleted like any other. Renaming changes the name everywhere. Deleting stops offering a tag, and practice that has it keeps it. Tags never change the totals.
 - **Other apps can suggest practice, never start it.** The learner picks the apps and presses Start. A video that stops pauses the clock after five seconds, and leaving any other app pauses it after two minutes. Neither wait is counted, nor is time the computer slept. Coming back resumes only a pause the app made. A pause the learner pressed stays.
+- **Everything a learner changes is kept on the device first,** including tags and settings, and sent when there is a connection. If two devices changed settings apart, both changes are kept. If they changed the same thing, the last to arrive wins. Signing in, restoring a backup and deleting an account need a connection.
 - **Offline work is placed by when it happened.** If two devices overlap, each minute is still counted once.
 
 ## Left out of version 1

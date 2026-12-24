@@ -3,16 +3,19 @@
 mod watch;
 
 use std::net::{TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, PhysicalPosition, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// The site this app shows.
 struct Site(Url);
@@ -30,8 +33,26 @@ fn site(site: State<Site>) -> String {
     site.0.origin().ascii_serialization()
 }
 
+/// Holds the address of the site that has kept a copy of itself on this computer.
+fn offline_note(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_local_data_dir().ok().map(|folder| folder.join("opens-offline"))
+}
+
 #[tauri::command]
-async fn reachable(site: State<'_, Site>) -> Result<bool, ()> {
+fn opens_offline(app: AppHandle, site: State<Site>) {
+    if let Some(note) = offline_note(&app) {
+        let _ = note.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(note, site.0.origin().ascii_serialization());
+    }
+}
+
+/// Whether the site can be opened, from its server or from the copy kept here.
+#[tauri::command]
+async fn reachable(app: AppHandle, site: State<'_, Site>) -> Result<bool, ()> {
+    let kept = offline_note(&app).and_then(|note| std::fs::read_to_string(note).ok());
+    if kept.is_some_and(|address| address == site.0.origin().ascii_serialization()) {
+        return Ok(true);
+    }
     let host = site.0.host_str().unwrap_or_default().to_string();
     let port = site.0.port_or_known_default().unwrap_or(443);
     let answered = tauri::async_runtime::spawn_blocking(move || {
@@ -108,6 +129,27 @@ fn start_with_system(app: AppHandle, on: bool) -> bool {
     launcher.is_enabled().unwrap_or(false)
 }
 
+/// The newest app this site offers. Only one signed with the key this app was built with is ever installed.
+async fn newer(app: &AppHandle) -> Result<Option<Update>, Box<dyn std::error::Error + Send + Sync>> {
+    let Some(key) = option_env!("LEDGER_UPDATE_KEY") else { return Ok(None) };
+    let address = app.state::<Site>().0.join("/download/latest.json")?;
+    let updater = app.updater_builder().pubkey(key).endpoints(vec![address])?.timeout(Duration::from_secs(20)).build()?;
+    Ok(updater.check().await?)
+}
+
+#[tauri::command]
+async fn find_update(app: AppHandle) -> Option<String> {
+    newer(&app).await.ok().flatten().map(|update| update.version)
+}
+
+/// On Windows the installer closes this app and opens the new one. Elsewhere it is replaced in place.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let update = newer(&app).await.map_err(|problem| problem.to_string())?.ok_or("There is no update.")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|problem| problem.to_string())?;
+    app.restart()
+}
+
 /// These windows only ever show Lingua Ledger. Everything else belongs in a browser.
 fn window<'a>(app: &'a AppHandle, label: &str, path: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let ours = app.state::<Site>().0.origin();
@@ -121,6 +163,8 @@ fn window<'a>(app: &'a AppHandle, label: &str, path: &str) -> WebviewWindowBuild
         .initialization_script(include_str!("bridge.js").replace("__WATCHES__", if watch::SUPPORTED { "true" } else { "false" }))
         .background_color(tauri::window::Color(0x28, 0x1e, 0x1b, 0xff))
         .visible(false)
+        // Put away in the tray, it still has to send work that waited for a connection.
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .on_navigation(move |url| {
             let local = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || url.scheme() == "about";
             if local || url.origin() == ours {
@@ -152,19 +196,20 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app.clone())))
         .plugin(tauri_plugin_autostart::Builder::new().args(["--quiet"]).build())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Site(site_address()))
         .manage(Picked(Arc::default()))
         .invoke_handler(tauri::generate_handler![
-            site, reachable, open_mini, offer_mini, hide_mini, drag_mini, show_main, open_browser, list_apps, watch_apps,
-            starts_with_system, start_with_system
+            site, reachable, opens_offline, open_mini, offer_mini, hide_mini, drag_mini, show_main, open_browser, list_apps, watch_apps,
+            starts_with_system, start_with_system, find_update, install_update
         ])
         .setup(|app| {
             let handle = app.handle();
             let origin = app.state::<Site>().0.origin().ascii_serialization();
             let mut allowed = CapabilityBuilder::new("site").local(true).remote(format!("{origin}/*")).window("main").window("mini");
             for command in [
-                "site", "reachable", "open-mini", "offer-mini", "hide-mini", "drag-mini", "show-main", "open-browser", "list-apps",
-                "watch-apps", "starts-with-system", "start-with-system",
+                "site", "reachable", "opens-offline", "open-mini", "offer-mini", "hide-mini", "drag-mini", "show-main", "open-browser", "list-apps",
+                "watch-apps", "starts-with-system", "start-with-system", "find-update", "install-update",
             ] {
                 allowed = allowed.permission(format!("allow-{command}"));
             }
@@ -226,6 +271,12 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Lingua Ledger could not start");
+        .build(tauri::generate_context!())
+        .expect("Lingua Ledger could not start")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_main(_app.clone());
+            }
+        });
 }

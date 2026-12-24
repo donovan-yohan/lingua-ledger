@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { withTags, type Settings } from '../../shared/settings.ts';
 import { actAs, api, ApiError } from './api';
 import { smoothly } from './motion';
+import { readUnsent, sendUnsent, unsentKey, writeUnsent, type SavedSettings, type Unsent } from './unsentSettings';
 
 export interface Learner {
   id: string;
@@ -37,9 +38,23 @@ export type AccountState =
   | { phase: 'unreachable'; message: string }
   | ({ phase: 'ready' } & Account);
 
-/** Who is here and how they like things. Falls back to the last known answer when offline. */
+/** With an account already on this device, there is no need to wait long for the server. */
+const PATIENCE = 6000;
+const RETRY_MS = 5000;
+
+const waiting = ({ session }: Account): Unsent | null => (session.user ? readUnsent(session.user.id) : null);
+
+/** Who is here and how they like things. Works from the last known answer, and sends changes when it can. */
 export const useAccount = () => {
   const [state, setState] = useState<AccountState>({ phase: 'loading' });
+  /** What the server last said. The state also has whatever is still waiting to be sent. */
+  const known = useRef<Account | null>(null);
+
+  const show = useCallback((account: Account): void => {
+    known.current = account;
+    const next: AccountState = { phase: 'ready', ...account, settings: waiting(account)?.settings ?? account.settings };
+    smoothly(() => setState((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next)));
+  }, []);
 
   const keep = useCallback((account: Account): void => {
     try {
@@ -48,67 +63,91 @@ export const useAccount = () => {
     } catch {
       // Only the offline start is lost.
     }
-    smoothly(() => setState({ phase: 'ready', ...account }));
-  }, []);
+    show(account);
+  }, [show]);
 
   const reload = useCallback(async (): Promise<void> => {
+    const last = cached();
+    const patience = last ? PATIENCE : undefined;
     try {
-      const session = await api<Session>('/api/session');
+      const session = await api<Session>('/api/session', 'GET', undefined, patience);
       actAs(session.user?.id ?? null);
       const saved = session.user
-        ? await api<{ revision: number; settings: Settings | null }>('/api/settings')
+        ? await api<SavedSettings>('/api/settings', 'GET', undefined, patience)
         : { revision: 0, settings: null };
       keep({ session, ...saved });
     } catch (error) {
-      const last = cached();
-      if (last && error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+      if (last && !(error instanceof ApiError && error.status >= 400 && error.status < 500)) {
         actAs(last.session.user?.id ?? null);
-        smoothly(() => setState({ phase: 'ready', ...last }));
+        show(last);
       } else {
         smoothly(() => setState({ phase: 'unreachable', message: error instanceof Error ? error.message : 'Please try again.' }));
       }
     }
-  }, [keep]);
+  }, [keep, show]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  /** Coming back to the page picks up what was changed on another device. */
-  useEffect(() => {
-    if (state.phase !== 'ready' || !state.settings) return;
-    const { session, revision } = state;
-    const refresh = (): void => {
-      if (document.visibilityState !== 'visible') return;
-      api<{ revision: number; settings: Settings | null }>('/api/settings')
-        .then((saved) => { if (saved.revision > revision) keep({ session, ...saved }); })
-        // What is here still works. The docket says so if the connection is gone.
-        .catch(() => undefined);
-    };
-    document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
-  }, [keep, state]);
+  /** Resolves with the settings as they now stand here, sent or not. */
+  const send = useCallback(async (account: Account, userId: string): Promise<Settings | null> => {
+    try {
+      const saved = await sendUnsent(userId);
+      if (saved && known.current?.session.user?.id === userId) keep({ session: account.session, ...saved });
+      return readUnsent(userId)?.settings ?? saved?.settings ?? known.current?.settings ?? null;
+    } catch (error) {
+      if (known.current) show(known.current);
+      throw error;
+    }
+  }, [keep, show]);
 
-  /** Apply a change to the newest settings, retrying once if another device got there first. */
+  const userId = state.phase === 'ready' ? state.session.user?.id : undefined;
+  useEffect(() => {
+    if (!userId) return;
+    /** Send what waited for a connection, or pick up what was changed on another device. */
+    const refresh = async (): Promise<void> => {
+      const account = known.current;
+      if (!account) return;
+      if (readUnsent(userId)) {
+        await send(account, userId);
+      } else if (document.visibilityState === 'visible') {
+        const saved = await api<SavedSettings>('/api/settings');
+        if (known.current && saved.revision > known.current.revision) keep({ session: account.session, ...saved });
+      }
+    };
+    // What is here still works. The docket says so if the connection is gone.
+    const quietly = (): void => void refresh().catch(() => undefined);
+    const retry = (): void => { if (readUnsent(userId)) quietly(); };
+    const elsewhere = (event: StorageEvent): void => {
+      const account = event.key === CACHE || event.key === unsentKey(userId) ? cached() : null;
+      if (account?.session.user?.id === userId) show(account);
+    };
+    const timer = window.setInterval(retry, RETRY_MS);
+    window.addEventListener('online', quietly);
+    window.addEventListener('storage', elsewhere);
+    document.addEventListener('visibilitychange', quietly);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', quietly);
+      window.removeEventListener('storage', elsewhere);
+      document.removeEventListener('visibilitychange', quietly);
+    };
+  }, [keep, send, show, userId]);
+
+  /** Changes show at once and are kept on this device until the server has them. */
   const saveSettings = useCallback(
     async (change: (settings: Settings | null) => Settings): Promise<Settings> => {
-      if (state.phase !== 'ready') throw new Error('Please try again in a moment.');
-      let base = { revision: state.revision, settings: state.settings };
-      for (let attempt = 0; ; attempt += 1) {
-        try {
-          const saved = await api<{ revision: number; settings: Settings }>('/api/settings', 'PUT', {
-            revision: base.revision,
-            settings: change(base.settings),
-          });
-          keep({ session: state.session, ...saved });
-          return saved.settings;
-        } catch (error) {
-          if (!(error instanceof ApiError) || error.status !== 409 || attempt > 0) throw error;
-          base = await api<{ revision: number; settings: Settings | null }>('/api/settings');
-        }
-      }
+      const account = known.current;
+      const id = account?.session.user?.id;
+      if (!account || !id) throw new Error('Please try again in a moment.');
+      const { base, revision, settings } = readUnsent(id) ?? { ...account, base: account.settings };
+      const next = change(settings);
+      writeUnsent(id, { base, revision, settings: next });
+      show(account);
+      return (await send(account, id)) ?? next;
     },
-    [keep, state],
+    [send, show],
   );
 
   const signOut = useCallback(async (): Promise<void> => {

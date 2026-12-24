@@ -4,12 +4,14 @@ import { entrySeconds } from '../shared/docket.ts';
 import type { Settings } from '../shared/settings.ts';
 import { Icon, Spot } from './components/art';
 import { Button } from './components/controls';
+import { DownloadPage } from './components/DownloadPage';
 import { FocusPage } from './components/FocusPage';
 import { LookBackPage } from './components/LookBackPage';
 import { FloatingTimer, MiniTimer } from './components/MiniTimer';
 import { PracticePage } from './components/PracticePage';
 import { ReviewPage } from './components/ReviewPage';
 import { SettingsPage } from './components/SettingsPage';
+import { UpdateNotice } from './components/UpdateNotice';
 import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome';
 import { useAccount } from './lib/account';
 import { clock, entryName } from './lib/format';
@@ -55,6 +57,7 @@ const useShownLocation = () => {
 /** Things the learner should know about, wherever they are. Quiet when all is well. */
 const Notices = () => {
   const { view, lastRemoved, undoRemove, dismissRefusal } = usePractice();
+  const location = useLocation();
   return (
     <div className="notices" aria-live="polite">
       {view.sync === 'offline' && <p className="sheet" style={travels('notice-offline', 'notice')}>Offline. Your time is kept on this device.</p>}
@@ -62,6 +65,7 @@ const Notices = () => {
         <p className="sheet" style={travels('notice-signed-out', 'notice')}>You were signed out. Your time is kept here. <a href="/">Sign in</a></p>
       )}
       {view.refusal && <p className="sheet" style={travels('notice-refusal', 'notice')}>{view.refusal} <Button onClick={dismissRefusal}>OK</Button></p>}
+      {location.pathname !== '/focus' && <UpdateNotice />}
       {lastRemoved && <p className="sheet" style={travels('notice-removed', 'notice')}>Removed {entryName(lastRemoved)}. <Button onClick={undoRemove}>Undo</Button></p>}
     </div>
   );
@@ -101,6 +105,7 @@ const App = () => {
     }
   }, [ready, user, location]);
 
+  if (location.pathname === '/download') return <DownloadPage night={night} />;
   if (state.phase === 'loading') return <main className="focus" aria-busy="true"><p className="sub">Opening your ledger…</p></main>;
   if (state.phase === 'unreachable') {
     return (

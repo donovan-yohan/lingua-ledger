@@ -141,7 +141,7 @@ export const useCompanion = () => {
       const back = open.find((entry) => entry.id === resumeId);
       if (back) resume(back);
       if (next.offer && next.offer.id !== before.offer?.id) companion.offer();
-      if (!next.offer && before.offer && !running) companion.hide();
+      if (!next.offer && before.offer && !running) window.ledgerDesktop?.hideMini();
     };
     window.addEventListener('ledger-activity', look);
     return () => window.removeEventListener('ledger-activity', look);
@@ -158,7 +158,7 @@ export const useCompanion = () => {
     },
     decline: () => {
       change({ ...latest.current.following, offer: null });
-      companion?.hide();
+      window.ledgerDesktop?.hideMini();
     },
   };
 };

@@ -10,6 +10,7 @@ Lingua Ledger is one Node.js process that serves the site and keeps everything i
 | `DATABASE_PATH` | Yes | Where the SQLite file lives. It must survive a redeploy. The Docker image uses `/data/lingua-ledger.db` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For sign-in | From your own Google Cloud project |
 | `ALLOWED_EMAILS` | No | The only Google accounts let in, separated by commas. Without it, anyone with a Google account can sign in |
+| `DOWNLOADS_PATH` | No | The folder with the Mac and Windows apps. Defaults to `downloads` beside the database |
 | `PORT` | No | Defaults to `8787`. Railway sets it |
 | `HOST` | No | The network address to listen on. Everything by default, or only this computer when `DEV_LOGIN` is on |
 | `DEV_LOGIN` | No | Test sign-in. The server will not start with it on a public address |
@@ -44,6 +45,12 @@ docker run -p 8787:8787 -v ledger:/data -e PUBLIC_URL=https://ledger.example.com
 ```
 
 Put it behind something that provides HTTPS. Sign-in cookies are marked secure when `PUBLIC_URL` is HTTPS.
+
+## Apps
+
+Put the files from `app/release-files` in a `downloads` folder beside the database, or set `DOWNLOADS_PATH`. The site then offers them at `/download`, and installed apps find the update there within six hours. Copy `latest.json` last, because that is the file that announces the update. New files replace the old ones.
+
+Most changes need no new app. The apps show the site, so they change when it does.
 
 ## Backups
 

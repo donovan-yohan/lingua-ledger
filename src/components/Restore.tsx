@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import type { BackupPreview } from '../../shared/settings.ts';
 import { api, backupUrl } from '../lib/api';
+
+/** A long history over a slow connection. */
+const UPLOAD_PATIENCE = 10 * 60_000;
 import { duration } from '../lib/format';
 import { useSmoothState } from '../lib/motion';
 import { Button, Dialog } from './controls';
@@ -29,11 +32,11 @@ export const Restore = ({ hasData, onRestored }: { hasData: boolean; onRestored:
     chosen &&
     attempt(async () => {
       const file: unknown = JSON.parse(await chosen.text());
-      setFound({ file, preview: await api<BackupPreview>('/api/backup/preview', 'POST', { file, zone }) });
+      setFound({ file, preview: await api<BackupPreview>('/api/backup/preview', 'POST', { file, zone }, UPLOAD_PATIENCE) });
     });
   const restore = () =>
     attempt(async () => {
-      await api('/api/backup/restore', 'POST', { file: found?.file, zone });
+      await api('/api/backup/restore', 'POST', { file: found?.file, zone }, UPLOAD_PATIENCE);
       setFound(null);
       onRestored();
     });

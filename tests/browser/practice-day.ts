@@ -18,6 +18,7 @@ const work = mkdtempSync(join(tmpdir(), 'lingua-ledger-day.'));
 const evidence = '.evidence/practice-day';
 rmSync(evidence, { recursive: true, force: true });
 mkdirSync(evidence, { recursive: true });
+mkdirSync(join(work, 'downloads'));
 
 // The app takes its time from the server. Begin two days ago at 9 am so the day never runs into the real present.
 const realNow = Date.now;
@@ -277,8 +278,13 @@ const day = async (): Promise<void> => {
   // The tab closes before the connection returns, so only what was kept on this device can come back.
   await browser(`await closeTab(p);`);
   shift += 45 * 60_000;
-  await browser(`p = await openTab(${quoted(origin)});`);
+  await browser(`p = await openTab('about:blank');`);
+  await browser(`await browse('set', 'offline', 'on');`);
+  await browser(`await p.goto(${quoted(origin)});`);
   await size(1280, 800);
+  await says('it opens with no connection at all', 'Your time is kept on this device');
+  await shot('06-opened-offline');
+  await browser(`await browse('set', 'offline', 'off');`);
   await browser(`await browse('errors', '--uncaught');`);
   await click('Pause Watching');
   await near('practice begun offline reached the server', 'watching', 45);
@@ -398,6 +404,19 @@ const day = async (): Promise<void> => {
   await click('Close');
   await size(1280, 800);
 
+  part('Getting the app');
+  writeFileSync(join(work, 'downloads', 'Lingua-Ledger-Setup.exe'), 'x');
+  writeFileSync(join(work, 'downloads', 'Lingua-Ledger.dmg'), 'x');
+  await size(390, 844);
+  await go('/download');
+  await says('it offers this computer its own app', 'Download for Mac');
+  await says('and shows the others', 'iPhone and iPad');
+  await fits('Get the app on a phone');
+  await shot('12-phone-download');
+  await size(1280, 800);
+  await shot('12-download');
+  await go('/');
+
   part('Moving to a new account with a backup');
   const before = await stored();
   const sum = (list: Entry[]): number => Math.round(list.reduce((total, entry) => total + entrySeconds(entry, Date.now()), 0));
@@ -442,7 +461,7 @@ try {
   console.error((await text().catch(() => '')).slice(0, 800));
 } finally {
   // Leave nothing of this in the person's browser. Never use Ardia's `cookies clear` here: it empties the whole browser, not this site.
-  await browser(`await p.evaluate(async () => { await fetch('/api/session', { method: 'DELETE' }); localStorage.clear(); sessionStorage.clear(); });`).catch(() => undefined);
+  await browser(`await p.evaluate(async () => { await fetch('/api/session', { method: 'DELETE' }); for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister(); for (const name of await caches.keys()) await caches.delete(name); localStorage.clear(); sessionStorage.clear(); });`).catch(() => undefined);
   await browser('await closeTabs();').catch(() => undefined);
   await run('ardia', ['browse', '--session', session, 'close']).catch(() => undefined);
   rmSync(work, { recursive: true, force: true });

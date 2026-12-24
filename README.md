@@ -11,7 +11,7 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 - **Look back.** Input (listening, watching, reading, playing) and output (writing, speaking) on a calendar, by day, week or month, for one language or all of them.
 - **Mini timer.** A small window that floats over your other apps.
 - **Notices practice.** On Windows, pick the apps you learn with. The timer offers to start when one plays something, fills in the title, and pauses when it does.
-- **Works offline.** Changes wait on your device and are delivered once.
+- **Works offline.** After the first visit it opens without a connection. Changes wait on your device and are delivered once.
 
 ## Run it
 
@@ -32,31 +32,22 @@ While changing the code, run `npm run dev:server` and `npm run dev` in two termi
 
 One server, one SQLite file. See [hosting](docs/hosting.md) for Railway, any Docker host, Google sign-in and backups. Each installation has its own accounts and data.
 
-## Windows app
+## Mac and Windows apps
 
-The [Windows app](app) is the same site with a floating timer that notices the apps you pick. It opens one installation, chosen when you build it. You need [Rust](https://rustup.rs) and, on Windows, the C++ build tools:
+The [apps](app) are the same site with a floating timer. On Windows, the timer also notices the apps you pick. It looks only at those. Your list stays on that computer, and nothing reaches your ledger until you press **Start**.
+
+Each build opens one site and gets its updates from there. To make both on a Mac, install [Rust](https://rustup.rs) with the `aarch64-apple-darwin`, `x86_64-apple-darwin` and `x86_64-pc-windows-msvc` targets, `cargo-xwin`, and Homebrew's `llvm`, `lld` and `nsis`. Then:
 
 ```bash
 cd app
 npm ci
-LEDGER_URL=https://ledger.example.com npx tauri build
+npx tauri signer generate -w ~/ledger.key   # once
+LEDGER_URL=https://ledger.example.com TAURI_SIGNING_PRIVATE_KEY=~/ledger.key ./release
 ```
 
-On a Mac, install `cargo-xwin`, LLVM, LLD and NSIS, then add `--runner cargo-xwin --target x86_64-pc-windows-msvc`. The installer lands in `bundle/nsis` under `app/target`.
+Keep that key safe and out of the repository. Installed apps accept only updates signed with it. Raise `version` in `app/Cargo.toml` for each release, then [put the files on your server](docs/hosting.md#apps).
 
-The app looks only at the apps you picked. Your list stays on that computer, and nothing reaches your ledger until you press **Start**.
-
-## Mac app
-
-The [Mac app](desktop) is the same site in its own window, with a mini timer that stays on top. It does not notice other apps yet.
-
-```bash
-cd desktop
-npm ci
-LEDGER_URL=https://ledger.example.com npm run dist -- --mac
-```
-
-Installers land in `desktop/release`. Neither app is code signed, so macOS and Windows warn before opening a downloaded copy.
+The apps are not signed with an Apple or Microsoft certificate, so both systems warn the first time.
 
 ## Moving from the first version
 

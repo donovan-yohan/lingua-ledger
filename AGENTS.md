@@ -16,7 +16,9 @@
 | Screens | `src/components/` |
 | Illustrations and icons | `src/components/art.tsx` |
 | Colors, type and layout | `src/styles.css` |
-| Desktop window and mini timer | `desktop/` |
+| Settings waiting to be sent | `src/lib/unsentSettings.ts`, merged by `shared/settings.ts` |
+| Opening without a connection | `src/offline.js`, filled in by `vite.config.ts` |
+| Mac and Windows apps | `app/`. `src/lib/desktop.ts` lists what they add |
 
 ## Rules
 
@@ -31,6 +33,6 @@
 
 ## Checks
 
-`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing a screen, also run `./scripts/practice-day`: it drives the Ardia browser through a learner's whole day and leaves screenshots in `.evidence/`. Write browser checks there with the `ardia` command line, not Playwright. After changing `desktop/`, start a server with `DEV_LOGIN=1` and run `LEDGER_URL=http://localhost:8787 npm test` there.
+`./scripts/lint`, `./scripts/test`, `./scripts/build` and `./scripts/smoke` must pass. After changing a screen, also run `./scripts/practice-day`: it drives the Ardia browser through a learner's whole day and leaves screenshots in `.evidence/`. Write browser checks there with the `ardia` command line, not Playwright. Nothing in CI builds `app/`. After changing it, build it and try it on a real Mac and Windows PC.
 
 Stage files by name. Do not push directly to `main`.

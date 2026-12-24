@@ -15,8 +15,6 @@ export interface CompanionBridge {
   watch: (ids: string[]) => void;
   /** Show the small window without taking the keyboard. */
   offer: () => void;
-  hide: () => void;
-  drag: () => void;
   startsWithSystem: () => Promise<boolean>;
   startWithSystem: (on: boolean) => Promise<boolean>;
 }
@@ -24,8 +22,19 @@ export interface CompanionBridge {
 /** What the desktop app adds. Everything else is the same website. */
 export interface DesktopBridge {
   openMini: () => void;
+  hideMini: () => void;
+  /** Follow the pointer until it is let go. */
+  dragMini: () => void;
   showMain: () => void;
   openBrowser: (url: string) => void;
+  updater?: {
+    /** The version waiting, or null when this is the newest. */
+    find: () => Promise<string | null>;
+    /** Downloads it, then closes and reopens the app. */
+    install: () => Promise<void>;
+  };
+  /** A copy of the site is on this device, so the app may open it without a connection. */
+  opensOffline?: () => void;
   companion?: CompanionBridge;
 }
 

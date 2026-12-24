@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import type { Language, Settings } from '../../shared/settings.ts';
 import type { Session } from '../lib/account';
 import { api } from '../lib/api';
@@ -8,7 +9,7 @@ import { Button } from './controls';
 import { LanguagePicker } from './LanguagePicker';
 import { Restore } from './Restore';
 
-const Front = ({ night, children }: { night: boolean; children: ReactNode }) => (
+export const Front = ({ night, children }: { night: boolean; children: ReactNode }) => (
   <main className="focus">
     <section className="sheet">
       <Scene night={night} />
@@ -81,6 +82,7 @@ export const SignInPage = ({ night, session, onSignedIn }: { night: boolean; ses
         </form>
       )}
       {!google && !dev && <p role="alert">{PROBLEMS.unavailable}</p>}
+      {!window.ledgerDesktop && <Link className="button" to="/download">Get the app</Link>}
     </Front>
   );
 };

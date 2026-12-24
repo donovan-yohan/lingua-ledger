@@ -12,18 +12,21 @@ export const actAs = (id: string | null): void => { learnerId = id; };
 export const learnerHeader = (id: string | null = learnerId): Record<string, string> => (id ? { 'X-Ledger-User': id } : {});
 export const backupUrl = (): string => `/api/backup?user=${encodeURIComponent(learnerId ?? '')}`;
 
-export const api = async <Result>(path: string, method = 'GET', body?: unknown): Promise<Result> => {
+/** A connection that is there but silent counts as none after `patience` milliseconds. */
+export const api = async <Result>(path: string, method = 'GET', body?: unknown, patience = 30_000): Promise<Result> => {
   let response: Response;
+  let value: unknown;
   try {
     response = await fetch(path, {
       method,
       headers: { ...learnerHeader(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(patience),
     });
+    value = response.headers.get('content-type')?.includes('json') ? await response.json() : null;
   } catch {
     throw new ApiError(0, 'You seem to be offline. Try again in a moment.');
   }
-  const value: unknown = response.headers.get('content-type')?.includes('json') ? await response.json() : null;
   if (!response.ok) {
     const message = (value as { error?: string } | null)?.error ?? 'Something went wrong. Please try again.';
     throw new ApiError(response.status, message);

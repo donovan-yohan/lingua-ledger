@@ -173,8 +173,9 @@ it('lets a learner make, rename and delete their own tags', async () => {
   expect(screen.queryByRole('button', { name: 'Kanji' })).toBeNull();
 });
 
-it('keeps what was typed when a new tag cannot be saved', async () => {
-  await signIn();
+it('keeps a tag made offline, through closing the page, and sends it later', async () => {
+  const saved = async () => JSON.stringify(await (await fetch('/api/settings')).json());
+  const view = await signIn();
   await press('Read, Japanese');
   await at('08:05:00');
   await press('Edit Reading');
@@ -182,18 +183,23 @@ it('keeps what was typed when a new tag cannot be saved', async () => {
   await user.type(screen.getByRole('textbox', { name: 'New tag' }), 'Textbook');
   network = 'down';
   await press('Done');
-  expect(await screen.findByText('You seem to be offline. Try again in a moment.')).toBeVisible();
-  expect(screen.getByRole('textbox', { name: 'New tag' })).toHaveValue('Textbook');
-  network = 'up';
-  await press('Done');
   expect(await screen.findByText('Japanese · Textbook')).toBeVisible();
+
+  view.unmount();
+  open();
+  expect(await screen.findByText('Japanese · Textbook')).toBeVisible();
+  network = 'up';
+  expect(await saved()).not.toContain('Textbook');
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+  await waitFor(async () => expect(await saved()).toContain('Textbook'));
+  expect(screen.getByText('Japanese · Textbook')).toBeVisible();
 });
 
 it('offers to time a picked app, with its title, and pauses when the video does', async () => {
   let watching: string[] = [];
-  const bridge = { offer: vi.fn(), hide: vi.fn(), drag: vi.fn() };
+  const bridge = { offer: vi.fn() };
   vi.stubGlobal('ledgerDesktop', {
-    openMini: vi.fn(), showMain: vi.fn(), openBrowser: vi.fn(),
+    openMini: vi.fn(), hideMini: vi.fn(), dragMini: vi.fn(), showMain: vi.fn(), openBrowser: vi.fn(),
     companion: {
       ...bridge,
       list: () => Promise.resolve([{ id: 'media:tube', name: 'Tube' }, { id: 'app:notes.exe', name: 'Notes' }]),

@@ -39,6 +39,8 @@ export interface DocketStoreOptions {
 }
 
 const POLL_MS = 4000;
+/** A connection that is there but silent counts as none after this long. Sending again is always safe. */
+const PATIENCE = 30_000;
 const BATCH = 50;
 
 const optimistic = (entries: Entry[], ops: DocketOp[]): Entry[] =>
@@ -57,7 +59,7 @@ const optimistic = (entries: Entry[], ops: DocketOp[]): Entry[] =>
  */
 export const createDocketStore = ({
   userId,
-  request = (...args) => fetch(...args),
+  request = (path, init) => fetch(path, { ...init, signal: AbortSignal.timeout(PATIENCE) }),
   storage = window.localStorage,
   clock = Date.now,
 }: DocketStoreOptions): DocketStore => {
@@ -203,7 +205,8 @@ export const createDocketStore = ({
     sync: syncNow,
     connect: () => {
       const refresh = (): void => {
-        if (document.visibilityState === 'visible') void syncNow();
+        // A hidden window has nothing to show, but may still have something to send.
+        if (document.visibilityState === 'visible' || queue.length > 0) void syncNow();
       };
       const onStorage = (event: StorageEvent): void => {
         if (event.key !== queueKey && event.key !== docketKey) return;

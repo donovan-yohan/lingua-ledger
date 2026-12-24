@@ -12,6 +12,7 @@ pub struct Found {
 }
 
 /// A picked app that is in use right now.
+#[cfg(windows)]
 #[derive(Serialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
@@ -41,10 +42,32 @@ mod elsewhere {
     pub fn follow(_: WebviewWindow, _: Arc<Mutex<Vec<String>>>) {}
     pub fn show_quietly(mini: &WebviewWindow) {
         let _ = mini.show();
+        keep_floating(mini);
     }
     pub fn put_away(mini: &WebviewWindow) {
         let _ = mini.hide();
     }
+
+    /// macOS lets only a panel float over another app's full screen, and only one that does not activate its own app.
+    #[cfg(target_os = "macos")]
+    pub fn keep_floating(mini: &WebviewWindow) {
+        use objc2::{ClassType, ffi::object_setClass, runtime::AnyObject};
+        use objc2_app_kit::{NSFloatingWindowLevel, NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
+        let shown = mini.clone();
+        let _ = mini.run_on_main_thread(move || {
+            let Ok(pointer) = shown.ns_window() else { return };
+            // The window lives as long as the app. A panel adds no storage of its own, so its class can stand in.
+            let window = unsafe {
+                object_setClass(pointer.cast::<AnyObject>(), NSPanel::class());
+                &*pointer.cast::<NSWindow>()
+            };
+            window.setStyleMask(window.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+            window.setLevel(NSFloatingWindowLevel);
+            window.setHidesOnDeactivate(false);
+            window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
     pub fn keep_floating(_: &WebviewWindow) {}
 }
 #[cfg(not(windows))]

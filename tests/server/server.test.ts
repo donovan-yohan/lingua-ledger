@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -262,6 +262,31 @@ describe('upgrading', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+describe('downloads', () => {
+  it('offers the installers in the folder, and nothing else in it', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'ledger-downloads.'));
+    try {
+      writeFileSync(join(folder, 'Lingua-Ledger-Setup.exe'), 'installer');
+      writeFileSync(join(folder, 'ledger.db'), 'private');
+      const server = app({ downloads: folder });
+      expect(await (await server.request('/api/downloads')).json()).toEqual([
+        { system: 'windows', file: 'Lingua-Ledger-Setup.exe', bytes: 9 },
+      ]);
+      const got = await server.request('/download/Lingua-Ledger-Setup.exe');
+      expect([got.status, await got.text()]).toEqual([200, 'installer']);
+      for (const path of ['ledger.db', '..%2Fledger.db', 'Lingua-Ledger.dmg', 'latest.json']) {
+        expect((await server.request(`/download/${path}`)).status).toBe(404);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('says so when there are none', async () => {
+    expect(await (await app().request('/api/downloads')).json()).toEqual([]);
   });
 });
 

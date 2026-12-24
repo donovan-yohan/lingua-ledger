@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addTag, deleteTag, recommendedTags, renameTag, type Settings } from '../../shared/settings.ts';
+import { addTag, deleteTag, mergeSettings, recommendedTags, renameTag, type Settings } from '../../shared/settings.ts';
 import { tagNames } from '../../src/lib/format.ts';
 
 const language = (id: string) => ({ id, name: id, nativeName: '', color: '#c0564a', active: true, tags: recommendedTags(id) });
@@ -36,4 +36,21 @@ it('gives one name one id across languages, unless that id already means somethi
 
 it('says nothing about a tag this device has not heard of yet', () => {
   expect(shown(start, ['unknown', 'vocab'], 'ja')).toBe('Vocab');
+});
+
+it('keeps both sides when two devices change settings apart', () => {
+  const mine = { ...deleteTag(addTag(start, ['ja'], 'Textbook', 'mine'), 'ja', 'vocab'), theme: 'dark' as const };
+  const theirs = { ...renameTag(addTag(start, ['ja'], 'Anki', 'theirs'), 'ja', 'review', 'Again'), weekStartsOn: 0 as const };
+  const merged = mergeSettings(start, mine, theirs);
+  expect(names(merged)[0]).toBe('Kanji, Pitch accent, Conjugations, Again, Anki, Textbook');
+  expect([merged.theme, merged.weekStartsOn]).toEqual(['dark', 0]);
+  expect(mergeSettings(start, start, theirs)).toEqual(theirs);
+  expect(mergeSettings(start, mine, start)).toEqual(mine);
+});
+
+it('never merges into having no language, or brings back one taken away', () => {
+  const without = (id: string): Settings => ({ ...start, languages: start.languages.map((item) => ({ ...item, active: item.id !== id })) });
+  expect(mergeSettings(start, without('ja'), without('cmn')).languages.some((item) => item.active)).toBe(true);
+  const fewer = { ...start, languages: start.languages.slice(0, 1) };
+  expect(mergeSettings(start, { ...start, theme: 'dark' }, fewer).languages.map((item) => item.id)).toEqual(['ja']);
 });

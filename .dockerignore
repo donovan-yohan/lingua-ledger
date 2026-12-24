@@ -3,7 +3,6 @@
 .env*
 app
 data
-desktop
 dist
 docs
 node_modules

@@ -12,6 +12,7 @@ import {
 } from './backup.ts';
 import type { Db } from './db.ts';
 import { applyOps, docketVersion, readDocket } from './docket.ts';
+import { listInstallers, readDownload } from './downloads.ts';
 
 export interface AppOptions {
   db: Db;
@@ -24,12 +25,14 @@ export interface AppOptions {
   devLogin?: boolean;
   /** One private host, spelled out in full, where anyone who can reach it may use the pretend sign-in. */
   devLoginHost?: string;
+  /** The folder with the current installers, if this server offers any. */
+  downloads?: string;
   fetch?: typeof fetch;
 }
 
 const BACKUP_LIMIT = 50 * 1024 * 1024;
 
-export const createApp = ({ db, origin, google, allowedEmails, devLogin = false, devLoginHost, fetch: request = fetch }: AppOptions) => {
+export const createApp = ({ db, origin, google, allowedEmails, devLogin = false, devLoginHost, downloads, fetch: request = fetch }: AppOptions) => {
   const { protocol, hostname } = new URL(origin);
   if (devLogin && !['localhost', '127.0.0.1', '[::1]', devLoginHost].includes(hostname)) {
     throw new Error('DEV_LOGIN lets anyone in. It only runs on localhost, or on the one host named in DEV_LOGIN_HOST.');
@@ -73,6 +76,9 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
     db.prepare('SELECT 1').get();
     return c.text('ok');
   });
+
+  app.get('/api/downloads', (c) => c.json(listInstallers(downloads)));
+  app.get('/download/:file', (c) => readDownload(downloads, c.req.param('file')) ?? c.text('Not found.', 404));
 
   app.get('/api/session', (c) =>
     c.json({

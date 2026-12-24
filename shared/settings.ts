@@ -34,6 +34,47 @@ export interface BackupPreview {
   archived: string[];
 }
 
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** Whichever side changed it. If both did, the change made here. */
+const newer = <Value>(base: Value | undefined, mine: Value, theirs: Value): Value => (same(base, mine) ? theirs : mine);
+const mergeList = <Item extends { id: string }>(
+  base: readonly Item[], mine: readonly Item[], theirs: readonly Item[], merge: (base: Item | undefined, mine: Item, theirs: Item) => Item,
+): Item[] => {
+  const find = (items: readonly Item[], id: string) => items.find((item) => item.id === id);
+  return [
+    ...theirs.map((item) => {
+      const own = find(mine, item.id);
+      return own ? merge(find(base, item.id), own, item) : item;
+    }),
+    // Not there: new here, or taken away there. Only something changed here outlives being taken away.
+    ...mine.filter((item) => !find(theirs, item.id) && !same(find(base, item.id), item)),
+  ];
+};
+
+/** Settings changed on two devices at once. `base` is what both began from. */
+export const mergeSettings = (base: Settings | null, mine: Settings, theirs: Settings | null): Settings => {
+  if (!theirs) return mine;
+  // Both were a first setup, and theirs arrived first.
+  if (!base) return theirs;
+  const languages = mergeList(base.languages, mine.languages, theirs.languages, (old, own, other) => ({
+    id: other.id,
+    name: newer(old?.name, own.name, other.name),
+    nativeName: newer(old?.nativeName, own.nativeName, other.nativeName),
+    color: newer(old?.color, own.color, other.color),
+    active: newer(old?.active, own.active, other.active),
+    tags: mergeList(old?.tags ?? [], own.tags, other.tags, (oldTag, ownTag, otherTag) => {
+      const removed = newer(oldTag?.removed, ownTag.removed, otherTag.removed);
+      return { id: otherTag.id, name: newer(oldTag?.name, ownTag.name, otherTag.name), ...(removed ? { removed } : {}) };
+    }),
+  }));
+  return {
+    // Each side may have turned off the other's last language.
+    languages: languages.some((language) => language.active) ? languages : theirs.languages,
+    theme: newer(base.theme, mine.theme, theirs.theme),
+    weekStartsOn: newer(base.weekStartsOn, mine.weekStartsOn, theirs.weekStartsOn),
+  };
+};
+
 const CHINESE = ['Hanzi', 'Vocab', 'Tones', 'Grammar', 'Review'];
 const RECOMMENDED: Record<string, string[]> = {
   ja: ['Kanji', 'Vocab', 'Pitch accent', 'Conjugations', 'Review'],

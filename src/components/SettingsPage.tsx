@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { Learner } from '../lib/account';
 import { api, backupUrl } from '../lib/api';
 import { useSmoothState } from '../lib/motion';
@@ -76,6 +77,10 @@ export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) =
             </button>
           ))}
         </div>
+      </section>
+      <section>
+        <h2>Your devices</h2>
+        <Link className="button soft" to="/download">Get the app</Link>
       </section>
       <section>
         <h2>Your data</h2>

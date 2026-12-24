@@ -1,23 +1,28 @@
-import type { MouseEvent } from 'react';
+import { useEffect, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCompanion } from '../lib/companion';
 import { leaveMini } from '../lib/desktop';
 import { activityName, entryName, languageNames } from '../lib/format';
 import { entryTravels } from '../lib/motion';
 import { usePractice } from '../lib/practice';
+import { useSiteUpdate } from '../lib/updates';
 import { StartOffer } from './apps';
 import { Spot } from './art';
 import { Clock, IconButton, Transport } from './controls';
 
-const companion = () => window.ledgerDesktop?.companion;
 /** The desktop window has no title bar, so anywhere that is not a control moves it. */
 const drag = (event: MouseEvent): void => {
-  if (event.button === 0 && !(event.target as Element).closest('button, input, select, a')) companion()?.drag();
+  if (event.button === 0 && !(event.target as Element).closest('button, input, select, a')) window.ledgerDesktop?.dragMini();
 };
 
 /** The desktop app's small window: the timer, or an app asking to start it. */
 export const FloatingTimer = () => {
   const { offer, accept, decline } = useCompanion();
+  const outdated = useSiteUpdate();
+  // Nothing here is lost by reloading, except a question waiting for an answer.
+  useEffect(() => {
+    if (outdated && !offer) window.location.reload();
+  }, [outdated, offer]);
   if (!offer) return <MiniTimer floating />;
   return (
     <main className="mini floating" onMouseDown={drag}>
@@ -31,7 +36,7 @@ export const MiniTimer = ({ floating = false }: { floating?: boolean }) => {
   const { current, open, today, settings, resume } = usePractice();
   const navigate = useNavigate();
   const back = (): void => (floating ? leaveMini() : void navigate('/'));
-  const hide = floating && companion() && <IconButton icon="close" name="Hide" onClick={() => companion()?.hide()} />;
+  const hide = floating && window.ledgerDesktop && <IconButton icon="close" name="Hide" onClick={() => window.ledgerDesktop?.hideMini()} />;
   if (!current) {
     return floating ? (
       <main className="mini floating" onMouseDown={drag}>
