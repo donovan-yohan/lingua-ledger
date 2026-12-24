@@ -177,7 +177,7 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
 };
 
 // The provider and its hook share one context instance on purpose.
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export const usePractice = (): Practice => {
   const practice = useContext(PracticeContext);
   if (!practice) throw new Error('usePractice must be used inside PracticeProvider');

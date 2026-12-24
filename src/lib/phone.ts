@@ -153,7 +153,7 @@ export const usePhoneTimer = ({ accept, decline }: { accept: (title: string) => 
     const timer = window.setInterval(syncNow, 60_000);
     return () => window.clearInterval(timer);
     // syncNow is new on every render but always does the same thing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [phone, runningId]);
 
   useEffect(() => {

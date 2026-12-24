@@ -12,5 +12,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["vite.config.ts", "eslint.config.js", ".railway/railway.ts"]
+  "include": ["vite.config.ts", ".railway/railway.ts"]
 }
