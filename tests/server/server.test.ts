@@ -1,9 +1,14 @@
 // @vitest-environment node
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type AppOptions } from '../../server/app.ts';
 import { exportBackup, readBackup, restoreBackup } from '../../server/backup.ts';
 import { sha256, signIn, userForToken } from '../../server/auth.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
+import { applyOps, readEntries } from '../../server/docket.ts';
 import type { BackupPreview, Settings } from '../../shared/settings.ts';
 import { creditedSeconds, entrySeconds, totalsFor, type Docket, type DocketOp, type EntryDetails, type OpResult } from '../../shared/docket.ts';
 
@@ -220,6 +225,33 @@ describe('docket', () => {
       { type: 'pause', stops: ['podcast-1'], at: Date.now() + 600 * MINUTE },
     );
     expect(minutes(docket).podcast).toBeLessThan(1);
+  });
+});
+
+describe('upgrading', () => {
+  it('keeps a copy of the old database, and every entry in the new one', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'ledger-upgrade.'));
+    const path = join(folder, 'ledger.db');
+    try {
+      // Put back the first version of the table, with practice in it.
+      const old = openDatabase(path);
+      const user = userForToken(old, signIn(old, { subject: 's', email: 'a@b.c', name: 'Ana', avatarUrl: null }))!.id;
+      applyOps(old, user, [start('podcast', 0), pause('podcast-1', 12)]);
+      old.exec('ALTER TABLE entries DROP COLUMN focuses; PRAGMA user_version = 1;');
+      old.close();
+
+      const upgraded = openDatabase(path);
+      expect(readEntries(upgraded, user)).toMatchObject([{ id: 'podcast', focuses: [] }]);
+      upgraded.close();
+      const copy = new DatabaseSync(`${path}.v1`, { readOnly: true });
+      expect(copy.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+      expect(copy.prepare('SELECT id FROM entries').all()).toEqual([{ id: 'podcast' }]);
+      copy.close();
+      openDatabase(path).close();
+      expect(readdirSync(folder).sort()).toEqual(['ledger.db', 'ledger.db.v1']);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 

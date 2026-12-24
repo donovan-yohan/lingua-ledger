@@ -26,7 +26,7 @@ To limit who can sign in, set `ALLOWED_EMAILS`. Google's test-user list will not
 
 ## Railway
 
-You need the [Railway CLI](https://docs.railway.com/cli). `.railway/railway.ts` describes the service: the Dockerfile, the health check, one replica, and a volume at `/data` with daily and weekly backups.
+You need the [Railway CLI](https://docs.railway.com/cli). `.railway/railway.ts` describes the service: the Dockerfile, the health check, one replica, and a volume at `/data`. It also asks for daily and weekly backups, which Railway limits to Pro workspaces. On any other plan, check the volume's Backups tab and make your own copies.
 
 1. Run `npm ci`, then `railway init -n lingua-ledger`.
 2. Run `railway config plan` to see what will be created, and `railway config apply` to create it.
@@ -53,6 +53,6 @@ This copies the live database safely while the server runs:
 npm run backup -- /data/backup-2026-12-23.db
 ```
 
-Copy the result somewhere else. To restore, stop the server, delete any `-wal` and `-shm` files beside the database, put the backup at `DATABASE_PATH`, and start it again.
+Copy the result somewhere else. The server also keeps a copy beside the database, such as `ledger.db.v1`, before an update changes how data is stored. To restore, stop the server, delete any `-wal` and `-shm` files beside the database, put the backup at `DATABASE_PATH`, and start it again.
 
 Each person can also download and restore their own data from Settings.

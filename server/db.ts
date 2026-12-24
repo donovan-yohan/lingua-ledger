@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -72,6 +72,12 @@ export const openDatabase = (path: string): Db => {
   const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };
   if (current > MIGRATIONS.length) {
     throw new Error(`Database version ${current} is newer than this server supports.`);
+  }
+  // An upgrade cannot be undone, so keep the database as it was, beside the new one.
+  const copy = `${path}.v${current}`;
+  if (current > 0 && current < MIGRATIONS.length && path !== ':memory:' && !existsSync(copy)) {
+    db.prepare('VACUUM INTO ?').run(copy);
+    console.log(`Kept the database as it was at ${copy}`);
   }
   for (let version = current; version < MIGRATIONS.length; version += 1) {
     transaction(db, () => {
