@@ -142,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 // The provider and its hook intentionally share one module and context instance.
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used inside AuthProvider');
