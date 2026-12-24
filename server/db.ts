@@ -61,6 +61,11 @@ const MIGRATIONS = [
   CREATE INDEX taps_entry ON taps(user_id, entry_id);
   `,
   `ALTER TABLE entries ADD COLUMN focuses TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(focuses));`,
+  `
+  ALTER TABLE entries RENAME COLUMN focuses TO tags;
+  UPDATE entries SET chosen_at = json_remove(json_set(chosen_at, '$.tags', json_extract(chosen_at, '$.focuses')), '$.focuses')
+    WHERE json_type(chosen_at, '$.focuses') IS NOT NULL;
+  `,
 ];
 
 export type Db = DatabaseSync;

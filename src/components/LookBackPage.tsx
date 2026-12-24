@@ -3,7 +3,7 @@ import {
   creditedSeconds, directionOf, entrySeconds, monthOf, shiftDay, totalsFor, weekOf, type Entry, type Totals,
 } from '../../shared/docket.ts';
 import { hourOf, hoursFor, planDay, type Block } from '../lib/calendar';
-import { brief, duration, entryName, focusNames, hourName, longDay, monthName, shortDay, timeOfDay, timeRange } from '../lib/format';
+import { brief, duration, entryName, hourName, longDay, monthName, shortDay, tagNames, timeOfDay, timeRange } from '../lib/format';
 import { useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Spot } from './art';
@@ -30,7 +30,10 @@ const look = (entry: Entry): string => `slip ${directionOf(entry.activity)}${ent
 const Name = ({ entry }: { entry: Entry }) => <b className="name" lang={entry.languages[0].id}>{entryName(entry)}</b>;
 
 /** Left off on a phone, where the name needs the room. */
-const Focuses = ({ entry }: { entry: Entry }) => entry.focuses.length > 0 && <span className="focuses"> · {focusNames(entry)}</span>;
+const Tags = ({ entry }: { entry: Entry }) => {
+  const names = tagNames(entry, usePractice().settings);
+  return names && <span className="tagged"> · {names}</span>;
+};
 
 interface DayTime { date: string; entries: Entry[]; totals: Totals }
 
@@ -80,7 +83,7 @@ const TimeGrid = ({ days, onOpenDay, onEdit }: { days: DayTime[]; onOpenDay: (da
               {untimed.map((entry) => (
                 <button key={entry.id} type="button" className={look(entry)} title={entryName(entry)} aria-label={`Edit ${entryName(entry)}`} onClick={() => onEdit(entry)}>
                   <Spot activity={entry.activity} /><Name entry={entry} />
-                  <small>{duration(entrySeconds(entry, now))}{single && <Focuses entry={entry} />}</small>
+                  <small>{duration(entrySeconds(entry, now))}{single && <Tags entry={entry} />}</small>
                 </button>
               ))}
             </div>
@@ -102,7 +105,7 @@ const TimeGrid = ({ days, onOpenDay, onEdit }: { days: DayTime[]; onOpenDay: (da
               >
                 <Spot activity={block.entry.activity} /><Name entry={block.entry} />
                 {single
-                  ? <small>{times(block)}{counted(block.entry)}<Focuses entry={block.entry} /></small>
+                  ? <small>{times(block)}{counted(block.entry)}<Tags entry={block.entry} /></small>
                   : block.bottom - block.top >= ROOM_FOR_TIME && <small>{block.running ? `${timeOfDay(block.startedAt)} –` : timeRange(block.startedAt, block.endedAt)}</small>}
               </button>
             ))}

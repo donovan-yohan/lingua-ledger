@@ -16,14 +16,14 @@ const ORIGIN = 'http://localhost:8787';
 const MINUTE = 60_000;
 const nineAm = Date.parse('2026-12-22T09:00:00-05:00');
 const details = (patch: Partial<EntryDetails> = {}): EntryDetails => ({
-  activity: 'listening', focuses: [], title: 'Podcast', note: '', link: '',
+  activity: 'listening', tags: [], title: 'Podcast', note: '', link: '',
   languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22', ...patch,
 });
 
 const settings: Settings = {
   languages: [
-    { id: 'ja', name: 'Japanese', nativeName: '日本語', color: '#c0564a', active: true },
-    { id: 'es', name: 'Spanish', nativeName: 'Español', color: '#d99a3d', active: true },
+    { id: 'ja', name: 'Japanese', nativeName: '日本語', color: '#c0564a', active: true, tags: [{ id: 'kanji', name: 'Kanji' }, { id: 'own', name: 'Textbook' }] },
+    { id: 'es', name: 'Spanish', nativeName: 'Español', color: '#d99a3d', active: true, tags: [] },
   ],
   theme: 'auto',
   weekStartsOn: 1,
@@ -190,26 +190,32 @@ describe('docket', () => {
     expect(minutes((await send(start('book', 0), pause('book-1', 20))).docket)).toEqual({ book: 20 });
   });
 
-  it('keeps several focuses on an entry, and only a change to them replaces them', async () => {
+  it('keeps several tags on an entry, and only a change to them replaces them', async () => {
     const { send } = await learner('ana');
-    const focusesAfter = async (minute: number, patch: Partial<EntryDetails>) => {
+    const tagsAfter = async (minute: number, patch: Partial<EntryDetails>) => {
       const { results, docket } = await send({ type: 'edit', entryId: 'a', at: at(minute), patch });
-      return [results[0].ok, docket.entries[0].focuses];
+      return [results[0].ok, docket.entries[0].tags];
     };
-    await send(start('a', 0, { focuses: ['kanji', 'review'] }));
-    expect(await focusesAfter(1, { title: 'Renamed' })).toEqual([true, ['kanji', 'review']]);
-    expect(await focusesAfter(2, { focuses: ['pitch accent'] })).toEqual([true, ['pitch accent']]);
-    expect(await focusesAfter(3, { focuses: ['vocab', 'vocab'] })).toEqual([false, ['pitch accent']]);
-    expect(await focusesAfter(4, { focuses: [] })).toEqual([true, []]);
+    await send(start('a', 0, { tags: ['kanji', 'my-own'] }));
+    expect(await tagsAfter(1, { title: 'Renamed' })).toEqual([true, ['kanji', 'my-own']]);
+    expect(await tagsAfter(2, { tags: ['pitch accent'] })).toEqual([true, ['pitch accent']]);
+    expect(await tagsAfter(3, { tags: ['vocab', 'vocab'] })).toEqual([false, ['pitch accent']]);
+    expect(await tagsAfter(4, { tags: [] })).toEqual([true, []]);
   });
 
-  it('accepts practice from a device that has not heard of focuses', async () => {
+  it('accepts practice from pages opened before tags had their name', async () => {
     const { send } = await learner('ana');
-    const { focuses: _focuses, ...old } = details();
-    const { results, docket } = await send({ ...start('a', 0), details: old } as DocketOp, pause('a-1', 10));
-    expect(results.map((result) => result.ok)).toEqual([true, true]);
-    expect(docket.entries[0].focuses).toEqual([]);
-    expect(minutes(docket)).toEqual({ a: 10 });
+    const { tags: _tags, ...old } = details();
+    const { results, docket } = await send(
+      { ...start('a', 0), details: old } as DocketOp, pause('a-1', 10),
+      { ...start('b', 20), details: { ...old, focuses: ['kanji'] } } as unknown as DocketOp, pause('b-1', 25),
+      { type: 'edit', entryId: 'a', at: at(30), patch: { focuses: ['vocab'] } } as unknown as DocketOp,
+    );
+    expect(results.map((result) => result.ok)).toEqual([true, true, true, true, true]);
+    expect(docket.entries.map((entry) => entry.tags)).toEqual([['vocab'], ['kanji']]);
+    expect(minutes(docket)).toEqual({ a: 10, b: 5 });
+    // Those pages read this field from every entry, and fail without it.
+    expect(docket.entries).toMatchObject([{ focuses: [] }, { focuses: [] }]);
   });
 
   it('refuses links that are not web pages', async () => {
@@ -229,26 +235,30 @@ describe('docket', () => {
 });
 
 describe('upgrading', () => {
-  it('keeps a copy of the old database, and every entry in the new one', () => {
+  it.each([
+    [1, 'ALTER TABLE entries DROP COLUMN tags;', []],
+    [2, `ALTER TABLE entries RENAME COLUMN tags TO focuses; UPDATE entries SET chosen_at = '{"focuses":5,"title":6}';`, ['kanji']],
+  ])('keeps a copy of a version %i database, and every entry in the new one', (version, goBack, tags) => {
     const folder = mkdtempSync(join(tmpdir(), 'ledger-upgrade.'));
     const path = join(folder, 'ledger.db');
     try {
-      // Put back the first version of the table, with practice in it.
       const old = openDatabase(path);
       const user = userForToken(old, signIn(old, { subject: 's', email: 'a@b.c', name: 'Ana', avatarUrl: null }))!.id;
-      applyOps(old, user, [start('podcast', 0), pause('podcast-1', 12)]);
-      old.exec('ALTER TABLE entries DROP COLUMN focuses; PRAGMA user_version = 1;');
+      applyOps(old, user, [start('podcast', 0, { tags: ['kanji'] }), pause('podcast-1', 12)]);
+      old.exec(`${goBack} PRAGMA user_version = ${version};`);
       old.close();
 
       const upgraded = openDatabase(path);
-      expect(readEntries(upgraded, user)).toMatchObject([{ id: 'podcast', focuses: [] }]);
+      const [entry] = readEntries(upgraded, user);
+      expect(entry).toMatchObject({ id: 'podcast', tags });
+      expect(entry.chosenAt).toEqual(version === 2 ? { tags: 5, title: 6 } : {});
       upgraded.close();
-      const copy = new DatabaseSync(`${path}.v1`, { readOnly: true });
-      expect(copy.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+      const copy = new DatabaseSync(`${path}.v${version}`, { readOnly: true });
+      expect(copy.prepare('PRAGMA user_version').get()).toEqual({ user_version: version });
       expect(copy.prepare('SELECT id FROM entries').all()).toEqual([{ id: 'podcast' }]);
       copy.close();
       openDatabase(path).close();
-      expect(readdirSync(folder).sort()).toEqual(['ledger.db', 'ledger.db.v1']);
+      expect(readdirSync(folder).sort()).toEqual(['ledger.db', `ledger.db.v${version}`]);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -301,6 +311,20 @@ describe('accounts', () => {
     expect((await put(1, 'dark')).status).toBe(200);
     expect((await put(1, 'auto')).status).toBe(409);
     expect(await (await call('/api/settings')).json()).toEqual({ revision: 2, settings: { ...settings, theme: 'dark' } });
+  });
+
+  it('gives settings from before tags the recommended ones, and leaves a chosen list alone', async () => {
+    const { call } = await learner('ana');
+    const old = { ...settings, languages: settings.languages.map(({ tags: _tags, ...language }) => language) };
+    await call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 0, settings: old }) });
+    db.prepare('UPDATE settings SET value = ?').run(JSON.stringify(old));
+    const names = async () => ((await (await call('/api/settings')).json()) as { settings: Settings }).settings.languages
+      .map((language) => language.tags.map((tag) => tag.name));
+    expect(await names()).toEqual([
+      ['Kanji', 'Vocab', 'Pitch accent', 'Conjugations', 'Review'], ['Vocab', 'Grammar', 'Pronunciation', 'Review'],
+    ]);
+    await call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 1, settings }) });
+    expect(await names()).toEqual([['Kanji', 'Textbook'], []]);
   });
 
   it('deletes everything with the account', async () => {
@@ -385,16 +409,19 @@ describe('backup', () => {
   it('round-trips everything, including retired data, into another account', async () => {
     const ana = await learner('ana');
     await post(ana.call, 'restore', oldFile);
-    await ana.send(start('live', 0, { focuses: ['kanji', 'conjugations'], languages: [{ id: 'es', weight: 1 }] }), pause('live-1', 9), resume('live', 2, 20));
+    await ana.send(start('live', 0, { tags: ['vocab', 'grammar'], languages: [{ id: 'es', weight: 1 }] }), pause('live-1', 9), resume('live', 2, 20));
     const file = await (await ana.call('/api/backup')).json();
     const ben = await learner('ben');
     expect((await post(ben.call, 'restore', file)).status).toBe(204);
     const again = (await (await ben.call('/api/backup')).json()) as Record<string, unknown>;
     expect({ ...again, exportedAt: '' }).toEqual({ ...(file as object), exportedAt: '' });
-    expect((again.entries as EntryDetails[]).map((entry) => entry.focuses)).toContainEqual(['kanji', 'conjugations']);
-    const older = JSON.parse(JSON.stringify(file), (key, value: unknown) => (key === 'focuses' ? undefined : value)) as unknown;
+    expect((again.entries as EntryDetails[]).map((entry) => entry.tags)).toContainEqual(['vocab', 'grammar']);
+    const older = JSON.parse(JSON.stringify(file), (key, value: unknown) => (key === 'tags' ? undefined : value)) as unknown;
     expect((await post(ben.call, 'restore', older)).status).toBe(204);
-    expect((await docketOf(ben.call)).entries.every((entry) => entry.focuses.length === 0)).toBe(true);
+    expect((await docketOf(ben.call)).entries.every((entry) => entry.tags.length === 0)).toBe(true);
+    const evening = JSON.parse(JSON.stringify(file).replaceAll('"tags":["vocab"', '"focuses":["vocab"')) as unknown;
+    expect((await post(ben.call, 'restore', evening)).status).toBe(204);
+    expect((await docketOf(ben.call)).entries.map((entry) => entry.tags)).toContainEqual(['vocab', 'grammar']);
     expect((again.archive as typeof oldFile).journals).toEqual([{ id: 'j1', body: 'hola' }]);
   });
 

@@ -202,11 +202,15 @@ const day = async (): Promise<void> => {
   part('Giving it a very long name');
   await click('Edit Listening');
   await fill('What was it?', LONG);
-  for (const focus of ['Kanji', 'Pitch accent', 'Conjugations']) await click(focus);
+  for (const tag of ['Kanji', 'Pitch accent', 'Conjugations']) await click(tag);
+  await click('New tag');
+  await browser(`await p.locator('.new-tag input').fill('教科書');`);
+  await click('Add');
+  await browser(`await p.getByRole('button', { name: '教科書', exact: true }).waitFor();`);
   await shot('03-edit');
   await click('Done');
   await says('the name shows', LONG);
-  await says('and what it was for', 'Kanji, Pitch accent, Conjugations');
+  await says('and what it was for', 'Kanji, Pitch accent, Conjugations, 教科書');
   await near('renaming leaves the time alone', 'listening', 25);
   await fits('Today with a long name');
 
@@ -367,6 +371,14 @@ const day = async (): Promise<void> => {
   await go('/settings');
   await click('Night');
   await browser(`await p.waitForFunction(() => document.documentElement.dataset.theme === 'night');`);
+  await click('Edit tag 教科書');
+  await fill('Name', 'Genki');
+  await fits('Edit tag on a phone');
+  await shot('11-phone-edit-tag');
+  await click('Done');
+  await browser(`await p.getByRole('button', { name: 'Edit tag Genki', exact: true }).waitFor();`);
+  const mandarin = await browser<number>(`return await p.locator('[aria-label="Mandarin tags"] button[aria-label="Edit tag Genki"]').count();`);
+  check('a tag belongs to one language', mandarin === 0, mandarin);
   for (const [name, to] of [['Settings', '/settings'], ['Today', '/'], ['Look back', '/look-back'], ['Look back day', '/look-back?view=day'], ['Look back month', '/look-back?view=month'], ['Focus', '/focus'], ['Mini timer', '/mini']]) {
     await go(to);
     await browser(`await p.waitForFunction(() => document.body.innerText.length > 20);`);

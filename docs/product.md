@@ -17,7 +17,7 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 - **The day turns over at 4 am.** Practice at half past midnight belongs to the evening before. A session belongs to the day it began.
 - **Picking up yesterday's task starts a new row today.** Yesterday keeps its own time.
 - **Input** is listening, watching, reading and playing a game. **Output** is writing and speaking. Vocabulary, grammar and similar work is counted as study, in neither group.
-- **Focuses** are tags: kanji, vocab, pitch accent, conjugations, review. An entry can have several. They say what the time was for and never change the totals.
+- **Tags** are the learner's own, one list for each language. New languages begin with a recommended set that can be renamed or deleted like any other. Renaming changes the name everywhere. Deleting stops offering a tag, and practice that has it keeps it. Tags never change the totals.
 - **Offline work is placed by when it happened.** If two devices overlap, each minute is still counted once.
 
 ## Left out of version 1

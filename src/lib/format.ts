@@ -1,4 +1,4 @@
-import type { Activity, Entry, Focus } from '../../shared/docket.ts';
+import type { Activity, Entry } from '../../shared/docket.ts';
 import type { Settings } from '../../shared/settings.ts';
 
 export const BELT = ['listening', 'watching', 'reading', 'playing', 'writing', 'speaking'] as const satisfies Activity[];
@@ -7,11 +7,16 @@ export const VERBS: Record<(typeof BELT)[number], string> = {
   listening: 'Listen', watching: 'Watch', reading: 'Read', playing: 'Play', writing: 'Write', speaking: 'Speak',
 };
 
-const capital = (word: string): string => word[0].toUpperCase() + word.slice(1);
-export const activityName = (activity: Activity): string => capital(activity);
-export const focusName = (focus: Focus): string => capital(focus);
-/** Kanji, Pitch accent. Empty when there are none. */
-export const focusNames = ({ focuses }: Pick<Entry, 'focuses'>): string => focuses.map(focusName).join(', ');
+export const activityName = (activity: Activity): string => activity[0].toUpperCase() + activity.slice(1);
+/** Kanji, Textbook, in the order of the learner's list. Empty when there are none. */
+export const tagNames = ({ tags, languages }: Pick<Entry, 'tags' | 'languages'>, settings: Settings): string => {
+  const own = settings.languages.filter(({ id }) => languages.some((share) => share.id === id));
+  const names = new Map<string, string>();
+  for (const { id, name } of [...own, ...settings.languages].flatMap((language) => language.tags)) {
+    if (tags.includes(id) && !names.has(id)) names.set(id, name);
+  }
+  return [...new Set(names.values())].join(', ');
+};
 
 export const entryName = (entry: Pick<Entry, 'title' | 'activity'>): string => entry.title || activityName(entry.activity);
 

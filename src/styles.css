@@ -205,7 +205,7 @@ button.slip { cursor: pointer; }
 .face .clock { font-size: clamp(56px, 14vw, 88px); line-height: 1.1; letter-spacing: -0.03em; }
 .face .transport { min-width: 60%; }
 .face form { display: grid; gap: 14px; width: 100%; }
-.picker { display: grid; gap: 12px; }
+.picker, .tag-group { display: grid; gap: 12px; }
 .chips { display: flex; justify-content: center; gap: 8px; }
 .settings .chips { justify-content: start; }
 
@@ -230,9 +230,14 @@ button.slip { cursor: pointer; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 fieldset { margin: 0; padding: 8px 14px; border: 1px solid var(--edge); border-radius: 14px; }
 legend { padding: 0 6px; font-weight: 700; }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
-.tags button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--wash); font-weight: 700; cursor: pointer; }
-.tags button:hover { background: var(--edge); }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+fieldset.tags { padding-bottom: 12px; }
+.tags > button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--wash); font-weight: 700; cursor: pointer; }
+.tags > button:hover { background: var(--edge); }
+.tags .icon { width: 15px; height: 15px; }
+.tags .new { background: none; }
+.new-tag { display: flex; flex: 1 1 100%; gap: 6px; }
+.new-tag input { flex: 1; min-width: 0; }
 .tags [aria-pressed='true'], .tags [aria-pressed='true']:hover { background: var(--key); color: var(--on-key); }
 .share { display: flex; align-items: center; justify-content: space-between; }
 .share input[type='number'] { width: 90px; }
@@ -318,7 +323,7 @@ body:has(.notices p) .page { margin-bottom: 88px; }
   /* Seven days side by side leave room for a picture, not a name. */
   .calendar:not(.single) .slip { justify-content: center; padding: 1px 0 0 5px; }
   .calendar:not(.single) .slip > :not(.spot) { display: none; }
-  .slip .focuses { display: none; }
+  .slip .tagged { display: none; }
   .cell { min-height: 78px; padding: 3px 2px; }
   .cell { grid-template-columns: minmax(0, 1fr); }
   .cell .date { display: grid; justify-items: center; justify-content: center; align-content: start; min-height: 48px; margin: 0; }

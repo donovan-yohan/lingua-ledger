@@ -1,4 +1,3 @@
-import type { Settings } from '../../shared/settings.ts';
 import type { Learner } from '../lib/account';
 import { api, backupUrl } from '../lib/api';
 import { useSmoothState } from '../lib/motion';
@@ -6,19 +5,19 @@ import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
 import { LanguagePicker } from './LanguagePicker';
 import { Restore } from './Restore';
+import { TagList } from './tags';
 
 interface SettingsPageProps {
   user: Learner;
-  onSave: (change: (settings: Settings) => Settings) => Promise<void>;
   onSignOut: () => Promise<void>;
   onReload: () => Promise<void>;
 }
 
-export const SettingsPage = ({ user, onSave, onSignOut, onReload }: SettingsPageProps) => {
-  const { settings, view, syncNow } = usePractice();
+export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) => {
+  const { settings, view, syncNow, saveSettings: onSave } = usePractice();
   const [error, setError] = useSmoothState('');
   const [leaving, setLeaving] = useSmoothState(false);
-  const run = (work: Promise<void>): void => {
+  const run = (work: Promise<unknown>): void => {
     if (error) setError('');
     void work.catch((problem: Error) => setError(problem.message));
   };
@@ -49,6 +48,15 @@ export const SettingsPage = ({ user, onSave, onSignOut, onReload }: SettingsPage
           chosen={settings.languages}
           onAdd={(language) => run(onSave((latest) => ({ ...latest, languages: [...latest.languages, language] })))}
         />
+      </section>
+      <section>
+        <h2>Tags</h2>
+        {active.map((language) => (
+          <div key={language.id} className="tag-group">
+            {active.length > 1 && <b>{language.name}</b>}
+            <TagList language={language} onError={setError} />
+          </div>
+        ))}
       </section>
       <section>
         <h2>Look</h2>

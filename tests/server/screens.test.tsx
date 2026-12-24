@@ -120,7 +120,7 @@ it('asks about a clock left running and fixes it', async () => {
   expect(screen.queryByRole('form', { name: 'Still going?' })).toBeNull();
 });
 
-it('tags a game with several focuses and counts it as input', async () => {
+it('tags a game with several things and counts it as input', async () => {
   await signIn();
   await press('Play, Japanese');
   await at('08:20:00');
@@ -138,6 +138,55 @@ it('tags a game with several focuses and counts it as input', async () => {
   await press('Save day');
   expect(await screen.findByText('· Kanji, Review')).toBeVisible();
   expect(split('Input')).toBe('Input 20 min');
+});
+
+it('lets a learner make, rename and delete their own tags', async () => {
+  await signIn();
+  await press('Read, Japanese');
+  await at('08:20:00');
+  await press('Edit Reading');
+  await press('Kanji');
+  await press('New tag');
+  // Done includes a tag that was typed but not added, and a second press does nothing.
+  await user.type(screen.getByRole('textbox', { name: 'New tag' }), 'Textbook');
+  await user.dblClick(screen.getByRole('button', { name: 'Done' }));
+  expect(await screen.findByText('Japanese · Kanji, Textbook')).toBeVisible();
+
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  await press('Edit tag Textbook');
+  const name = screen.getByLabelText('Name');
+  await user.clear(name);
+  await user.type(name, 'vocab');
+  await press('Done');
+  expect(screen.getByRole('alert')).toHaveTextContent('You already have Vocab.');
+  await user.clear(name);
+  await user.type(name, 'Genki');
+  await press('Done');
+  await user.click(await screen.findByRole('button', { name: 'Edit tag Kanji' }));
+  await press('Delete');
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit tag Kanji' })).toBeNull());
+
+  await user.click(screen.getByRole('link', { name: 'Practice' }));
+  expect(await screen.findByText('Japanese · Kanji, Genki')).toBeVisible();
+  await press('Add time');
+  expect(screen.getByRole('button', { name: 'Genki', pressed: false })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Kanji' })).toBeNull();
+});
+
+it('keeps what was typed when a new tag cannot be saved', async () => {
+  await signIn();
+  await press('Read, Japanese');
+  await at('08:05:00');
+  await press('Edit Reading');
+  await press('New tag');
+  await user.type(screen.getByRole('textbox', { name: 'New tag' }), 'Textbook');
+  network = 'down';
+  await press('Done');
+  expect(await screen.findByText('You seem to be offline. Try again in a moment.')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'New tag' })).toHaveValue('Textbook');
+  network = 'up';
+  await press('Done');
+  expect(await screen.findByText('Japanese · Textbook')).toBeVisible();
 });
 
 it('brings back a removed entry', async () => {

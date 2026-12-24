@@ -6,7 +6,7 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 
 - **One clock, many tasks.** Starting or resuming something pauses whatever was running. Unfinished tasks wait for you.
 - **Focus.** One task and its time. Escape or **Exit focus** brings everything back, and the clock never notices.
-- **Focuses.** Tag any task with what you worked on: kanji, vocab, pitch accent, conjugations, review.
+- **Tags.** Mark any task with your own tags, a separate list for each language. Start from kanji, vocab, pitch accent and others, or make one for your textbook.
 - **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.
 - **Look back.** Input (listening, watching, reading, playing) and output (writing, speaking) on a calendar, by day, week or month, for one language or all of them.
 - **Mini timer.** A small window that floats over your other apps.

@@ -1,6 +1,6 @@
 import { learnerHeader } from './api.ts';
 import {
-  applyOp, latest, Refused, stamp, type Change, type Docket, type DocketOp, type Entry, type OpResult,
+  applyOp, latest, Refused, renameFocuses, stamp, type Change, type Docket, type DocketOp, type Entry, type OpResult,
 } from '../../shared/docket.ts';
 
 export type SyncState = 'synced' | 'saving' | 'offline' | 'signed-out';
@@ -71,10 +71,10 @@ export const createDocketStore = ({
     }
   };
 
-  /** A copy kept since before focuses existed has none. */
+  /** A copy kept since before tags existed has none. */
   const readDocket = (): Docket | null => {
     const kept = read<Docket | null>(docketKey, null);
-    return kept && { ...kept, entries: kept.entries.map((entry) => ({ ...entry, focuses: entry.focuses ?? [] })) };
+    return kept && { ...kept, entries: kept.entries.map((entry) => ({ ...renameFocuses(entry), tags: renameFocuses(entry).tags ?? [] })) };
   };
 
   let docket = readDocket();

@@ -140,12 +140,7 @@ const App = () => {
           <Route path="/look-back/:day?" element={<LookBackPage />} />
           <Route
             path="/settings"
-            element={
-              <SettingsPage
-                user={user} onSignOut={signOut} onReload={reload}
-                onSave={(change) => saveSettings((latest) => change(latest ?? settings))}
-              />
-            }
+            element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -155,7 +150,10 @@ const App = () => {
   );
 
   return (
-    <PracticeProvider key={user.id} userId={user.id} settings={settings}>
+    <PracticeProvider
+      key={user.id} userId={user.id} settings={settings}
+      saveSettings={(change) => saveSettings((latest) => change(latest ?? settings))}
+    >
       <PageTitle />
       <Routes location={location}>
         <Route path="/mini" element={<MiniTimer floating />} />

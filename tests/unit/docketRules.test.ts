@@ -15,7 +15,7 @@ const random = (seed: number) => () => {
 };
 const END = 10_000;
 const details: EntryDetails = {
-  activity: 'reading', focuses: [], title: '', note: '', link: '', day: '2026-12-22', languages: [{ id: 'ja', weight: 1 }],
+  activity: 'reading', tags: [], title: '', note: '', link: '', day: '2026-12-22', languages: [{ id: 'ja', weight: 1 }],
 };
 const run = (ops: DocketOp[], from: Entry[] = []): Entry[] =>
   ops.reduce((entries, op) => {

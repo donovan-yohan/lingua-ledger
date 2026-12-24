@@ -8,7 +8,7 @@ const DAY = '2026-12-22';
 const time = (clock: string, day = DAY): number => Date.parse(`${day}T${clock}:00-05:00`);
 const NOW = time('23:00');
 const entry = (id: string, stretches: [number, number | null][], known: Partial<Entry> = {}): Entry =>
-  newEntry(id, { activity: 'listening' as Activity, focuses: [], title: id, note: '', link: '', day: DAY, languages: [{ id: 'ja', weight: 1 }] }, 0, {
+  newEntry(id, { activity: 'listening' as Activity, tags: [], title: id, note: '', link: '', day: DAY, languages: [{ id: 'ja', weight: 1 }] }, 0, {
     intervals: stretches.map(([startedAt, endedAt], index) => ({ id: `${id}${index}`, startedAt, endedAt })), ...known,
   });
 const placed = (entries: Entry[], now = NOW) => planDay(entries, DAY, now).blocks.map(({ entry: { id }, top, bottom }) => [id, top, bottom]);

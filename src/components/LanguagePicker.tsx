@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Language } from '../../shared/settings.ts';
+import { recommendedTags, type Language } from '../../shared/settings.ts';
 import { LANGUAGE_CATALOG } from '../lib/languageCatalog';
 import { Button } from './controls';
 
@@ -18,7 +18,7 @@ export const LanguagePicker = ({ chosen, onAdd }: { chosen: Language[]; onAdd: (
     : COMMON.flatMap((code) => available.find((language) => language.code === code) ?? []);
   const known = [...chosen, ...LANGUAGE_CATALOG].some((language) => language.name.toLowerCase() === query);
   const add = (id: string, name: string, nativeName: string): void => {
-    onAdd({ id, name, nativeName, color: COLORS[chosen.length % COLORS.length], active: true });
+    onAdd({ id, name, nativeName, color: COLORS[chosen.length % COLORS.length], active: true, tags: recommendedTags(id) });
     setSearch('');
   };
   return (

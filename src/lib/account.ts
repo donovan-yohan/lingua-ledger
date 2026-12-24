@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Settings } from '../../shared/settings.ts';
+import { withTags, type Settings } from '../../shared/settings.ts';
 import { actAs, api, ApiError } from './api';
 import { smoothly } from './motion';
 
@@ -25,7 +25,8 @@ interface Account {
 
 const cached = (): Account | null => {
   try {
-    return JSON.parse(localStorage.getItem(CACHE) ?? 'null') as Account | null;
+    const account = JSON.parse(localStorage.getItem(CACHE) ?? 'null') as Account | null;
+    return account && { ...account, settings: account.settings && withTags(account.settings) };
   } catch {
     return null;
   }
@@ -73,10 +74,25 @@ export const useAccount = () => {
     void reload();
   }, [reload]);
 
+  /** Coming back to the page picks up what was changed on another device. */
+  useEffect(() => {
+    if (state.phase !== 'ready' || !state.settings) return;
+    const { session, revision } = state;
+    const refresh = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      api<{ revision: number; settings: Settings | null }>('/api/settings')
+        .then((saved) => { if (saved.revision > revision) keep({ session, ...saved }); })
+        // What is here still works. The docket says so if the connection is gone.
+        .catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [keep, state]);
+
   /** Apply a change to the newest settings, retrying once if another device got there first. */
   const saveSettings = useCallback(
-    async (change: (settings: Settings | null) => Settings): Promise<void> => {
-      if (state.phase !== 'ready') return;
+    async (change: (settings: Settings | null) => Settings): Promise<Settings> => {
+      if (state.phase !== 'ready') throw new Error('Please try again in a moment.');
       let base = { revision: state.revision, settings: state.settings };
       for (let attempt = 0; ; attempt += 1) {
         try {
@@ -85,7 +101,7 @@ export const useAccount = () => {
             settings: change(base.settings),
           });
           keep({ session: state.session, ...saved });
-          return;
+          return saved.settings;
         } catch (error) {
           if (!(error instanceof ApiError) || error.status !== 409 || attempt > 0) throw error;
           base = await api<{ revision: number; settings: Settings | null }>('/api/settings');

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
-  ACTIVITIES, chosenNow, DAY_STARTS_AT_HOUR, entrySeconds, newEntry, settle, shiftDay, stopped, type Entry,
+  ACTIVITIES, chosenNow, DAY_STARTS_AT_HOUR, entrySeconds, newEntry, renameFocuses, settle, shiftDay, stopped, type Entry,
 } from '../shared/docket.ts';
-import type { BackupPreview, Settings } from '../shared/settings.ts';
+import { recommendedTags, withTags, type BackupPreview, type Settings } from '../shared/settings.ts';
 import { transaction, type Db } from './db.ts';
 import { details, id, readEntries, seconds, tapIds, time, writeEntries } from './docket.ts';
 
@@ -16,7 +16,13 @@ export const settingsSchema = z.strictObject({
         nativeName: z.string().max(60),
         color,
         active: z.boolean(),
-      }),
+        // Missing from older backups, and from pages opened before tags existed.
+        tags: z
+          .array(z.strictObject({ id, name: z.string().trim().min(1).max(40), removed: z.boolean().optional() }))
+          .max(200)
+          .refine((all) => new Set(all.map((tag) => tag.id)).size === all.length, 'Repeated tag')
+          .optional(),
+      }).transform((language) => ({ ...language, tags: language.tags ?? recommendedTags(language.id) })),
     )
     .min(1)
     .max(100)
@@ -31,7 +37,7 @@ const current = z.object({
   version: z.literal(2),
   settings: settingsSchema,
   entries: z.array(
-    details.extend({
+    z.preprocess(renameFocuses, details.extend({
       id,
       createdAt: time,
       filedAt: time.nullable(),
@@ -41,7 +47,7 @@ const current = z.object({
           (tap) => tap.stoppedAt >= tap.startedAt, 'A clock stops before it starts',
         ),
       ),
-    }),
+    })),
   ),
   archive: z.record(z.string(), z.unknown()).nullable(),
 });
@@ -115,7 +121,7 @@ const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => 
       const item = media.get(log.mediaId ?? '');
       return newEntry(log.id, {
         activity: log.category,
-        focuses: [],
+        tags: [],
         title: (log.action || item?.title || '').trim().slice(0, 200),
         note: (log.note ?? '').slice(0, 5000),
         link: link(item?.sourceUrl),
@@ -129,7 +135,7 @@ const fromFirstVersion = (file: z.infer<typeof first>, zone: string): Backup => 
     const at = Date.parse(timer.startedAt);
     entries.push(newEntry(timer.id, {
       activity: timer.category,
-      focuses: [],
+      tags: [],
       title: timer.action.trim().slice(0, 200),
       note: '',
       link: '',
@@ -201,7 +207,7 @@ export const readSettings = (db: Db, userId: string): { revision: number; settin
   const row = db.prepare('SELECT revision, value FROM settings WHERE user_id = ?').get(userId) as
     | { revision: number; value: string }
     | undefined;
-  return row ? { revision: row.revision, settings: JSON.parse(row.value) as Settings } : { revision: 0, settings: null };
+  return row ? { revision: row.revision, settings: withTags(JSON.parse(row.value) as Settings) } : { revision: 0, settings: null };
 };
 
 /** A finished copy. A clock still running is stopped in the file, or it would keep counting there. */

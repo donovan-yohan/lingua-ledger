@@ -50,7 +50,7 @@ const device = (storage = memoryStorage()) => createDocketStore({ userId, reques
 const at = (minute: number) => nine + minute * 60_000;
 const begin = (entryId: string, minute: number): Change => ({
   type: 'start', entryId, intervalId: `${entryId}-1`, at: at(minute),
-  details: { activity: 'reading', focuses: [], title: entryId, note: '', link: '', languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' },
+  details: { activity: 'reading', tags: [], title: entryId, note: '', link: '', languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' },
 });
 const pause = (minute: number): Change => ({ type: 'pause', at: at(minute) });
 const correct = (entryId: string, minutes: number, minute: number): Change => ({
@@ -66,17 +66,20 @@ it('shows a change before the server answers', () => {
   expect(store.getView().sync).toBe('saving');
 });
 
-it('opens a copy this device kept from before focuses existed', async () => {
+it.each([
+  ['before tags existed', '', []],
+  ['when tags were called focuses', '"focuses":["kanji"],', ['kanji']],
+])('opens a copy this device kept from %s', async (_when, field, expected) => {
   const storage = memoryStorage();
   const before = device(storage);
   before.send(begin('book', 0), pause(10));
   await before.sync();
   const key = `ledger:${userId}:docket`;
-  storage.setItem(key, storage.getItem(key)!.replaceAll(/"focuses":\[\],?/g, ''));
-  expect(storage.getItem(key)).not.toContain('"focuses":');
+  storage.setItem(key, storage.getItem(key)!.replaceAll(/,?"focuses":\[\]/g, '').replaceAll('"tags":[],', field));
+  expect(storage.getItem(key)).not.toContain('"tags":');
   network = 'down';
   const after = device(storage);
-  expect(after.getView().entries.map((entry) => entry.focuses)).toEqual([[]]);
+  expect(after.getView().entries.map((entry) => entry.tags)).toEqual([expected]);
   expect(totals(after)).toEqual({ book: 10 });
 });
 

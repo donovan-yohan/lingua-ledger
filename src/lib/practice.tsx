@@ -35,6 +35,8 @@ export interface Practice {
   stoppedAt: (at: number) => void;
   syncNow: () => void;
   dismissRefusal: () => void;
+  /** Resolves with what was saved. Needs a connection. */
+  saveSettings: (change: (settings: Settings) => Settings) => Promise<Settings>;
 }
 
 const PracticeContext = createContext<Practice | null>(null);
@@ -47,11 +49,16 @@ const layoutOf = ({ entries, sync, refusal, loaded }: DocketView): string =>
   JSON.stringify([
     sync === 'offline' || sync === 'signed-out' ? sync : '', refusal, loaded,
     entries.map((entry) => [
-      entry.id, entry.status, entry.day, entry.activity, entry.focuses, entry.title, entry.languages, Boolean(runningInterval(entry)),
+      entry.id, entry.status, entry.day, entry.activity, entry.tags, entry.title, entry.languages, Boolean(runningInterval(entry)),
     ]),
   ]);
 
-export const PracticeProvider = ({ userId, settings, children }: { userId: string; settings: Settings; children: ReactNode }) => {
+export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
+  userId: string;
+  settings: Settings;
+  saveSettings: Practice['saveSettings'];
+  children: ReactNode;
+}) => {
   const store = useMemo(() => createDocketStore({ userId }), [userId]);
   useEffect(() => store.connect(), [store]);
   const [view, setView] = useState(store.getView);
@@ -94,11 +101,11 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
   );
 
   const value: Practice = {
-    view, now, today, settings, open, running, current, forgotten, lastRemoved,
+    view, now, today, settings, open, running, current, forgotten, lastRemoved, saveSettings,
     languages: settings.languages.filter((language) => language.active),
     start: (activity, languageId) =>
       begin({
-        activity, focuses: [], title: '', note: '', link: '', day: studyDay(store.now()), languages: [{ id: languageId, weight: 1 }],
+        activity, tags: [], title: '', note: '', link: '', day: studyDay(store.now()), languages: [{ id: languageId, weight: 1 }],
       }),
     resume: (entry) => {
       const day = studyDay(store.now());
@@ -106,8 +113,8 @@ export const PracticeProvider = ({ userId, settings, children }: { userId: strin
         store.send({ type: 'resume', entryId: entry.id, intervalId: newId() });
       } else {
         // Yesterday's row keeps yesterday's time. Picking it up again is a new row for today.
-        const { activity, focuses, title, note, link, languages } = entry;
-        begin({ activity, focuses, title, note, link, languages, day });
+        const { activity, tags, title, note, link, languages } = entry;
+        begin({ activity, tags, title, note, link, languages, day });
       }
     },
     pause: () => {

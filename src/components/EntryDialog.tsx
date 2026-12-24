@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
-import { ACTIVITIES, creditedSeconds, entrySeconds, FOCUSES, type Activity, type Entry, type Focus } from '../../shared/docket.ts';
-import { activityName, focusName } from '../lib/format';
+import { useRef, useState, type FormEvent } from 'react';
+import { ACTIVITIES, creditedSeconds, entrySeconds, type Activity, type Entry } from '../../shared/docket.ts';
+import { activityName } from '../lib/format';
 import { smoothly } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
+import { NewTag, useNewTag } from './tags';
 
 /** Edit an entry, or write one in by hand for time the clock missed. */
 export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: string; onClose: () => void }) => {
@@ -13,7 +14,11 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   const [minutes, setMinutes] = useState(shownMinutes);
   const [title, setTitle] = useState(entry?.title ?? '');
   const [activity, setActivity] = useState<Activity>(entry?.activity ?? 'listening');
-  const [focuses, setFocuses] = useState<readonly Focus[]>(entry?.focuses ?? []);
+  const [tags, setTags] = useState(entry?.tags ?? []);
+  const [newTag, setNewTag] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const createTag = useNewTag();
+  const submitting = useRef(false);
   const [date, setDate] = useState(entry?.day ?? day);
   const [link, setLink] = useState(entry?.link ?? '');
   const [note, setNote] = useState(entry?.note ?? '');
@@ -26,10 +31,37 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   const chosen = Object.keys(shares);
   const offered = settings.languages.filter((language) => language.active || language.id in shares);
 
-  const submit = (event: FormEvent): void => {
+  const listed = settings.languages.filter((language) => language.id in shares).flatMap((language) => language.tags);
+  const offeredTags = listed.filter((tag, index) =>
+    (!tag.removed || tags.includes(tag.id)) && listed.findIndex((other) => other.id === tag.id) === index);
+
+  /** Save the tag being typed, if there is one, and choose it. Null if that could not be done. */
+  const includeNewTag = async (): Promise<string[] | null> => {
+    if (!newTag?.trim()) return [];
+    try {
+      const added = await createTag(chosen, newTag);
+      setTags((previous) => [...new Set([...previous, ...added])]);
+      setNewTag(null);
+      setError('');
+      return added;
+    } catch (problem) {
+      setError((problem as Error).message);
+      return null;
+    }
+  };
+
+  const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    const added = await includeNewTag();
+    submitting.current = false;
+    if (!added) return;
+    // Tags from a language no longer chosen go with it. One this device has not heard of yet stays.
+    const elsewhere = settings.languages.filter((language) => !(language.id in shares)).flatMap((language) => language.tags);
+    const still = tags.filter((id) => listed.some((tag) => tag.id === id) || !elsewhere.some((tag) => tag.id === id));
     const details = {
-      title, activity, focuses: FOCUSES.filter((focus) => focuses.includes(focus)), link: link.trim(), note, day: date,
+      title, activity, tags: [...new Set([...still, ...added])], link: link.trim(), note, day: date,
       // The fields show whole minutes. An untouched split keeps its exact proportions.
       languages: entry && !sharesTouched
         ? entry.languages
@@ -43,7 +75,7 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
 
   return (
     <Dialog title={entry ? 'Edit' : 'Add time'} onClose={onClose}>
-      <form onSubmit={submit}>
+      <form onSubmit={(event) => void submit(event)}>
         <label>What was it?<input lang={chosen[0]} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
         <div className="pair">
           <label>
@@ -61,19 +93,21 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
           </label>
         </div>
         <fieldset className="tags">
-          <legend>Focuses</legend>
-          {FOCUSES.map((focus) => {
-            const on = focuses.includes(focus);
+          <legend>Tags</legend>
+          {offeredTags.map(({ id, name }) => {
+            const on = tags.includes(id);
             return (
               <button
-                key={focus} type="button" aria-pressed={on}
-                onClick={() => setFocuses(on ? focuses.filter((other) => other !== focus) : [...focuses, focus])}
+                key={id} type="button" aria-pressed={on}
+                onClick={() => setTags(on ? tags.filter((other) => other !== id) : [...tags, id])}
               >
-                {focusName(focus)}
+                {name}
               </button>
             );
           })}
+          <NewTag draft={newTag} onDraft={setNewTag} onAdd={() => void includeNewTag()} />
         </fieldset>
+        {error && <p role="alert">{error}</p>}
         {offered.length > 1 && (
           <fieldset>
             <legend>{chosen.length > 1 ? 'Minutes in each language' : 'Language'}</legend>

@@ -5,9 +5,6 @@ export const ACTIVITIES = [
   'vocabulary', 'grammar', 'lesson', 'flashcards', 'pronunciation', 'other',
 ] as const;
 export type Activity = (typeof ACTIVITIES)[number];
-/** What the learner was working on, whatever the activity. An entry can have several, or none. */
-export const FOCUSES = ['kanji', 'vocab', 'pitch accent', 'conjugations', 'review'] as const;
-export type Focus = (typeof FOCUSES)[number];
 export type Direction = 'input' | 'output' | 'study';
 
 export const directionOf = (activity: Activity): Direction => {
@@ -52,7 +49,8 @@ export interface LanguageShare {
 
 export interface EntryDetails {
   activity: Activity;
-  focuses: Focus[];
+  /** Ids of the learner's own tags. Their names are in settings, by language. */
+  tags: string[];
   title: string;
   note: string;
   /** Optional web address, or an empty string. */
@@ -63,8 +61,15 @@ export interface EntryDetails {
 }
 
 /** Values where the learner's latest choice wins, however late an older one arrives. */
-const CHOICES = ['activity', 'focuses', 'title', 'note', 'link', 'languages', 'day', 'correction', 'removedAt'] as const;
+const CHOICES = ['activity', 'tags', 'title', 'note', 'link', 'languages', 'day', 'correction', 'removedAt'] as const;
 type Choice = (typeof CHOICES)[number];
+
+/** Tags were called focuses for an evening. Devices and backups from then still say so. */
+export const renameFocuses = <Value,>(value: Value): Value => {
+  if (typeof value !== 'object' || value === null || !('focuses' in value)) return value;
+  const { focuses, ...rest } = value;
+  return { tags: focuses, ...rest } as Value;
+};
 
 export interface Entry extends EntryDetails {
   id: string;
@@ -254,12 +259,12 @@ export const stopped = (entries: readonly Entry[], at: number): Entry[] =>
 
 export const newEntry = (
   id: string,
-  // A device that has not reloaded since focuses arrived leaves them out.
-  { activity, focuses = [], title, note, link, languages, day }: Omit<EntryDetails, 'focuses'> & Partial<EntryDetails>,
+  // A device that has not reloaded since tags arrived leaves them out.
+  { activity, tags = [], title, note, link, languages, day }: Omit<EntryDetails, 'tags'> & Partial<EntryDetails>,
   createdAt: number,
   known: Partial<Entry> = {},
 ): Entry => ({
-  id, activity, focuses, title: title.trim(), note, link, languages, day, createdAt,
+  id, activity, tags, title: title.trim(), note, link, languages, day, createdAt,
   taps: [], halts: [], correction: null, filedAt: null, removedAt: null, chosenAt: {}, status: 'open', intervals: [], ...known,
 });
 

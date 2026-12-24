@@ -88,7 +88,7 @@ export const SignInPage = ({ night, session, onSignedIn }: { night: boolean; ses
 export const SetupPage = ({ night, name, onDone, onRestored, onSignOut }: {
   night: boolean;
   name: string;
-  onDone: (settings: Settings) => Promise<void>;
+  onDone: (settings: Settings) => Promise<unknown>;
   onRestored: () => void;
   onSignOut: () => void;
 }) => {

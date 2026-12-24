@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  ACTIVITIES, applyOp, FOCUSES, newEntry, Refused, settle, type Docket, type DocketOp, type Entry, type OpResult,
+  ACTIVITIES, applyOp, newEntry, Refused, renameFocuses, settle, type Docket, type DocketOp, type Entry, type OpResult,
 } from '../shared/docket.ts';
 import { transaction, type Db } from './db.ts';
 
@@ -12,11 +12,11 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }, 'Not a real date');
-const focuses = z.array(z.enum(FOCUSES)).refine((all) => new Set(all).size === all.length, 'Repeated focus');
+const tags = z.array(id).max(50).refine((all) => new Set(all).size === all.length, 'Repeated tag');
 export const details = z.strictObject({
   activity: z.enum(ACTIVITIES),
-  // Missing from older backups, and from devices that have not reloaded since focuses arrived.
-  focuses: focuses.default([]),
+  // Missing from older backups, and from devices that have not reloaded since tags arrived.
+  tags: tags.default([]),
   title: z.string().max(200),
   note: z.string().max(5000),
   link: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(2000)]),
@@ -38,8 +38,8 @@ const op = z.discriminatedUnion('type', [
     entryId: id,
     at: time,
     patch: details.partial().extend({
-      // Without this, the default above would clear the focuses on every edit that does not mention them.
-      focuses: focuses.optional(),
+      // Without this, the default above would clear the tags on every edit that does not mention them.
+      tags: tags.optional(),
       correction: z.strictObject({ seconds, taps: tapIds }).optional(),
     }),
   }),
@@ -51,7 +51,7 @@ const op = z.discriminatedUnion('type', [
 interface EntryRow {
   id: string;
   activity: Entry['activity'];
-  focuses: string;
+  tags: string;
   title: string;
   note: string;
   link: string;
@@ -85,7 +85,7 @@ export const readEntries = (db: Db, userId: string): Entry[] => {
   const byEntry = Map.groupBy(taps, (tap) => tap.entry_id);
   return settle(rows.map((row) =>
     newEntry(row.id, {
-      ...row, languages: JSON.parse(row.languages) as Entry['languages'], focuses: JSON.parse(row.focuses) as Entry['focuses'],
+      ...row, languages: JSON.parse(row.languages) as Entry['languages'], tags: JSON.parse(row.tags) as Entry['tags'],
     }, row.created_at, {
       filedAt: row.filed_at,
       removedAt: row.removed_at,
@@ -101,14 +101,15 @@ export const readEntries = (db: Db, userId: string): Entry[] => {
 export const readDocket = (db: Db, userId: string): Docket => ({
   version: docketVersion(db, userId),
   now: Date.now(),
-  entries: readEntries(db, userId),
+  // A page opened before tags were renamed fails without the old field. It goes away when that page reloads.
+  entries: readEntries(db, userId).map((entry) => ({ ...entry, focuses: [] })),
 });
 
 export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => {
   const save = db.prepare(
-    `INSERT INTO entries (user_id, id, activity, focuses, title, note, link, languages, day, created_at, filed_at, removed_at, correction, halts, chosen_at)
+    `INSERT INTO entries (user_id, id, activity, tags, title, note, link, languages, day, created_at, filed_at, removed_at, correction, halts, chosen_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, id) DO UPDATE SET activity = excluded.activity, focuses = excluded.focuses, title = excluded.title, note = excluded.note,
+     ON CONFLICT(user_id, id) DO UPDATE SET activity = excluded.activity, tags = excluded.tags, title = excluded.title, note = excluded.note,
        link = excluded.link, languages = excluded.languages, day = excluded.day, filed_at = excluded.filed_at,
        removed_at = excluded.removed_at, correction = excluded.correction, halts = excluded.halts, chosen_at = excluded.chosen_at`,
   );
@@ -118,12 +119,21 @@ export const writeEntries = (db: Db, userId: string, changed: Entry[]): void => 
   );
   for (const entry of changed) {
     save.run(
-      userId, entry.id, entry.activity, JSON.stringify(entry.focuses), entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
+      userId, entry.id, entry.activity, JSON.stringify(entry.tags), entry.title, entry.note, entry.link, JSON.stringify(entry.languages),
       entry.day, entry.createdAt, entry.filedAt, entry.removedAt, entry.correction && JSON.stringify(entry.correction),
       JSON.stringify(entry.halts), JSON.stringify(entry.chosenAt),
     );
     for (const tap of entry.taps) saveTap.run(userId, tap.id, entry.id, tap.startedAt, tap.stoppedAt);
   }
+};
+
+const renamed = (candidate: unknown): unknown => {
+  if (typeof candidate !== 'object' || candidate === null) return candidate;
+  return {
+    ...candidate,
+    ...('details' in candidate && { details: renameFocuses(candidate.details) }),
+    ...('patch' in candidate && { patch: renameFocuses(candidate.patch) }),
+  };
 };
 
 /**
@@ -136,7 +146,7 @@ export const applyOps = (db: Db, userId: string, input: unknown[], now = Date.no
     const before = readEntries(db, userId);
     let entries = before;
     const results = input.map((candidate, index): OpResult => {
-      const parsed = op.safeParse(candidate);
+      const parsed = op.safeParse(renamed(candidate));
       if (!parsed.success) return { ok: false, error: 'That change was not valid.' };
       try {
         // A fast clock cannot record the future, and one device's actions stay in order.
