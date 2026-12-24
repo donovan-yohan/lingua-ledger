@@ -189,6 +189,58 @@ it('keeps what was typed when a new tag cannot be saved', async () => {
   expect(await screen.findByText('Japanese · Textbook')).toBeVisible();
 });
 
+it('offers to time a picked app, with its title, and pauses when the video does', async () => {
+  let watching: string[] = [];
+  const bridge = { offer: vi.fn(), hide: vi.fn(), drag: vi.fn() };
+  vi.stubGlobal('ledgerDesktop', {
+    openMini: vi.fn(), showMain: vi.fn(), openBrowser: vi.fn(),
+    companion: {
+      ...bridge,
+      list: () => Promise.resolve([{ id: 'media:tube', name: 'Tube' }, { id: 'app:notes.exe', name: 'Notes' }]),
+      watch: (ids: string[]) => { watching = ids; },
+      startsWithSystem: () => Promise.resolve(false),
+      startWithSystem: (on: boolean) => Promise.resolve(on),
+    },
+  });
+  const playing = (state: boolean) => act(async () => {
+    window.dispatchEvent(new CustomEvent('ledger-activity', {
+      detail: [
+        { id: 'media:tube', name: 'Tube', title: '違国日記 Ep 1', artist: '', playing: state },
+        { id: 'app:bank.exe', name: 'Bank', title: '', artist: '', playing: null },
+      ],
+    }));
+    await Promise.resolve();
+  });
+  const view = await signIn();
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  await press('Add an app');
+  await user.click(await screen.findByRole('button', { name: /^Tube/ }));
+  await press('Done');
+  expect(await screen.findByRole('button', { name: 'Edit app Tube' })).toBeVisible();
+  view.unmount();
+
+  open('/mini');
+  await screen.findByText('Nothing on the go.');
+  expect(watching).toEqual(['media:tube']);
+  await playing(true);
+  expect(bridge.offer).toHaveBeenCalledTimes(1);
+  const title = await screen.findByRole('textbox', { name: 'Title' });
+  expect(title).toHaveValue('違国日記 Ep 1');
+  await user.type(title, ' + 2');
+  await playing(true);
+  expect(title).toHaveValue('違国日記 Ep 1 + 2');
+  await press('Start');
+  await at('08:10:00');
+  await playing(true);
+  await playing(false);
+  await at('08:12:00');
+  await playing(false);
+  expect(await screen.findByRole('button', { name: 'Resume 違国日記 Ep 1 + 2' })).toBeVisible();
+  expect(document.querySelector('.clock .spoken')?.textContent).toMatch(/^(0:)?(10:0\d|09:5\d)$/);
+  await playing(true);
+  expect(await screen.findByRole('button', { name: 'Pause 違国日記 Ep 1 + 2' })).toBeVisible();
+});
+
 it('brings back a removed entry', async () => {
   await signIn();
   await press('Speak, Japanese');

@@ -2,6 +2,7 @@ import type { Learner } from '../lib/account';
 import { api, backupUrl } from '../lib/api';
 import { useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
+import { AppSettings } from './apps';
 import { Button, Dialog } from './controls';
 import { LanguagePicker } from './LanguagePicker';
 import { Restore } from './Restore';
@@ -58,6 +59,7 @@ export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) =
           </div>
         ))}
       </section>
+      {window.ledgerDesktop?.companion && <AppSettings companion={window.ledgerDesktop.companion} />}
       <section>
         <h2>Look</h2>
         <div className="tabs" role="group" aria-label="Theme">

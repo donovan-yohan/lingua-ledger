@@ -1,8 +1,32 @@
+/** A picked app in use right now. `playing` is null for one that is only in front. */
+export interface AppActivity {
+  id: string;
+  name: string;
+  title: string;
+  artist: string;
+  playing: boolean | null;
+}
+
+/** Noticing practice in other apps. Missing where the computer has no way to. */
+export interface CompanionBridge {
+  /** Apps open now. Players only appear while they have something loaded. */
+  list: () => Promise<{ id: string; name: string }[]>;
+  /** The only apps to look at. Each look arrives as a `ledger-activity` event. */
+  watch: (ids: string[]) => void;
+  /** Show the small window without taking the keyboard. */
+  offer: () => void;
+  hide: () => void;
+  drag: () => void;
+  startsWithSystem: () => Promise<boolean>;
+  startWithSystem: (on: boolean) => Promise<boolean>;
+}
+
 /** What the desktop app adds. Everything else is the same website. */
 export interface DesktopBridge {
   openMini: () => void;
   showMain: () => void;
   openBrowser: (url: string) => void;
+  companion?: CompanionBridge;
 }
 
 declare global {

@@ -1,0 +1,12 @@
+{
+  "name": "lingua-ledger-app",
+  "private": true,
+  "version": "0.2.0",
+  "license": "MIT",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

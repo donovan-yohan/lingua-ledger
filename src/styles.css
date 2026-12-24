@@ -217,6 +217,11 @@ button.slip { cursor: pointer; }
 .mini .clock { font-size: 34px; line-height: 1.1; }
 .mini .button.primary { min-height: 44px; padding: 0 14px; font-size: 16px; box-shadow: 0 2px var(--press); }
 .mini.floating { min-height: 100dvh; background: var(--sheet); }
+.offer { display: grid; gap: 5px; }
+.offer input { flex: 1; min-width: 0; min-height: 38px; padding: 0 10px; font-weight: 700; text-overflow: ellipsis; }
+.app-list { display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.app-list button { display: grid; gap: 2px; min-height: 56px; padding: 8px 16px; border: 0; border-radius: 18px; background: var(--wash); text-align: left; cursor: pointer; }
+.app-list button:hover { background: var(--edge); }
 .mini.docked { position: fixed; right: 24px; bottom: 20px; z-index: 2; width: 312px; border-radius: 23px; }
 .with-dock { padding-bottom: 170px; }
 

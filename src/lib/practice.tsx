@@ -10,8 +10,11 @@ import { smoothly, useSmoothState } from './motion';
 export const LONG_STRETCH = 3 * 60 * 60 * 1000;
 
 export interface Practice {
+  userId: string;
   view: DocketView;
   now: number;
+  /** The time at this moment. `now` is the last one drawn, and can lag in a hidden window. */
+  clock: () => number;
   today: string;
   settings: Settings;
   /** Languages offered for new practice. */
@@ -23,7 +26,8 @@ export interface Practice {
   /** A stretch long enough to have been forgotten, until the learner answers. */
   forgotten: { entry: Entry; interval: Interval } | null;
   lastRemoved: Entry | null;
-  start: (activity: Activity, languageId: string) => void;
+  /** Returns the entry's id. A title already open today is picked up again instead of repeated. */
+  start: (activity: Activity, languageId: string, title?: string) => string;
   resume: (entry: Entry) => void;
   pause: () => void;
   edit: (entry: Entry, patch: Partial<EntryDetails>, minutes?: number) => void;
@@ -95,18 +99,26 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
   const forgotten = running && interval && since !== undefined && now - since > LONG_STRETCH ? { entry: running, interval } : null;
 
   const begin = useCallback(
-    (details: EntryDetails) =>
-      store.send({ type: 'start', entryId: newId(), intervalId: newId(), details }),
+    (details: EntryDetails) => {
+      const entryId = newId();
+      store.send({ type: 'start', entryId, intervalId: newId(), details });
+      return entryId;
+    },
     [store],
   );
 
   const value: Practice = {
-    view, now, today, settings, open, running, current, forgotten, lastRemoved, saveSettings,
+    userId, view, now, clock: store.now, today, settings, open, running, current, forgotten, lastRemoved, saveSettings,
     languages: settings.languages.filter((language) => language.active),
-    start: (activity, languageId) =>
-      begin({
-        activity, tags: [], title: '', note: '', link: '', day: studyDay(store.now()), languages: [{ id: languageId, weight: 1 }],
-      }),
+    start: (activity, languageId, title = '') => {
+      const day = studyDay(store.now());
+      const same = title && open.find((entry) =>
+        entry.title === title && entry.activity === activity && entry.day === day
+        && entry.languages.length === 1 && entry.languages[0].id === languageId);
+      if (!same) return begin({ activity, tags: [], title, note: '', link: '', day, languages: [{ id: languageId, weight: 1 }] });
+      store.send({ type: 'resume', entryId: same.id, intervalId: newId() });
+      return same.id;
+    },
     resume: (entry) => {
       const day = studyDay(store.now());
       if (entry.day === day) {

@@ -6,7 +6,7 @@ import { Icon, Spot } from './components/art';
 import { Button } from './components/controls';
 import { FocusPage } from './components/FocusPage';
 import { LookBackPage } from './components/LookBackPage';
-import { MiniTimer } from './components/MiniTimer';
+import { FloatingTimer, MiniTimer } from './components/MiniTimer';
 import { PracticePage } from './components/PracticePage';
 import { ReviewPage } from './components/ReviewPage';
 import { SettingsPage } from './components/SettingsPage';
@@ -156,7 +156,7 @@ const App = () => {
     >
       <PageTitle />
       <Routes location={location}>
-        <Route path="/mini" element={<MiniTimer floating />} />
+        <Route path="/mini" element={<FloatingTimer />} />
         <Route path="/focus" element={<FocusPage night={night} />} />
         <Route path="*" element={page} />
       </Routes>

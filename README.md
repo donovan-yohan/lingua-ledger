@@ -10,6 +10,7 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 - **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.
 - **Look back.** Input (listening, watching, reading, playing) and output (writing, speaking) on a calendar, by day, week or month, for one language or all of them.
 - **Mini timer.** A small window that floats over your other apps.
+- **Notices practice.** On Windows, pick the apps you learn with. The timer offers to start when one plays something, fills in the title, and pauses when it does.
 - **Works offline.** Changes wait on your device and are delivered once.
 
 ## Run it
@@ -31,17 +32,31 @@ While changing the code, run `npm run dev:server` and `npm run dev` in two termi
 
 One server, one SQLite file. See [hosting](docs/hosting.md) for Railway, any Docker host, Google sign-in and backups. Each installation has its own accounts and data.
 
-## Desktop app
+## Windows app
 
-The [desktop app](desktop) is the same site in its own window, with a mini timer that stays on top. It opens one installation, chosen when you build it:
+The [Windows app](app) is the same site with a floating timer that notices the apps you pick. It opens one installation, chosen when you build it. You need [Rust](https://rustup.rs) and, on Windows, the C++ build tools:
+
+```bash
+cd app
+npm ci
+LEDGER_URL=https://ledger.example.com npx tauri build
+```
+
+On a Mac, install `cargo-xwin`, LLVM, LLD and NSIS, then add `--runner cargo-xwin --target x86_64-pc-windows-msvc`. The installer lands in `bundle/nsis` under `app/target`.
+
+The app looks only at the apps you picked. Your list stays on that computer, and nothing reaches your ledger until you press **Start**.
+
+## Mac app
+
+The [Mac app](desktop) is the same site in its own window, with a mini timer that stays on top. It does not notice other apps yet.
 
 ```bash
 cd desktop
 npm ci
-LEDGER_URL=https://ledger.example.com npm run dist -- --mac --win
+LEDGER_URL=https://ledger.example.com npm run dist -- --mac
 ```
 
-Installers land in `desktop/release`. They are not code signed, so macOS and Windows will warn before opening a copy that was downloaded.
+Installers land in `desktop/release`. Neither app is code signed, so macOS and Windows warn before opening a downloaded copy.
 
 ## Moving from the first version
 
