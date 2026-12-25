@@ -8,7 +8,7 @@ import { Button, Dialog } from './controls';
 const LONGEST = 40;
 
 /** Save a new tag in these languages, and say which ids it has there. */
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export const useNewTag = () => {
   const { saveSettings } = usePractice();
   return async (languageIds: string[], name: string): Promise<string[]> => {

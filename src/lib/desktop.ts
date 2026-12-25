@@ -45,7 +45,6 @@ export interface DesktopBridge {
 declare global {
   interface Window {
     ledgerDesktop?: DesktopBridge;
-    documentPictureInPicture?: { requestWindow: (size: { width: number; height: number }) => Promise<Window> };
   }
 }
 
@@ -57,6 +56,7 @@ export const openMini = async (): Promise<boolean> => {
     window.ledgerDesktop.openMini();
     return true;
   }
+  // Not every browser has this, though TypeScript's own types say so.
   if (window.documentPictureInPicture) {
     try {
       const pip = await window.documentPictureInPicture.requestWindow(SIZE);
