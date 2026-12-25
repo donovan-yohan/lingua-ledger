@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Make sure a change learners would notice says so on the What's new page.
+#   scripts/changelog-check <base>   compare this branch with <base>, such as origin/main
+#   PR_BODY                          a line "Changelog: none, <why>" skips it
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+base="$(git merge-base "${1:?Give the branch or commit to compare with.}" HEAD)"
+log=src/lib/changelog.ts
+
+changed="$(git diff --name-only "$base" HEAD -- src server shared app public index.html ":!$log" ':!app/Cargo.lock' ':!app/package-lock.json')"
+if [ -z "$changed" ]; then
+  echo "Nothing here reaches learners."
+  exit 0
+fi
+if grep -qiE '^changelog: none, *[^[:space:]<]' <<<"${PR_BODY:-}"; then
+  echo "Skipped: the pull request says why learners will not notice."
+  exit 0
+fi
+
+version="$(sed -n "s/^ *version: '\(.*\)',$/\1/p" "$log" | head -1)"
+if git diff --quiet "$base" HEAD -- "$log"; then
+  echo "Say what changed at the top of $log, or put \"Changelog: none, <why>\" in the pull request." >&2
+  sed 's/^/  /' <<<"$changed" >&2
+  exit 1
+fi
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null && ! git merge-base --is-ancestor HEAD "v$version"; then
+  echo "$version is already out. Start the next version at the top of $log." >&2
+  exit 1
+fi
+echo "What's new has this under $version."

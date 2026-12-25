@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Learner } from '../lib/account';
 import { api, backupUrl } from '../lib/api';
+import { RELEASES } from '../lib/changelog';
 import { useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { AppSettings } from './apps';
@@ -81,6 +82,11 @@ export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) =
       <section>
         <h2>Your devices</h2>
         <Link className="button soft" to="/download">Get the app</Link>
+      </section>
+      <section>
+        <h2>What's new</h2>
+        <p className="sub">Version {RELEASES[0].version}</p>
+        <Link className="button soft" to="/whats-new">See what changed</Link>
       </section>
       <section>
         <h2>Your data</h2>

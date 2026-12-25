@@ -404,6 +404,16 @@ const day = async (): Promise<void> => {
   await click('Close');
   await size(1280, 800);
 
+  part("What's new");
+  await go('/settings');
+  await click('See what changed', 'link');
+  await says('it says what changed', 'December 25, 2026');
+  await fits("What's new");
+  await shot('12-whats-new');
+  await size(390, 844);
+  await fits("What's new on a phone");
+  await shot('12-phone-whats-new');
+
   part('Getting the app');
   writeFileSync(join(work, 'downloads', 'Lingua-Ledger-Setup.exe'), 'x');
   writeFileSync(join(work, 'downloads', 'Lingua-Ledger.dmg'), 'x');

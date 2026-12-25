@@ -100,7 +100,6 @@ class Timer : Service() {
     fun show(next: JSONObject?) = main.post {
         clock = next
         since = System.currentTimeMillis() - (next?.optLong("seconds") ?: 0) * 1000
-        if (next != null) withdraw()
         display()
         if (next == null) rest()
     }.let { }

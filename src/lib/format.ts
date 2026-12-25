@@ -44,6 +44,7 @@ export const brief = (seconds: number): string => {
 const noon = (day: string): Date => new Date(`${day}T12:00:00`);
 export const longDay = (day: string): string =>
   noon(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+export const longDate = (day: string): string => noon(day).toLocaleDateString(undefined, { dateStyle: 'long' });
 export const shortDay = (day: string): string => noon(day).toLocaleDateString(undefined, { weekday: 'short' });
 export const monthName = (day: string): string => noon(day).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 export const hourName = (hour: number): string =>
