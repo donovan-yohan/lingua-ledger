@@ -124,6 +124,19 @@ it('lets a second device pause the clock the first one started', async () => {
   expect(totals(laptop)).toEqual({ book: 7 });
 });
 
+it('knows which device a stretch was started on, on every page there', async () => {
+  const storage = memoryStorage();
+  const window = device(storage);
+  const small = device(storage);
+  const phone = device();
+  window.send(begin('book', 0));
+  await window.sync();
+  await phone.sync();
+  expect([window, small, phone].map((store) => store.startedHere('book-1'))).toEqual([true, true, undefined]);
+  phone.send(pause(5), { type: 'resume', entryId: 'book', intervalId: 'book-2', at: at(6) });
+  expect([window, small, phone].map((store) => store.startedHere('book-2'))).toEqual([false, false, true]);
+});
+
 it('reports a refused change and keeps the rest', async () => {
   const store = device();
   store.send(begin('book', 0), { type: 'resume', entryId: 'gone', intervalId: 'x', at: at(3) }, pause(5));

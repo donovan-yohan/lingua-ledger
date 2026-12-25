@@ -27,7 +27,7 @@ body {
 }
 /* Shared characters are drawn differently in Chinese and Japanese. */
 :lang(cmn), :lang(zh) { font-family: 'Quicksand Variable', 'Chiron GoRound TC Variable', 'Yuanti SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif; }
-h1, h2, p, ul { margin: 0; padding: 0; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ::placeholder { color: var(--soft); opacity: 1; }
 ul { list-style: none; }
 h1, .brand { font-weight: 700; letter-spacing: -0.02em; }
@@ -246,6 +246,8 @@ button.slip { cursor: pointer; }
 .systems p { grid-column: 1; }
 .chips { display: flex; justify-content: center; gap: 8px; }
 .settings .chips { justify-content: start; }
+.news h3 { font-size: 16px; }
+.news ul { display: grid; gap: 8px; max-width: 60ch; padding-left: 20px; list-style: disc; }
 
 /* Small timer */
 .mini { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 5px; padding: 8px 14px 12px; }

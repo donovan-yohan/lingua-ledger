@@ -28,7 +28,8 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   /** The title a link gave. Only that or an empty one gives way to another link's, never the learner's own words. */
   const given = useRef('');
   useEffect(() => {
-    if (!isLink(link) || link === entry?.link) return;
+    // A link saved without a connection is still waiting for its title.
+    if (!isLink(link) || (link === entry?.link && entry.title)) return;
     let wanted = true;
     // Someone typing an address would otherwise be looked up letter by letter.
     const timer = window.setTimeout(() => {
@@ -49,7 +50,7 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
       window.clearTimeout(timer);
       setLooking(false);
     };
-  }, [link, entry?.link]);
+  }, [link, entry?.link, entry?.title]);
   const [note, setNote] = useState(entry?.note ?? '');
   const [shares, setShares] = useState<Record<string, string>>(() =>
     entry
@@ -112,8 +113,11 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
             onChange={(event) => setTitle(event.target.value)}
             onPaste={(event) => {
               const pasted = event.clipboardData.getData('text');
-              if (!isLink(pasted) || title.trim()) return;
+              const { selectionStart, selectionEnd } = event.currentTarget;
+              const kept = title.slice(0, selectionStart ?? 0) + title.slice(selectionEnd ?? 0);
+              if (!isLink(pasted) || kept.trim()) return;
               event.preventDefault();
+              setTitle('');
               setLink(pasted.trim());
             }}
           />

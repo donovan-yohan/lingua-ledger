@@ -1,0 +1,49 @@
+export interface Release {
+  version: string;
+  /** The day it went out. */
+  date: string;
+  added: string[];
+  fixed: string[];
+}
+
+/** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
+export const RELEASES: Release[] = [
+  {
+    version: '0.5.0',
+    date: '2026-12-25',
+    added: [
+      'Set goals for your practice time: daily, weekly, monthly or between two dates. Count all your practice, or choose a language, an activity or a tag.',
+      'Pin a goal to keep it on your Practice page. Your first one is pinned for you. When you pause or switch in the main window after at least a minute, you see how far it moved.',
+      'Look back can show only the activities and tags you pick, with the time you saved for each.',
+      'When you add or edit practice, paste a YouTube link into an empty name to fill in the video\'s title. Some links to anime episodes work too.',
+    ],
+    fixed: [],
+  },
+  {
+    version: '0.4.0',
+    date: '2026-12-25',
+    added: [
+      'Settings has a What\'s new page, so you can see what changed in each version.',
+    ],
+    fixed: [
+      'On Windows and Android, opening a second app you picked now asks straight away if you want to start a timer. Before, it sometimes never asked. If you press Start, the first timer stops at the moment you left its app, and you can still resume it.',
+      'If you miss the question, it asks again the next time you open the app. Press Not now to keep it quiet until you have been away from that app for 5 minutes.',
+      'On Android, it now waits until notifications are allowed before it asks.',
+      'If a timer paused itself, you can press Resume before you go back to the app. It keeps running, and pauses again only if you do not go back.',
+      'If you pick up a timer on another device, the first device no longer pauses it.',
+      'On Windows, clicking the question to type a title no longer makes it disappear.',
+    ],
+  },
+  {
+    version: '0.3.0',
+    date: '2026-12-24',
+    added: [
+      'There is an Android app. You can pause, resume and finish your timer from your notifications.',
+      'On Android, pick the apps you learn with in Settings. Opening one asks if you want to start a timer, and the timer pauses after you leave.',
+      'There is a new Mac app, and it is a much smaller download. Its mini timer floats over full screen apps.',
+      'After your first visit, Lingua Ledger opens without internet. Your changes are kept on your device and sent when you are back online.',
+      'The Windows, Mac and Android apps tell you when there is a new version, and can install it for you.',
+    ],
+    fixed: [],
+  },
+];

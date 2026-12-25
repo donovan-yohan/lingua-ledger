@@ -34,9 +34,11 @@ export const spanOf = ({ every, from, to }: Goal, today: string, weekStartsOn: 0
 /** Time that counts towards a goal, saved or not, so it moves as soon as the clock does. */
 export const goalSeconds = (goal: Goal, entries: readonly Entry[], today: string, weekStartsOn: 0 | 1, now: number): number => {
   const { from, to } = spanOf(goal, today, weekStartsOn);
-  return entries
+  const seconds = entries
     .filter((entry) => entry.status !== 'removed' && entry.day >= from && entry.day <= to && isOfKind(entry, goal.kind))
     .reduce((sum, entry) => sum + creditedSeconds(entry, goal.language, now), 0);
+  // Shares of an entry can add up to a hair under the whole.
+  return Math.round(seconds * 1000) / 1000;
 };
 
 const daysBetween = (from: string, to: string): number =>

@@ -176,7 +176,7 @@ const Filters = ({ saved, shown, language, only, onChange }: {
             key={kind} type="button" className={`chip ${kind.startsWith('tag:') ? 'tag' : directionOf(kind as Activity)}`} aria-pressed={on}
             onClick={() => onChange(on ? only.filter((other) => other !== kind) : [...only, kind])}
           >
-            {kindName(kind, settings)} {time > 0 && <small>{brief(time)}</small>}
+            {kindName(kind, settings, language)} {time > 0 && <small>{brief(time)}</small>}
           </button>
         );
       })}

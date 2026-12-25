@@ -45,7 +45,7 @@ npx tauri signer generate -w ~/ledger.key   # once
 LEDGER_URL=https://ledger.example.com TAURI_SIGNING_PRIVATE_KEY=~/ledger.key ./release
 ```
 
-Keep that key safe and out of the repository. Installed apps accept only updates signed with it. Raise `version` in `app/Cargo.toml` for each release, then [put the files on your server](docs/hosting.md#apps).
+Keep that key safe and out of the repository. Installed apps accept only updates signed with it. Give each release [its own version](AGENTS.md#releases), then [put the files on your server](docs/hosting.md#apps).
 
 The apps are not signed with an Apple or Microsoft certificate, so both systems warn the first time.
 

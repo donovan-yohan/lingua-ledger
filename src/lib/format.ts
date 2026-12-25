@@ -19,11 +19,12 @@ export const tagNames = ({ tags, languages }: Pick<Entry, 'tags' | 'languages'>,
   return [...new Set(names.values())].join(', ');
 };
 
-/** Kanji, Listening, Input. Empty for everything. */
-export const kindName = (kind: Kind, settings: Settings): string => {
+/** Kanji, Listening, Input. Empty for everything. One tag can go by different names in different languages. */
+export const kindName = (kind: Kind, settings: Settings, language = 'all'): string => {
   if (kind === 'all') return '';
   if (!kind.startsWith('tag:')) return kind[0].toUpperCase() + kind.slice(1);
-  return settings.languages.flatMap((language) => language.tags).find((tag) => `tag:${tag.id}` === kind)?.name ?? 'Tag';
+  const own = settings.languages.filter(({ id }) => id === language);
+  return [...own, ...settings.languages].flatMap(({ tags }) => tags).find((tag) => `tag:${tag.id}` === kind)?.name ?? 'Tag';
 };
 
 export const entryName = (entry: Pick<Entry, 'title' | 'activity'>): string => entry.title || activityName(entry.activity);
@@ -52,6 +53,7 @@ export const brief = (seconds: number): string => {
 const noon = (day: string): Date => new Date(`${day}T12:00:00`);
 export const longDay = (day: string): string =>
   noon(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+export const longDate = (day: string): string => noon(day).toLocaleDateString(undefined, { dateStyle: 'long' });
 export const shortDay = (day: string): string => noon(day).toLocaleDateString(undefined, { weekday: 'short' });
 export const monthName = (day: string): string => noon(day).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 export const hourName = (hour: number): string =>
@@ -71,7 +73,7 @@ export const languageNames = (entry: Entry, settings: Settings): string =>
 
 /** Japanese · Listening, or All practice. */
 export const goalName = ({ language, kind }: Goal, settings: Settings): string =>
-  [settings.languages.find(({ id }) => id === language)?.name, kindName(kind, settings)].filter(Boolean).join(' · ') || 'All practice';
+  [settings.languages.find(({ id }) => id === language)?.name, kindName(kind, settings, language)].filter(Boolean).join(' · ') || 'All practice';
 
 const shortDate = (day: string): string => noon(day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 /** What a goal's time is measured over. */

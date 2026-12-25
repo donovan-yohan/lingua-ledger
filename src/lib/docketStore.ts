@@ -25,6 +25,8 @@ export interface DocketStore {
   /** Give `at` only for something that happened earlier than now. */
   send: (...changes: Change[]) => void;
   dismissRefusal: () => void;
+  /** Whether this device was the one to start that stretch. Undefined if it has never noted starting any. */
+  startedHere: (intervalId: string) => boolean | undefined;
   /** Server-corrected time in epoch milliseconds. */
   now: () => number;
   /** Resolves once everything queued has been delivered or delivery has failed. */
@@ -66,6 +68,7 @@ export const createDocketStore = ({
 }: DocketStoreOptions): DocketStore => {
   const queueKey = `ledger:${userId}:queue`;
   const docketKey = `ledger:${userId}:docket`;
+  const startedKey = `ledger:${userId}:started`;
   const read = <Value>(key: string, fallback: Value): Value => {
     try {
       return (JSON.parse(storage.getItem(key) ?? 'null') as Value | null) ?? fallback;
@@ -90,6 +93,7 @@ export const createDocketStore = ({
   let stored = true;
   let sync: SyncState = queue.length > 0 ? 'saving' : 'synced';
   let refusal: string | null = null;
+  let lastStarted: string | null = null;
   const listeners = new Set<() => void>();
   const now = (): number => clock() + offset;
 
@@ -193,6 +197,15 @@ export const createDocketStore = ({
         entries = optimistic(entries, [op]);
         return { key: crypto.randomUUID(), op };
       });
+      const started = changes.findLast((change) => change.type === 'start' || change.type === 'resume');
+      if (started) {
+        lastStarted = started.intervalId;
+        try {
+          storage.setItem(startedKey, JSON.stringify(lastStarted));
+        } catch {
+          // Only the other pages on this device miss it.
+        }
+      }
       saveQueue((queued) => [...queued, ...added]);
       sync = 'saving';
       publish();
@@ -201,6 +214,10 @@ export const createDocketStore = ({
     dismissRefusal: () => {
       refusal = null;
       publish();
+    },
+    startedHere: (intervalId) => {
+      const kept = read<string | null>(startedKey, null) ?? lastStarted;
+      return kept === null ? undefined : intervalId === kept || intervalId === lastStarted;
     },
     now,
     sync: syncNow,

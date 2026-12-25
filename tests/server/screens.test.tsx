@@ -229,7 +229,7 @@ it('offers to time a picked app, with its title, and pauses when the video does'
 
   open('/mini');
   await screen.findByText('Nothing on the go.');
-  expect(watching).toEqual(['media:tube']);
+  await waitFor(() => expect(watching).toEqual(['media:tube']));
   await playing(true);
   expect(bridge.offer).toHaveBeenCalledTimes(1);
   const title = await screen.findByRole('textbox', { name: 'Title' });
@@ -247,6 +247,181 @@ it('offers to time a picked app, with its title, and pauses when the video does'
   expect(document.querySelector('.clock .spoken')?.textContent).toMatch(/^(0:)?(10:0\d|09:5\d)$/);
   await playing(true);
   expect(await screen.findByRole('button', { name: 'Pause 違国日記 Ep 1 + 2' })).toBeVisible();
+});
+
+it('moves from one picked app to another, stopping the first where it was left', async () => {
+  let watching: string[] = [];
+  vi.stubGlobal('ledgerDesktop', {
+    openMini: vi.fn(), hideMini: vi.fn(), dragMini: vi.fn(), showMain: vi.fn(), openBrowser: vi.fn(),
+    companion: {
+      offer: vi.fn(),
+      watch: (ids: string[]) => { watching = ids; },
+      list: () => Promise.resolve([{ id: 'app:cards', name: 'Cards' }, { id: 'app:words', name: 'Words' }]),
+      startsWithSystem: () => Promise.resolve(false),
+      startWithSystem: (on: boolean) => Promise.resolve(on),
+    },
+  });
+  const using = (name?: string) => act(async () => {
+    window.dispatchEvent(new CustomEvent('ledger-activity', {
+      detail: name ? [{ id: `app:${name.toLowerCase()}`, name, title: '', artist: '', playing: null }] : [],
+    }));
+    await Promise.resolve();
+  });
+  const view = await signIn();
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  for (const name of ['Cards', 'Words']) {
+    await press('Add an app');
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+    await press('Done');
+    expect(await screen.findByRole('button', { name: `Edit app ${name}` })).toBeVisible();
+  }
+  view.unmount();
+
+  open('/mini');
+  await screen.findByText('Nothing on the go.');
+  await waitFor(() => expect(watching).toHaveLength(2));
+  await using('Cards');
+  await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'First');
+  await press('Start');
+  await at('08:10:00');
+  await using('Cards');
+  await using();
+  await at('08:10:40');
+  await using('Words');
+  await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Second');
+  await press('Start');
+  expect(await screen.findByRole('button', { name: 'Pause Second' })).toBeVisible();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Switch to' }), 'First');
+  expect(await screen.findByRole('button', { name: 'Pause First' })).toBeVisible();
+  // Ten minutes in the first app. The time between the two belongs to neither.
+  expect(document.querySelector('.clock .spoken')?.textContent).toMatch(/^(0:)?(10:0\d|09:5\d)$/);
+});
+
+/** The small window beside two picked apps, and a second device on the same account. */
+const beside = async () => {
+  let watching: string[] = [];
+  vi.stubGlobal('ledgerDesktop', {
+    openMini: vi.fn(), hideMini: vi.fn(), dragMini: vi.fn(), showMain: vi.fn(), openBrowser: vi.fn(),
+    companion: {
+      offer: vi.fn(),
+      watch: (ids: string[]) => { watching = ids; },
+      list: () => Promise.resolve([{ id: 'app:cards', name: 'Cards' }, { id: 'media:tube', name: 'Tube' }]),
+      startsWithSystem: () => Promise.resolve(false),
+      startWithSystem: (on: boolean) => Promise.resolve(on),
+    },
+  });
+  const view = await signIn();
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  for (const name of ['Cards', 'Tube']) {
+    await press('Add an app');
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+    await press('Done');
+    await screen.findByRole('button', { name: `Edit app ${name}` });
+  }
+  view.unmount();
+  const mini = open('/mini');
+  await waitFor(() => expect(watching).toHaveLength(2));
+  const docket = async () => (await (await fetch('/api/docket')).json()) as Docket;
+  return {
+    mini,
+    /** What the computer reports: Cards in front, Tube playing or paused, or nothing picked. */
+    see: (what?: 'cards' | 'playing' | 'paused') => act(async () => {
+      const cards = { id: 'app:cards', name: 'Cards', title: '', artist: '', playing: null };
+      const tube = { id: 'media:tube', name: 'Tube', title: 'Clip', artist: '', playing: what === 'playing' };
+      window.dispatchEvent(new CustomEvent('ledger-activity', { detail: what ? [what === 'cards' ? cards : tube] : [] }));
+      await Promise.resolve();
+    }),
+    taps: async () => (await docket()).entries.flatMap((entry) => entry.taps),
+    resumeOnPhone: async () => {
+      const { entries } = await docket();
+      const reply = await fetch('/api/docket', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ops: [{ type: 'resume', entryId: entries[0].id, intervalId: 'phone', at: Date.now(), stops: [] }] }),
+      });
+      expect(reply.ok).toBe(true);
+    },
+    hear: () => act(() => vi.advanceTimersByTimeAsync(5000)),
+  };
+};
+
+it('leaves a timer alone once another device has picked it up', async () => {
+  const { see, taps, resumeOnPhone, hear } = await beside();
+  await see('cards');
+  const title = await screen.findByRole('textbox', { name: 'Title' });
+  await user.type(title, 'Deck');
+  // The question is in front now, so the app is not. That is answering, not leaving.
+  await see();
+  expect(title).toHaveValue('Deck');
+  await press('Start');
+  await see('cards');
+  await press('Pause Deck');
+  await see();
+  await waitFor(async () => expect((await taps())[0]?.stoppedAt).toEqual(expect.any(Number)));
+
+  // Asleep here, while the phone carries on for an hour.
+  await resumeOnPhone();
+  await at('09:10:00');
+  await hear();
+  await screen.findByRole('button', { name: 'Pause Deck' });
+  for (const minute of ['10', '11', '12', '13']) {
+    await at(`09:${minute}:30`);
+    await see();
+  }
+  expect((await taps()).find((tap) => tap.id === 'phone')?.stoppedAt).toBeNull();
+});
+
+it('keeps time from another device when Start is pressed just as it arrives', async () => {
+  const { see, taps, resumeOnPhone, hear } = await beside();
+  await see('cards');
+  await screen.findByRole('textbox', { name: 'Title' });
+  await press('Start');
+  await see('cards');
+  for (const time of ['00:30', '01:00', '01:30', '02:00', '02:30', '03:00']) {
+    await at(`08:${time}`);
+    await see();
+  }
+  await screen.findByRole('button', { name: /^Resume/ });
+  await waitFor(async () => expect((await taps())[0]?.stoppedAt).toEqual(expect.any(Number)));
+  await resumeOnPhone();
+  await at('09:05:00');
+  await see('playing');
+  await see('playing');
+  await screen.findByRole('button', { name: 'Start' });
+  await hear();
+  await press('Start');
+  await hear();
+  const phone = (await taps()).find((tap) => tap.id === 'phone');
+  expect(phone!.stoppedAt! - phone!.startedAt).toBeGreaterThan(59 * 60_000);
+});
+
+it('still pauses a timer that was running when the site was updated', async () => {
+  const { mini, see, taps } = await beside();
+  await see('cards');
+  await screen.findByRole('textbox', { name: 'Title' });
+  await press('Start');
+  await see('cards');
+  mini.unmount();
+  // The version before this one did not note where a timer was started.
+  for (const key of Object.keys(localStorage)) if (key.endsWith(':started')) localStorage.removeItem(key);
+  open('/mini');
+  await screen.findByRole('button', { name: /^Pause/ });
+  await at('16:00:00');
+  await see();
+  await waitFor(async () => {
+    const [tap] = await taps();
+    expect(tap.stoppedAt).not.toBeNull();
+    expect(tap.stoppedAt! - tap.startedAt).toBeLessThan(60_000);
+  });
+});
+
+it('keeps the question while they answer it, even if they pause the video', async () => {
+  const { see } = await beside();
+  await see('playing');
+  const title = await screen.findByRole('textbox', { name: 'Title' });
+  await user.type(title, ' two');
+  await see('paused');
+  expect(title).toHaveValue('Clip two');
+  expect(title).toBeVisible();
 });
 
 it('brings back a removed entry', async () => {
@@ -381,4 +556,28 @@ it('names a pasted link, but never over a name someone typed', async () => {
   await user.type(screen.getByLabelText('Link'), 'https://youtu.be/xyz-DEF_456');
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(title()).toHaveValue('My own name');
+});
+
+it('names a link pasted over an old name, or saved while offline', async () => {
+  await signIn();
+  await press('Add time');
+  const title = () => screen.getByLabelText<HTMLInputElement>('What was it?');
+  await user.type(title(), 'Old name');
+  await user.tripleClick(title());
+  await user.paste('https://youtu.be/abc-DEF_123');
+  await waitFor(() => expect(title()).toHaveValue('日本語の会話'));
+  await press('Close');
+
+  await press('Add time');
+  network = 'down';
+  await user.type(screen.getByLabelText('Minutes'), '10');
+  await user.click(title());
+  await user.paste('https://youtu.be/abc-DEF_123');
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(title()).toHaveValue('');
+  await press('Done');
+  network = 'up';
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  await press(/^Edit /);
+  await waitFor(() => expect(title()).toHaveValue('日本語の会話'));
 });

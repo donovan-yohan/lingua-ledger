@@ -37,6 +37,7 @@ it('gives nothing rather than a guess', async () => {
   expect(await aboutLink(link, services([frieren], 429))).toBeNull();
   expect(await aboutLink(link, async () => { throw new TypeError('down'); })).toBeNull();
   expect(await aboutLink('not a link', services())).toBeNull();
+  expect(await aboutLink(`${link}?x=${'a'.repeat(2000)}`, services())).toBeNull();
 });
 
 it('never opens the address it was given', async () => {

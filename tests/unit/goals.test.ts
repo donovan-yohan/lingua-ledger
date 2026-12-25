@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { newEntry, type Entry } from '../../shared/docket.ts';
 import { goalSeconds, isKind, paceOf, stepFor, type Goal } from '../../shared/goals.ts';
 import { deleteGoal, mergeSettings, putGoal, type Settings } from '../../shared/settings.ts';
+import { goalName } from '../../src/lib/format.ts';
+import { readUnsent, unsentKey } from '../../src/lib/unsentSettings.ts';
 
 // vite.config pins TZ to America/Toronto. This is a Tuesday.
 const DAY = '2026-12-22';
@@ -27,6 +29,18 @@ describe('what counts towards a goal', () => {
     expect([minutes(goal({ language: 'ja' }), all), minutes(goal({ language: 'cmn' }), all)]).toEqual([40, 10]);
   });
 
+  it('reaches a goal in one of two languages, to the second', () => {
+    const parts = [20, 113, 47].map((long, index) => {
+      const from = time(`09:0${index * 3}`);
+      return entry(`part-${index}`, from, from + long * 1000, { languages: [{ id: 'ja', weight: 1 }, { id: 'cmn', weight: 2 }] });
+    });
+    expect(minutes(goal({ language: 'ja' }), parts)).toBe(1);
+  });
+  it('is called what its own language calls the tag', () => {
+    const tagged = (id: string, name: string) => ({ id, name: id, nativeName: '', color: '#c0564a', active: true, tags: [{ id: 'vocab', name }] });
+    const settings: Settings = { theme: 'auto', weekStartsOn: 1, goals: [], pinnedGoal: null, languages: [tagged('ja', 'Vocab'), tagged('cmn', 'HSK words')] };
+    expect(['cmn', 'ja', 'all'].map((language) => goalName(goal({ language, kind: 'tag:vocab' }), settings))).toEqual(['cmn · HSK words', 'ja · Vocab', 'Vocab']);
+  });
   it('goes by day, week, month and dates', () => {
     expect(minutes(goal({ every: 'week' }), all)).toBe(50);
     expect(minutes(goal({ every: 'week' }), all, DAY, 0)).toBe(110);
@@ -84,6 +98,17 @@ describe('goals on two devices', () => {
   it('keeps one made on each', () => {
     const merged = mergeSettings(one, putGoal(one, goal({ id: 'mine' })), putGoal(one, goal({ id: 'theirs' })));
     expect(merged.goals.map(({ id }) => id).sort()).toEqual(['mine', 'one', 'theirs']);
+  });
+  it('stays deleted when the other device changed something else, but not over a newer change to it', () => {
+    const elsewhere: Settings = { ...one, theme: 'dark' };
+    expect(mergeSettings(one, deleteGoal(one, 'one'), elsewhere)).toEqual({ ...start, theme: 'dark' });
+    const longer = putGoal(one, goal({ id: 'one', minutes: 90 }));
+    expect(mergeSettings(one, deleteGoal(one, 'one'), longer).goals.map(({ minutes: long }) => long)).toEqual([90]);
+  });
+  it('keeps goals when an older version left them out of a change it had waiting', () => {
+    const { goals: _goals, pinnedGoal: _pinned, ...older } = { ...one, theme: 'dark' as const };
+    localStorage.setItem(unsentKey('ana'), JSON.stringify({ revision: 2, base: one, settings: older }));
+    expect(readUnsent('ana')?.settings).toEqual({ ...one, theme: 'dark' });
   });
   it('does not pin a goal the other deleted', () => {
     const two = { ...putGoal(one, goal({ id: 'two' })) };

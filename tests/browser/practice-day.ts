@@ -259,6 +259,8 @@ const day = async (): Promise<void> => {
   await near('undo brings it all back', 'reading', 15);
 
   part('Forgetting to stop');
+  // The answer is given in whole minutes, so begin on one. Otherwise a slow run rounds the half hour down.
+  await later((60_000 - (Date.now() % 60_000)) / 60_000);
   await click('Japanese');
   await click('Write, Japanese');
   const began = new Date(Date.now() + 30 * 60_000);
@@ -481,6 +483,16 @@ const day = async (): Promise<void> => {
   await shot('11-phone-add-time');
   await click('Close');
   await size(1280, 800);
+
+  part("What's new");
+  await go('/settings');
+  await click('See what changed', 'link');
+  await says('it says what changed', 'December 25, 2026');
+  await fits("What's new");
+  await shot('12-whats-new');
+  await size(390, 844);
+  await fits("What's new on a phone");
+  await shot('12-phone-whats-new');
 
   part('Getting the app');
   writeFileSync(join(work, 'downloads', 'Lingua-Ledger-Setup.exe'), 'x');

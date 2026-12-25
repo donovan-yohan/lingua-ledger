@@ -41,6 +41,8 @@ export interface Practice {
   saveDay: (entries: Entry[]) => void;
   stillGoing: () => void;
   stoppedAt: (at: number) => void;
+  /** Whether this device was the one to start that stretch. Undefined if it has never noted starting any. */
+  startedHere: (intervalId: string) => boolean | undefined;
   syncNow: () => void;
   dismissRefusal: () => void;
   /** Resolves with what was saved. Needs a connection. */
@@ -186,6 +188,7 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
     stoppedAt: (at) => {
       if (interval) store.send({ type: 'pause', at });
     },
+    startedHere: store.startedHere,
     syncNow: () => void store.sync(),
     dismissRefusal: store.dismissRefusal,
   };

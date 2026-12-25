@@ -72,7 +72,9 @@ export const mergeSettings = (base: Settings | null, mine: Settings, theirs: Set
       return { id: otherTag.id, name: newer(oldTag?.name, ownTag.name, otherTag.name), ...(removed ? { removed } : {}) };
     }),
   }));
-  const goals = mergeList(base.goals, mine.goals, theirs.goals, newer);
+  // Deleted here, and not changed there since.
+  const deleted = base.goals.filter((goal) => !mine.goals.some(({ id }) => id === goal.id));
+  const goals = mergeList(base.goals, mine.goals, theirs.goals.filter((goal) => !deleted.some((old) => same(old, goal))), newer);
   const pinned = newer(base.pinnedGoal, mine.pinnedGoal, theirs.pinnedGoal);
   return {
     // Each side may have turned off the other's last language.

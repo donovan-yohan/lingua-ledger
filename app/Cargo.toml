@@ -1,6 +1,6 @@
 [package]
 name = "lingua-ledger"
-version = "0.3.0"
+version = "0.5.0"
 edition = "2024"
 license = "MIT"
 description = "Lingua Ledger, with a floating timer that notices the apps you practice in."

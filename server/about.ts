@@ -3,6 +3,7 @@ import { z } from 'zod';
 /** Long enough for a slow answer, short enough that nobody is still waiting for it. */
 const PATIENCE = 5000;
 const LONGEST = 200;
+const LONGEST_LINK = 2000;
 
 /**
  * Only these two services are ever asked, and never the pasted address itself.
@@ -52,6 +53,7 @@ const answer = async <Value>(schema: z.ZodType<Value>, asking: Promise<Response>
 
 /** What a link is called, or null when nothing trustworthy says. Never an error: a title is only a convenience. */
 export const aboutLink = async (address: string, request: typeof fetch = fetch): Promise<string | null> => {
+  if (address.length > LONGEST_LINK) return null;
   const link = URL.parse(address);
   if (!link || !/^https?:$/.test(link.protocol)) return null;
   const signal = AbortSignal.timeout(PATIENCE);

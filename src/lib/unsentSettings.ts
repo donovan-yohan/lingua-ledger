@@ -23,8 +23,11 @@ const unstored = new Map<string, Unsent>();
 export const readUnsent = (userId: string): Unsent | null => {
   try {
     const kept = unstored.get(userId) ?? (JSON.parse(localStorage.getItem(unsentKey(userId)) ?? 'null') as Unsent | null);
-    // It may have been written before an update added something to settings.
-    return kept && { ...kept, base: kept.base && upToDate(kept.base), settings: upToDate(kept.settings) };
+    if (!kept) return null;
+    // It may have been written before an update added something to settings. A version without goals never meant to delete them.
+    const base = kept.base && upToDate(kept.base);
+    const goals = base && { goals: base.goals, pinnedGoal: base.pinnedGoal };
+    return { ...kept, base, settings: upToDate({ ...goals, ...kept.settings }) };
   } catch {
     return null;
   }

@@ -14,6 +14,7 @@ import { ReviewPage } from './components/ReviewPage';
 import { SettingsPage } from './components/SettingsPage';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome';
+import { WhatsNewPage } from './components/WhatsNewPage';
 import { useAccount } from './lib/account';
 import { clock, entryName } from './lib/format';
 import { smoothly, travels } from './lib/motion';
@@ -132,6 +133,7 @@ const App = () => {
     );
   }
 
+  const docked = /^\/(look-back|settings|goals|whats-new)/.test(location.pathname);
   const page = (
     <>
       <header className="bar">
@@ -142,7 +144,7 @@ const App = () => {
         </nav>
         <NavLink to="/settings" className="button round" aria-label="Settings" title="Settings"><Icon name="gear" /></NavLink>
       </header>
-      <main className={/^\/(look-back|settings|goals)/.test(location.pathname) ? 'with-dock' : ''}>
+      <main className={docked ? 'with-dock' : ''}>
         <Routes>
           <Route path="/" element={<PracticePage night={night} />} />
           <Route path="/review/:day" element={<ReviewPage />} />
@@ -152,10 +154,11 @@ const App = () => {
             element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} />}
           />
           <Route path="/goals" element={<GoalsPage />} />
+          <Route path="/whats-new" element={<WhatsNewPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      {/^\/(look-back|settings|goals)/.test(location.pathname) && <MiniTimer />}
+      {docked && <MiniTimer />}
     </>
   );
 
