@@ -17,7 +17,9 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   network = 'up';
-  const server = createApp({ db: openDatabase(':memory:'), origin: ORIGIN, devLogin: true });
+  const server = createApp({
+    db: openDatabase(':memory:'), origin: ORIGIN, devLogin: true, fetch: async () => Response.json({ title: '日本語の会話' }),
+  });
   let cookie = '';
   vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
     if (network === 'down') throw new TypeError('Failed to fetch');
@@ -313,4 +315,70 @@ it('takes practice that was never timed, on a day already gone', async () => {
   await press('Save day');
   expect(await screen.findByRole('heading', { name: /^Monday/ })).toBeVisible();
   expect(split('Input')).toBe('Input 25 min');
+});
+
+it('fills the pinned goal when a stretch ends, and says so', async () => {
+  await signIn();
+  await user.click(screen.getByRole('link', { name: 'Set a goal' }));
+  await press('New goal');
+  await press('Daily');
+  await user.type(screen.getByLabelText('Hours'), '1');
+  await user.selectOptions(screen.getByLabelText('What counts'), 'Input');
+  await press('Done');
+  expect(await screen.findByText('Japanese · Input')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Pin Japanese · Input', pressed: true })).toBeVisible();
+  await user.click(screen.getByRole('link', { name: 'Practice' }));
+  await press('Listen, Japanese');
+  await at('08:20:00');
+  await press('Pause Listening');
+  expect(await screen.findByText('+20 min')).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(7000));
+  expect(screen.queryByText('+20 min')).toBeNull();
+  expect(screen.getByText('20 min of 1 h')).toBeVisible();
+  // Switching ends a stretch too, and this one gets there.
+  await press('Resume Listening');
+  await at('09:05:00');
+  await press('Write, Japanese');
+  expect(await screen.findByText(/^Goal reached!/)).toBeVisible();
+});
+
+it('folds away what a filter leaves out, and brings it back', async () => {
+  await signIn();
+  await press('Listen, Japanese');
+  await at('08:40:00');
+  await press('Write, Japanese');
+  await at('09:00:00');
+  await press('Pause Writing');
+  await press('Edit Writing');
+  await press('Kanji');
+  await press('Done');
+  await press('Review day');
+  await press('Save day');
+  const listening = () => screen.queryByRole('button', { name: /^Edit Listening/ });
+  const writing = () => screen.queryByRole('button', { name: /^Edit Writing/ });
+  await press(/^Kanji/);
+  expect([listening(), writing()]).toEqual([null, expect.anything()]);
+  expect([split('Input'), split('Output')]).toEqual(['Input 0 min', 'Output 20 min']);
+  await press(/^Listening/);
+  expect([listening(), writing()]).toEqual([expect.anything(), expect.anything()]);
+  await press(/^Kanji/);
+  expect([listening(), writing()]).toEqual([expect.anything(), null]);
+  await press('Show all');
+  expect([listening(), writing()]).toEqual([expect.anything(), expect.anything()]);
+});
+
+it('names a pasted link, but never over a name someone typed', async () => {
+  await signIn();
+  await press('Add time');
+  const title = () => screen.getByLabelText<HTMLInputElement>('What was it?');
+  await user.click(title());
+  await user.paste('https://youtu.be/abc-DEF_123');
+  await waitFor(() => expect(title()).toHaveValue('日本語の会話'));
+  expect(screen.getByLabelText('Link')).toHaveValue('https://youtu.be/abc-DEF_123');
+  await user.clear(title());
+  await user.type(title(), 'My own name');
+  await user.clear(screen.getByLabelText('Link'));
+  await user.type(screen.getByLabelText('Link'), 'https://youtu.be/xyz-DEF_456');
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(title()).toHaveValue('My own name');
 });

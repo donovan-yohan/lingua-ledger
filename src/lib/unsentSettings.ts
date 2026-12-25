@@ -1,4 +1,4 @@
-import { mergeSettings, type Settings } from '../../shared/settings.ts';
+import { mergeSettings, upToDate, type Settings } from '../../shared/settings.ts';
 import { api, ApiError } from './api';
 
 export interface SavedSettings {
@@ -22,7 +22,9 @@ const unstored = new Map<string, Unsent>();
 
 export const readUnsent = (userId: string): Unsent | null => {
   try {
-    return unstored.get(userId) ?? (JSON.parse(localStorage.getItem(unsentKey(userId)) ?? 'null') as Unsent | null);
+    const kept = unstored.get(userId) ?? (JSON.parse(localStorage.getItem(unsentKey(userId)) ?? 'null') as Unsent | null);
+    // It may have been written before an update added something to settings.
+    return kept && { ...kept, base: kept.base && upToDate(kept.base), settings: upToDate(kept.settings) };
   } catch {
     return null;
   }

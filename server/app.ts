@@ -10,6 +10,8 @@ import {
 import {
   BackupError, exportBackup, previewBackup, readBackup, readSettings, restoreBackup, settingsSchema,
 } from './backup.ts';
+import type { Settings } from '../shared/settings.ts';
+import { aboutLink } from './about.ts';
 import type { Db } from './db.ts';
 import { applyOps, docketVersion, readDocket } from './docket.ts';
 import { listInstallers, readDownload } from './downloads.ts';
@@ -29,6 +31,8 @@ export interface AppOptions {
   downloads?: string;
   fetch?: typeof fetch;
 }
+
+const goalsOf = (settings: Settings | null) => ({ goals: settings?.goals ?? [], pinnedGoal: settings?.pinnedGoal ?? null });
 
 const BACKUP_LIMIT = 50 * 1024 * 1024;
 
@@ -177,14 +181,20 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
     return c.body(null, 204);
   });
 
+  /** What a pasted link is called, so nobody has to type it out. */
+  app.get('/api/about', async (c) => c.json({ title: await aboutLink(c.req.query('link') ?? '', request) }));
+
   app.get('/api/settings', (c) => c.json(readSettings(db, c.get('user').id)));
   app.put('/api/settings', bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
-    const body = z
-      .object({ revision: z.number().int().min(0), settings: settingsSchema })
-      .safeParse(await c.req.json().catch(() => null));
+    const sent = (await c.req.json().catch(() => null)) as { settings?: object } | null;
+    const body = z.object({ revision: z.number().int().min(0), settings: settingsSchema }).safeParse(sent);
     if (!body.success) return c.json({ error: 'Those settings were not valid.' }, 400);
-    const { revision, settings } = body.data;
+    const { revision } = body.data;
     const { id } = c.get('user');
+    const settings = sent?.settings && 'goals' in sent.settings
+      ? body.data.settings
+      // A page opened before goals existed does not know it is leaving them out.
+      : { ...body.data.settings, ...goalsOf(readSettings(db, id).settings) };
     // The revision check is part of the write, so a stale tab cannot erase a newer save.
     const saved = db
       .prepare(

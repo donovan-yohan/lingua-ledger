@@ -2,9 +2,23 @@ import { z } from 'zod';
 import {
   ACTIVITIES, chosenNow, DAY_STARTS_AT_HOUR, entrySeconds, newEntry, renameFocuses, settle, shiftDay, stopped, type Entry,
 } from '../shared/docket.ts';
-import { recommendedTags, withTags, type BackupPreview, type Settings } from '../shared/settings.ts';
+import { isKind, type Goal } from '../shared/goals.ts';
+import { recommendedTags, upToDate, type BackupPreview, type Settings } from '../shared/settings.ts';
 import { transaction, type Db } from './db.ts';
-import { details, id, readEntries, seconds, tapIds, time, writeEntries } from './docket.ts';
+import { day, details, id, readEntries, seconds, tapIds, time, writeEntries } from './docket.ts';
+
+const goal = z.strictObject({
+  id,
+  minutes: z.number().int().min(1).max(600_000),
+  every: z.enum(['day', 'week', 'month', 'dates']),
+  from: day.optional(),
+  to: day.optional(),
+  language: id,
+  kind: z.string().max(90).refine(isKind, 'Not a kind of practice'),
+}).refine(
+  ({ every, from, to }) => (every === 'dates' ? from !== undefined && to !== undefined && from <= to : from === undefined && to === undefined),
+  'Dates that do not fit the goal',
+) satisfies z.ZodType<Goal>;
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const settingsSchema = z.strictObject({
@@ -30,6 +44,9 @@ export const settingsSchema = z.strictObject({
     .refine((all) => all.some((language) => language.active), 'Keep one language active'),
   theme: z.enum(['light', 'dark', 'auto']),
   weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+  // Both are missing from older backups. The settings route also has to allow for pages opened before goals existed.
+  goals: z.array(goal).max(100).refine((all) => new Set(all.map((one) => one.id)).size === all.length, 'Repeated goal').default([]),
+  pinnedGoal: id.nullable().default(null),
 }) satisfies z.ZodType<Settings>;
 
 const current = z.object({
@@ -207,7 +224,7 @@ export const readSettings = (db: Db, userId: string): { revision: number; settin
   const row = db.prepare('SELECT revision, value FROM settings WHERE user_id = ?').get(userId) as
     | { revision: number; value: string }
     | undefined;
-  return row ? { revision: row.revision, settings: withTags(JSON.parse(row.value) as Settings) } : { revision: 0, settings: null };
+  return row ? { revision: row.revision, settings: upToDate(JSON.parse(row.value) as Settings) } : { revision: 0, settings: null };
 };
 
 /** A finished copy. A clock still running is stopped in the file, or it would keep counting there. */

@@ -22,6 +22,11 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 - **Everything a learner changes is kept on the device first,** including tags and settings, and sent when there is a connection. If two devices changed settings apart, both changes are kept. If they changed the same thing, the last to arrive wins. Signing in, restoring a backup and deleting an account need a connection.
 - **Offline work is placed by when it happened.** If two devices overlap, each minute is still counted once.
 
+- **Filters show, they never change.** Picking an activity or tag in Look back folds everything else away. Picking another shows both. The time on each is what was saved in the days on screen, and one entry can count under several tags.
+- **Goals are an amount of time** a day, a week, a month or between two dates, for everything or one language, direction, activity or tag. Unsaved time counts, and corrections move the goal. A new day, week or month starts from nothing. No streaks, and nothing is ever marked as missed.
+- **A stretch that moves a goal says so once,** when the learner pauses or switches, if it lasted a minute. It shows the pinned goal, or any goal it just completed. A pause the app made stays quiet.
+- **Links name themselves.** The server asks YouTube for a video's title, and AniList for a show whose name and episode are in the address. It never opens the pasted address, and never replaces a title the learner typed.
+
 ## Left out of version 1
 
-Community feeds, leaderboards, challenges, reviews and discovery had no shared data behind them. Voice logging matched keywords rather than understanding speech. The media library, journal, collections, goals and public profiles worked, but did not help anyone track a day of practice. Data from those screens is kept in backups.
+Community feeds, leaderboards, challenges, reviews and discovery had no shared data behind them. Voice logging matched keywords rather than understanding speech. The media library, journal, collections, goals counted in anything but time, and public profiles worked, but did not help anyone track a day of practice. Data from those screens is kept in backups.
