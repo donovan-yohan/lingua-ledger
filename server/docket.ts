@@ -8,7 +8,7 @@ export const id = z.string().min(1).max(80);
 export const time = z.number().int().positive();
 export const seconds = z.number().int().min(0).max(31_536_000);
 export const tapIds = z.array(id).max(5000);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }, 'Not a real date');

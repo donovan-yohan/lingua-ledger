@@ -4,6 +4,7 @@ import { entrySeconds } from '../shared/docket.ts';
 import type { Settings } from '../shared/settings.ts';
 import { Icon, Spot } from './components/art';
 import { Button } from './components/controls';
+import { GoalsPage, GoalToast } from './components/goals';
 import { DownloadPage } from './components/DownloadPage';
 import { FocusPage } from './components/FocusPage';
 import { LookBackPage } from './components/LookBackPage';
@@ -58,7 +59,7 @@ const useShownLocation = () => {
 
 /** Things the learner should know about, wherever they are. Quiet when all is well. */
 const Notices = () => {
-  const { view, lastRemoved, undoRemove, dismissRefusal } = usePractice();
+  const { view, lastRemoved, undoRemove, dismissRefusal, progress, dismissProgress } = usePractice();
   usePhoneWake();
   const location = useLocation();
   return (
@@ -70,6 +71,7 @@ const Notices = () => {
       {view.refusal && <p className="sheet" style={travels('notice-refusal', 'notice')}>{view.refusal} <Button onClick={dismissRefusal}>OK</Button></p>}
       {location.pathname !== '/focus' && <UpdateNotice />}
       {lastRemoved && <p className="sheet" style={travels('notice-removed', 'notice')}>Removed {entryName(lastRemoved)}. <Button onClick={undoRemove}>Undo</Button></p>}
+      {progress && <GoalToast step={progress} onDone={dismissProgress} />}
     </div>
   );
 };
@@ -131,7 +133,7 @@ const App = () => {
     );
   }
 
-  const docked = /^\/(look-back|settings|whats-new)/.test(location.pathname);
+  const docked = /^\/(look-back|settings|goals|whats-new)/.test(location.pathname);
   const page = (
     <>
       <header className="bar">
@@ -151,6 +153,7 @@ const App = () => {
             path="/settings"
             element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} />}
           />
+          <Route path="/goals" element={<GoalsPage />} />
           <Route path="/whats-new" element={<WhatsNewPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

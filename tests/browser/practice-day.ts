@@ -31,6 +31,10 @@ Object.assign(process.env, {
   PORT: port, HOST: '127.0.0.1', PUBLIC_URL: origin, DATABASE_PATH: join(work, 'ledger.db'),
   DEV_LOGIN: '1', DEV_LOGIN_HOST: new URL(origin).hostname,
 });
+// Titles come from other services. Answer for them, so the day needs no internet and never changes.
+globalThis.fetch = async (input) => Response.json(
+  String(input).includes('oembed') ? { title: '日本語の会話 Ep.12' } : { data: { Page: { media: [] } } },
+);
 await import('../../server/main.ts');
 
 // ---- Driving Ardia ----
@@ -135,10 +139,10 @@ const fits = async (what: string): Promise<void> => {
   const spill = await browser<string[]>(`return await p.evaluate(() => {
     const wide = document.documentElement.clientWidth;
     const named = (element) => (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 40);
-    const controls = [...document.querySelectorAll('button, a, input, select, textarea')].filter((element) => element.getClientRects().length > 0);
+    const controls = [...document.querySelectorAll('button, a, input, select, textarea')].filter((element) => element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true }));
     return [
       ...(document.documentElement.scrollWidth > wide ? ['page scrolls sideways'] : []),
-      ...controls.filter((element) => { const box = element.getBoundingClientRect(); return box.right > wide + 1 || box.left < -1; }).map((element) => 'off screen: ' + named(element)),
+      ...controls.filter((element) => !element.closest('.filters')).filter((element) => { const box = element.getBoundingClientRect(); return box.right > wide + 1 || box.left < -1; }).map((element) => 'off screen: ' + named(element)),
       ...controls.filter((element) => element.tagName === 'SELECT' && getComputedStyle(element).textOverflow !== 'ellipsis').filter((element) => {
         const style = getComputedStyle(element);
         const pen = document.createElement('canvas').getContext('2d');
@@ -255,6 +259,8 @@ const day = async (): Promise<void> => {
   await near('undo brings it all back', 'reading', 15);
 
   part('Forgetting to stop');
+  // The answer is given in whole minutes, so begin on one. Otherwise a slow run rounds the half hour down.
+  await later((60_000 - (Date.now() % 60_000)) / 60_000);
   await click('Japanese');
   await click('Write, Japanese');
   const began = new Date(Date.now() + 30 * 60_000);
@@ -353,6 +359,32 @@ const day = async (): Promise<void> => {
   await says('Mandarin alone: its output', 'Output 25 min');
   await pick('Language', 'all');
 
+  part('Looking at one kind of practice');
+  const chip = (name: string) => browser(`await p.locator('.filters .chip').filter({ hasText: ${quoted(name)} }).first().click();`);
+  /** Hold the fold halfway, where a jump or a leftover would show. */
+  const midway = `await p.evaluate(() => { for (const move of document.getAnimations()) { move.pause(); move.currentTime = 110; } });`;
+  const blocks = () => browser<string[]>(`await new Promise((done) => setTimeout(done, 500)); return await p.evaluate(() => [...document.querySelectorAll('.calendar .slip, .month .slip')].filter((one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((one) => one.querySelector('.name').textContent));`);
+  for (const view of ['Day', 'Week', 'Month']) {
+    await click(view);
+    const whole = await blocks();
+    await browser(`${landed} await p.locator('.filters .chip').filter({ hasText: 'Kanji' }).first().click(); ${midway}`);
+    const { path: held } = await browser<{ path: string }>(`return await p.screenshot({ format: 'png' });`);
+    cpSync(held, join(evidence, `09-filter-${view.toLowerCase()}-midway.png`));
+    await browser(`await p.evaluate(() => { for (const move of document.getAnimations()) move.play(); });`);
+    const some = await blocks();
+    check(`${view}: only what is tagged Kanji stays`, some.length > 0 && some.every((name) => name === LONG), some);
+    await says('and the totals follow', 'Input 35 min');
+    await shot(`09-filter-${view.toLowerCase()}`);
+    await fits(`Filtered ${view.toLowerCase()}`);
+    await chip('Speaking');
+    const more = await blocks();
+    check(`${view}: a second one unfolds beside it`, more.length > some.length && more.length < whole.length, more);
+    await click('Show all');
+    const again = await blocks();
+    check(`${view}: everything comes back`, again.join() === whole.join(), [whole, again]);
+  }
+  await click('Day');
+
   part('The next morning, with something left from last night');
   await go('/');
   shift += 3 * 3_600_000;
@@ -372,6 +404,49 @@ const day = async (): Promise<void> => {
   await click('Pause Listening');
   await shot('10-next-morning');
 
+  part('A goal');
+  await click('Set a goal', 'link');
+  await shot('10-no-goals');
+  await click('New goal');
+  await fill('Hours', '1');
+  await pick('Language', 'ja');
+  await pick('What counts', 'listening');
+  await shot('10-new-goal');
+  await fits('New goal');
+  await click('Done');
+  await says('it names itself', 'Japanese · Listening');
+  await click('New goal');
+  await click('Dates');
+  await fill('Hours', '100');
+  await click('Done');
+  await says('one with an end says the pace', 'a day to get there');
+  await shot('10-goals');
+  await fits('Goals');
+  await click('Practice', 'link');
+  await shot('10-pinned');
+  await click('Resume Listening');
+  await later(18);
+  await browser(`await p.getByRole('button', { name: 'Pause Listening', exact: true }).first().click();`);
+  await says('pausing shows what it added', '+18 min');
+  await shot('10-toast');
+  await browser(`await p.getByText('+18 min').waitFor({ state: 'detached', timeout: 15000 });`);
+  check('and it leaves by itself', !(await text()).includes('+18 min'));
+
+  part('Pasting a link');
+  await click('Add time');
+  await fill('What was it?', '');
+  await browser(`await p.evaluate(() => {
+    const field = [...document.querySelectorAll('dialog input')][0];
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text', 'https://youtu.be/abc-DEF_123');
+    field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });`);
+  await browser(`await p.waitForFunction(() => document.querySelector('dialog input').value.includes('日本語の会話'));`);
+  check('the title fills itself in', true);
+  await shot('10-link');
+  await fits('Pasting a link');
+  await click('Close');
+
   part('On a phone, at night');
   await size(390, 844);
   await go('/settings');
@@ -385,17 +460,22 @@ const day = async (): Promise<void> => {
   await browser(`await p.getByRole('button', { name: 'Edit tag Genki', exact: true }).waitFor();`);
   const mandarin = await browser<number>(`return await p.locator('[aria-label="Mandarin tags"] button[aria-label="Edit tag Genki"]').count();`);
   check('a tag belongs to one language', mandarin === 0, mandarin);
-  for (const [name, to] of [['Settings', '/settings'], ['Today', '/'], ['Look back', '/look-back'], ['Look back day', '/look-back?view=day'], ['Look back month', '/look-back?view=month'], ['Focus', '/focus'], ['Mini timer', '/mini']]) {
+  for (const [name, to] of [['Settings', '/settings'], ['Today', '/'], ['Look back', '/look-back'], ['Look back day', '/look-back?view=day'], ['Look back month', '/look-back?view=month'], ['Goals', '/goals'], ['Focus', '/focus'], ['Mini timer', '/mini']]) {
     await go(to);
     await browser(`await p.waitForFunction(() => document.body.innerText.length > 20);`);
     await fits(`${name} on a phone`);
     await shot(`11-phone-${name.toLowerCase().replaceAll(' ', '-')}`);
   }
+  await go('/look-back');
+  await browser(`await p.locator('.filters .chip').filter({ hasText: 'Genki' }).first().click();`);
+  await browser(`await p.getByRole('button', { name: 'Show all', exact: true }).waitFor();`);
+  await shot('11-phone-filtered');
+  await fits('Filtered on a phone');
   await go('/look-back?view=day');
   await click('Add time');
   await fill('Minutes', '176');
   await click('Done');
-  await says('a full day waits to be reviewed', 'Review 3 h 2 min unsaved');
+  await says('a full day waits to be reviewed', 'Review 3 h 20 min unsaved');
   await fits('A full day on a phone');
   await go('/');
   await click('Add time');

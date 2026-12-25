@@ -1,3 +1,5 @@
+import type { Goal } from './goals.ts';
+
 export interface Tag {
   id: string;
   name: string;
@@ -21,6 +23,9 @@ export interface Settings {
   /** Auto follows the hour: day from 7 am, warm night from 6 pm. */
   theme: 'light' | 'dark' | 'auto';
   weekStartsOn: 0 | 1;
+  goals: Goal[];
+  /** The goal kept in view on Today. */
+  pinnedGoal: string | null;
 }
 
 export interface BackupPreview {
@@ -67,11 +72,18 @@ export const mergeSettings = (base: Settings | null, mine: Settings, theirs: Set
       return { id: otherTag.id, name: newer(oldTag?.name, ownTag.name, otherTag.name), ...(removed ? { removed } : {}) };
     }),
   }));
+  // Deleted here, and not changed there since.
+  const deleted = base.goals.filter((goal) => !mine.goals.some(({ id }) => id === goal.id));
+  const goals = mergeList(base.goals, mine.goals, theirs.goals.filter((goal) => !deleted.some((old) => same(old, goal))), newer);
+  const pinned = newer(base.pinnedGoal, mine.pinnedGoal, theirs.pinnedGoal);
   return {
     // Each side may have turned off the other's last language.
     languages: languages.some((language) => language.active) ? languages : theirs.languages,
     theme: newer(base.theme, mine.theme, theirs.theme),
     weekStartsOn: newer(base.weekStartsOn, mine.weekStartsOn, theirs.weekStartsOn),
+    goals,
+    // One side may have deleted the goal the other pinned.
+    pinnedGoal: goals.some(({ id }) => id === pinned) ? pinned : null,
   };
 };
 
@@ -85,9 +97,11 @@ const RECOMMENDED: Record<string, string[]> = {
 export const recommendedTags = (languageId: string): Tag[] =>
   (RECOMMENDED[languageId] ?? ['Vocab', 'Grammar', 'Pronunciation', 'Review']).map((name) => ({ id: name.toLowerCase(), name }));
 
-/** Settings saved before tags existed get the recommended ones. */
-export const withTags = (settings: Settings): Settings => ({
+/** Settings saved before tags existed get the recommended ones. Those from before goals have none. */
+export const upToDate = (settings: Settings): Settings => ({
   ...settings,
+  goals: settings.goals ?? [],
+  pinnedGoal: settings.pinnedGoal ?? null,
   languages: settings.languages.map((language) => ({ ...language, tags: language.tags ?? recommendedTags(language.id) })),
 });
 
@@ -118,3 +132,19 @@ export const renameTag = (settings: Settings, languageId: string, id: string, na
 
 export const deleteTag = (settings: Settings, languageId: string, id: string): Settings =>
   changeTags(settings, [languageId], (tags) => tags.map((tag) => (tag.id === id ? { ...tag, removed: true } : tag)));
+
+/** Save a goal, new or changed. The first one is pinned, since there is nothing else to show. */
+export const putGoal = (settings: Settings, goal: Goal): Settings => {
+  const known = settings.goals.some(({ id }) => id === goal.id);
+  return {
+    ...settings,
+    goals: known ? settings.goals.map((other) => (other.id === goal.id ? goal : other)) : [...settings.goals, goal],
+    pinnedGoal: settings.goals.length === 0 ? goal.id : settings.pinnedGoal,
+  };
+};
+
+export const deleteGoal = (settings: Settings, id: string): Settings => ({
+  ...settings,
+  goals: settings.goals.filter((goal) => goal.id !== id),
+  pinnedGoal: settings.pinnedGoal === id ? null : settings.pinnedGoal,
+});

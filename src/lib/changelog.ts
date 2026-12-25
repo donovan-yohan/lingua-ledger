@@ -9,6 +9,17 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-25',
+    added: [
+      'Set goals for your practice time: daily, weekly, monthly or between two dates. Count all your practice, or choose a language, an activity or a tag.',
+      'Pin a goal to keep it on your Practice page. Your first one is pinned for you. When you pause or switch in the main window after at least a minute, you see how far it moved.',
+      'Look back can show only the activities and tags you pick, with the time you saved for each.',
+      'When you add or edit practice, paste a YouTube link into an empty name to fill in the video\'s title. Some links to anime episodes work too.',
+    ],
+    fixed: [],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-25',
     added: [

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { withTags, type Settings } from '../../shared/settings.ts';
+import { upToDate, type Settings } from '../../shared/settings.ts';
 import { actAs, api, ApiError } from './api';
 import { inView } from './sight';
 import { smoothly } from './motion';
@@ -28,7 +28,7 @@ interface Account {
 const cached = (): Account | null => {
   try {
     const account = JSON.parse(localStorage.getItem(CACHE) ?? 'null') as Account | null;
-    return account && { ...account, settings: account.settings && withTags(account.settings) };
+    return account && { ...account, settings: account.settings && upToDate(account.settings) };
   } catch {
     return null;
   }

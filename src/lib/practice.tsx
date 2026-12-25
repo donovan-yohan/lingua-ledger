@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import {
   entrySeconds, runningInterval, studyDay, type Activity, type Entry, type EntryDetails, type Interval,
 } from '../../shared/docket.ts';
+import { stepFor, type Step } from '../../shared/goals.ts';
 import type { Language, Settings } from '../../shared/settings.ts';
 import { createDocketStore, type DocketView } from './docketStore';
 import { smoothly, useSmoothState } from './motion';
@@ -26,6 +27,9 @@ export interface Practice {
   /** A stretch long enough to have been forgotten, until the learner answers. */
   forgotten: { entry: Entry; interval: Interval } | null;
   lastRemoved: Entry | null;
+  /** The goal the last stretch moved, until it has been shown. Only for stops the learner made here. */
+  progress: Step | null;
+  dismissProgress: () => void;
   /** Returns the entry's id. A title already open today is picked up again instead of repeated. */
   start: (activity: Activity, languageId: string, title?: string) => string;
   resume: (entry: Entry) => void;
@@ -83,6 +87,9 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
   const [lastRemoved, setLastRemoved] = useSmoothState<Entry | null>(null);
   const [answered, setAnswered] = useSmoothState<{ intervalId: string; at: number } | null>(null);
 
+  const [progress, setProgress] = useSmoothState<Step | null>(null);
+  const dismissProgress = useCallback(() => setProgress(null), [setProgress]);
+
   const open = useMemo(() => view.entries.filter((entry) => entry.status === 'open'), [view.entries]);
   const running = open.find((entry) => runningInterval(entry));
   const runningId = running && runningInterval(running)?.id;
@@ -109,10 +116,18 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
     [store],
   );
 
+  /** Say how far this stretch went, before the press that ends it. */
+  const ending = (): void => {
+    if (!interval) return;
+    const step = stepFor(settings, view.entries, interval.startedAt, store.now());
+    if (step) setProgress(step);
+  };
+
   const value: Practice = {
-    userId, view, now, clock: store.now, today, settings, open, running, current, forgotten, lastRemoved, saveSettings,
+    userId, view, now, clock: store.now, today, settings, open, running, current, forgotten, lastRemoved, progress, dismissProgress, saveSettings,
     languages: settings.languages.filter((language) => language.active),
     start: (activity, languageId, title = '') => {
+      ending();
       const day = studyDay(store.now());
       const same = title && open.find((entry) =>
         entry.title === title && entry.activity === activity && entry.day === day
@@ -122,6 +137,7 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
       return same.id;
     },
     resume: (entry) => {
+      ending();
       const day = studyDay(store.now());
       if (entry.day === day) {
         store.send({ type: 'resume', entryId: entry.id, intervalId: newId() });
@@ -132,6 +148,7 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
       }
     },
     pause: () => {
+      ending();
       if (running) store.send({ type: 'pause' });
     },
     edit: (entry, patch, minutes) => {

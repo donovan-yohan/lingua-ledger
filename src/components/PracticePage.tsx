@@ -8,6 +8,7 @@ import { usePractice } from '../lib/practice';
 import { Scene, Spot } from './art';
 import { Button, Clock, EntryLabel, IconButton, Transport } from './controls';
 import { EntryDialog } from './EntryDialog';
+import { PinnedGoal } from './goals';
 
 const LAST_LANGUAGE = 'ledger:last-language';
 
@@ -116,6 +117,7 @@ export const PracticePage = ({ night }: { night: boolean }) => {
         )}
       </div>
       {blocked && <p role="alert" className="sub">Your browser blocked the mini timer. Allow pop-ups for this site and try again.</p>}
+      <PinnedGoal />
       <Forgotten />
       <Belt />
       {rows.length > 0 && <Rows entries={rows} onEdit={(entry) => setEditing(entry.id)} />}

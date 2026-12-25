@@ -1,10 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ACTIVITIES, creditedSeconds, entrySeconds, type Activity, type Entry } from '../../shared/docket.ts';
+import { api } from '../lib/api';
 import { activityName } from '../lib/format';
 import { smoothly } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Button, Dialog } from './controls';
 import { NewTag, useNewTag } from './tags';
+
+const isLink = (text: string): boolean => /^https?:\/\/\S+$/.test(text.trim());
 
 /** Edit an entry, or write one in by hand for time the clock missed. */
 export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: string; onClose: () => void }) => {
@@ -21,6 +24,33 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   const submitting = useRef(false);
   const [date, setDate] = useState(entry?.day ?? day);
   const [link, setLink] = useState(entry?.link ?? '');
+  const [looking, setLooking] = useState(false);
+  /** The title a link gave. Only that or an empty one gives way to another link's, never the learner's own words. */
+  const given = useRef('');
+  useEffect(() => {
+    // A link saved without a connection is still waiting for its title.
+    if (!isLink(link) || (link === entry?.link && entry.title)) return;
+    let wanted = true;
+    // Someone typing an address would otherwise be looked up letter by letter.
+    const timer = window.setTimeout(() => {
+      setLooking(true);
+      void api<{ title: string | null }>(`/api/about?link=${encodeURIComponent(link.trim())}`)
+        .catch(() => ({ title: null }))
+        .then(({ title: found }) => {
+          if (!wanted) return;
+          setLooking(false);
+          if (!found) return;
+          const before = given.current;
+          given.current = found;
+          setTitle((now) => (now.trim() === '' || now === before ? found : now));
+        });
+    }, 300);
+    return () => {
+      wanted = false;
+      window.clearTimeout(timer);
+      setLooking(false);
+    };
+  }, [link, entry?.link, entry?.title]);
   const [note, setNote] = useState(entry?.note ?? '');
   const [shares, setShares] = useState<Record<string, string>>(() =>
     entry
@@ -76,7 +106,22 @@ export const EntryDialog = ({ entry, day, onClose }: { entry?: Entry; day: strin
   return (
     <Dialog title={entry ? 'Edit' : 'Add time'} onClose={onClose}>
       <form onSubmit={(event) => void submit(event)}>
-        <label>What was it?<input lang={chosen[0]} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
+        <label>
+          What was it?
+          <input
+            lang={chosen[0]} value={title} maxLength={200} placeholder={looking ? 'Finding the title…' : 'A name, or paste a link'}
+            onChange={(event) => setTitle(event.target.value)}
+            onPaste={(event) => {
+              const pasted = event.clipboardData.getData('text');
+              const { selectionStart, selectionEnd } = event.currentTarget;
+              const kept = title.slice(0, selectionStart ?? 0) + title.slice(selectionEnd ?? 0);
+              if (!isLink(pasted) || kept.trim()) return;
+              event.preventDefault();
+              setTitle('');
+              setLink(pasted.trim());
+            }}
+          />
+        </label>
         <div className="pair">
           <label>
             Activity

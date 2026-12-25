@@ -27,6 +27,8 @@ const settings: Settings = {
   ],
   theme: 'auto',
   weekStartsOn: 1,
+  goals: [],
+  pinnedGoal: null,
 };
 
 let db: Db;
@@ -350,6 +352,36 @@ describe('accounts', () => {
     ]);
     await call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision: 1, settings }) });
     expect(await names()).toEqual([['Kanji', 'Textbook'], []]);
+  });
+
+  it('keeps goals when a page opened before they existed saves something else', async () => {
+    const { call } = await learner('ana');
+    const other = await learner('bo');
+    const put = (revision: number, value: object) => call('/api/settings', { method: 'PUT', body: JSON.stringify({ revision, settings: value }) });
+    const goals = [{ id: 'g', minutes: 90, every: 'week', language: 'ja', kind: 'tag:kanji' }];
+    expect((await put(0, { ...settings, goals, pinnedGoal: 'g' })).status).toBe(200);
+    const { goals: _goals, pinnedGoal: _pinned, ...old } = settings;
+    expect((await put(1, { ...old, theme: 'dark' })).status).toBe(200);
+    expect(await (await call('/api/settings')).json()).toMatchObject({ settings: { theme: 'dark', goals, pinnedGoal: 'g' } });
+    expect((await put(2, { ...settings, goals: [], pinnedGoal: null })).status).toBe(200);
+    expect(await (await call('/api/settings')).json()).toMatchObject({ settings: { goals: [], pinnedGoal: null } });
+    expect(await (await other.call('/api/settings')).json()).toEqual({ revision: 0, settings: null });
+  });
+
+  it('refuses goals that make no sense', async () => {
+    const { call } = await learner('ana');
+    const goal = { id: 'g', minutes: 90, every: 'week', language: 'ja', kind: 'all' };
+    for (const wrong of [{ minutes: 0 }, { kind: 'cooking' }, { every: 'dates' }, { every: 'dates', from: '2026-12-31', to: '2026-12-01' }, { from: '2026-12-01' }]) {
+      const body = JSON.stringify({ revision: 0, settings: { ...settings, goals: [{ ...goal, ...wrong }] } });
+      expect((await call('/api/settings', { method: 'PUT', body })).status).toBe(400);
+    }
+  });
+
+  it('looks up links only for someone signed in', async () => {
+    const server = app({ fetch: async () => Response.json({ title: 'A video' }) });
+    const link = `/api/about?link=${encodeURIComponent('https://youtu.be/abc-DEF_123')}`;
+    expect((await server.request(link)).status).toBe(401);
+    expect(await (await (await learner('ana', server)).call(link)).json()).toEqual({ title: 'A video' });
   });
 
   it('deletes everything with the account', async () => {

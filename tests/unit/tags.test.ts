@@ -3,7 +3,7 @@ import { addTag, deleteTag, mergeSettings, recommendedTags, renameTag, type Sett
 import { tagNames } from '../../src/lib/format.ts';
 
 const language = (id: string) => ({ id, name: id, nativeName: '', color: '#c0564a', active: true, tags: recommendedTags(id) });
-const start: Settings = { theme: 'auto', weekStartsOn: 1, languages: [language('ja'), language('cmn')] };
+const start: Settings = { theme: 'auto', weekStartsOn: 1, goals: [], pinnedGoal: null, languages: [language('ja'), language('cmn')] };
 const names = (settings: Settings) =>
   settings.languages.map((item) => item.tags.filter((tag) => !tag.removed).map((tag) => tag.name).join(', '));
 const shown = (settings: Settings, tags: string[], ...ids: string[]) =>

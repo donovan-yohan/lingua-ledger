@@ -117,7 +117,7 @@ export const SetupPage = ({ night, name, onDone, onRestored, onSignOut }: {
       {error && <p role="alert">{error}</p>}
       <Button
         look="primary" disabled={languages.length === 0}
-        onClick={() => onDone({ languages, theme: 'auto', weekStartsOn: 1 }).catch((problem: Error) => setError(problem.message))}
+        onClick={() => onDone({ languages, theme: 'auto', weekStartsOn: 1, goals: [], pinnedGoal: null }).catch((problem: Error) => setError(problem.message))}
       >
         Start
       </Button>
