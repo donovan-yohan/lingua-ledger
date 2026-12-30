@@ -24,8 +24,8 @@ import { PracticeProvider, usePractice } from './lib/practice';
 
 const RETURN_TO = 'ledger:return-to';
 const teacherLink = /^\/teacher\/([0-9a-f-]{36})$/;
-const draftLink = /^\/classroom\/preview\/[0-9a-f-]{36}$/;
-const returnsAfterSignIn = (path: string) => path === '/desktop' || teacherLink.test(path) || draftLink.test(path);
+const needsAccount = (path: string) => /^\/classroom\/(connect|preview\/[0-9a-f-]{36})\/*$/i.test(path);
+const returnsAfterSignIn = (path: string) => path === '/desktop' || teacherLink.test(path) || needsAccount(path);
 const Classroom = lazy(() => import('./components/classroom/Classroom'));
 
 const isNight = (theme: Settings['theme'], hour: number): boolean =>
@@ -121,7 +121,7 @@ const App = () => {
     if (/\b(cmn|zh)\b/.test(reads)) void import('@fontsource-variable/chiron-goround-tc/index.css');
   }, [reads]);
 
-  // Google brings everyone back to the front page. Return only to our own approval screens.
+  // Google brings everyone back to the front page. Only resume a known in-app destination.
   useEffect(() => {
     if (!ready) return;
     const destination = returnsAfterSignIn(location.pathname);
@@ -153,7 +153,7 @@ const App = () => {
       <Classroom key={user?.id ?? 'guest'} owner={user?.id ?? 'guest'} night={night} />
     </Suspense>
   );
-  if (!user && /^\/classroom(\/|$)/.test(location.pathname) && !draftLink.test(location.pathname)) return (
+  if (!user && /^\/classroom(\/|$)/.test(location.pathname) && !needsAccount(location.pathname)) return (
     <>
       <header className="bar spread">
         <NavLink to="/" className="brand" aria-label="Lingua Ledger"><Spot /><span>Lingua Ledger</span></NavLink>

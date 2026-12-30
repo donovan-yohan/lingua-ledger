@@ -17,7 +17,7 @@ const keyOptions = z.strictObject({
   name: z.string().trim().min(1).max(48), goals: z.boolean(), reports: z.boolean(), approvalRequired: z.boolean().default(false),
 });
 const revision = z.int().nonnegative();
-const approval = z.strictObject({ revision, approved: z.boolean() });
+const enablePublishing = z.strictObject({ directPublishing: z.literal(true) });
 const share = z.strictObject({ revision, progress: progressSchema });
 const draft = z.strictObject({ revision, lesson: lessonSchema });
 const schedule = z.strictObject({ revision, startDay: day.nullable(), position: z.int().min(0).max(100_000) });
@@ -47,8 +47,9 @@ const edition = (db: Db, owner: string, lesson: string, version: number): Lesson
 export type LearnerEnv = { Variables: { user: User; stillSignedIn: () => boolean } };
 
 type Key = { id: string; name: string; expires: number; goals: number; reports: number; approval_required: number };
+const publishing = (approvalRequired: boolean) => ({ approvalRequired, directPublishing: !approvalRequired });
 const access = ({ id, name, expires, goals, reports, approval_required }: Key) => ({
-  id, name, expires, goals: Boolean(goals), reports: Boolean(reports), approvalRequired: Boolean(approval_required),
+  id, name, expires, goals: Boolean(goals), reports: Boolean(reports), ...publishing(Boolean(approval_required)),
 });
 
 /** This side requires the learner's browser session. A teaching key cannot mint keys or submit evidence. */
@@ -73,7 +74,16 @@ export const classroomRoutes = (db: Db) => {
       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM teaching_keys WHERE user_id = ?) < 12`)
       .run(owner, key, name, sha256(token), expires, Number(goals), Number(reports), Number(approvalRequired), owner);
     if (!result.changes) return c.json({ error: 'Remove an old key first.' }, 409);
-    return c.json({ ...parsed.data, id: key, token, expires }, 201);
+    return c.json({ ...parsed.data, directPublishing: !approvalRequired, id: key, token, expires }, 201);
+  });
+  app.put('/keys/:id', bodyLimit({ maxSize: 1024 }), async (c) => {
+    const choice = enablePublishing.safeParse(await c.req.json().catch(() => null));
+    if (!c.get('stillSignedIn')()) return c.json({ error: 'Please sign in again.' }, 401);
+    if (!choice.success) return c.json({ error: 'Confirm direct publishing for this teaching agent.' }, 400);
+    const key = db.prepare(`UPDATE teaching_keys SET approval_required=0 WHERE user_id=? AND id=? AND expires>?
+      RETURNING id, name, goals, reports, approval_required, expires`)
+      .get(c.get('user').id, c.req.param('id'), Date.now()) as Key | undefined;
+    return key ? c.json(access(key)) : c.json(missing, 404);
   });
   app.delete('/keys/:id', (c) => {
     const result = db.prepare('DELETE FROM teaching_keys WHERE user_id = ? AND id = ?').run(c.get('user').id, c.req.param('id'));
@@ -85,30 +95,10 @@ export const classroomRoutes = (db: Db) => {
       .get(c.get('user').id, c.req.param('id'), c.req.param('version')) as { content: string } | undefined;
     return row ? c.json(JSON.parse(row.content)) : c.json(missing, 404);
   });
-  app.get('/drafts', (c) => {
-    const rows = db.prepare(`SELECT id, revision, preview_id AS preview, approved_revision = revision AS approved,
-      json_extract(draft, '$.title') AS title, json_extract(draft, '$.locale') AS locale, json_extract(draft, '$.version') AS version
-      FROM lessons WHERE user_id = ? AND draft IS NOT NULL ORDER BY position, id`).all(c.get('user').id);
-    return c.json(rows.map((row) => ({ ...row, approved: Boolean(row.approved) })));
-  });
   app.get('/preview/:preview', (c) => {
-    const row = db.prepare(`SELECT draft, revision, approved_revision = revision AS approved FROM lessons
+    const row = db.prepare(`SELECT draft, revision FROM lessons
       WHERE user_id = ? AND preview_id = ? AND draft IS NOT NULL`).get(c.get('user').id, c.req.param('preview'));
-    return row ? c.json({ lesson: JSON.parse(String(row.draft)), revision: row.revision, approved: Boolean(row.approved) }) : c.json(missing, 404);
-  });
-  app.put('/preview/:preview', bodyLimit({ maxSize: 1024 }), async (c) => {
-    const body = approval.safeParse(await c.req.json().catch(() => null));
-    if (!c.get('stillSignedIn')()) return c.json({ error: 'Please sign in again.' }, 401);
-    if (!body.success) return c.json({ error: 'Check the draft and its revision.' }, 400);
-    const { revision, approved } = body.data;
-    const target = [c.get('user').id, c.req.param('preview')];
-    // Withdrawing approval also retires any earlier approval still in flight.
-    const row = db.prepare(`UPDATE lessons SET approved_revision = ?, revision = revision + ?
-      WHERE user_id = ? AND preview_id = ? AND draft IS NOT NULL AND revision = ? RETURNING revision`)
-      .get(approved ? revision : null, approved ? 0 : 1, ...target, revision);
-    if (row) return c.json({ revision: row.revision, approved });
-    const current = db.prepare('SELECT 1 FROM lessons WHERE user_id = ? AND preview_id = ?').get(...target);
-    return current ? c.json({ error: 'The draft changed. Open it again to review.' }, 409) : c.json(missing, 404);
+    return row ? c.json({ lesson: JSON.parse(String(row.draft)), revision: row.revision }) : c.json(missing, 404);
   });
   app.get('/reports', (c) => c.json(db.prepare(`SELECT lesson_id AS lesson, version, shared_at AS sharedAt,
     json_extract(value, '$.title') AS title FROM shared_reports WHERE user_id = ? ORDER BY shared_at DESC`).all(c.get('user').id)));
@@ -155,9 +145,9 @@ export const classroomRoutes = (db: Db) => {
 };
 
 interface Grant extends Key { owner: string; email: string }
-interface Head { revision: number; draft: string | null; published: number | null; approved_revision: number | null }
+interface Head { revision: number; draft: string | null; published: number | null }
 const head = (db: Db, owner: string, lesson: string) => db.prepare(
-  'SELECT revision, draft, published, approved_revision FROM lessons WHERE user_id = ? AND id = ?',
+  'SELECT revision, draft, published FROM lessons WHERE user_id = ? AND id = ?',
 ).get(owner, lesson) as Head | undefined;
 
 /** A bearer credential selects exactly one learner. No session fallback or user ID in a command. */
@@ -185,12 +175,12 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
   });
   app.get('/lessons', (c) => {
     const grant = c.get('grant');
-    const rows = db.prepare(`${shelf}, l.revision, l.visible, l.preview_id AS preview, l.approved_revision = l.revision AS approved,
+    const rows = db.prepare(`${shelf}, l.revision, l.visible, l.preview_id AS preview,
       json_extract(l.draft, '$.version') AS draft, json_extract(l.draft, '$.title') AS draftTitle ${editions} ${order}`).all(grant.owner);
     if (!rows.length) return c.json([]);
     // Older signed readers can only request the shelf. Don't interrupt a newer client's handoff.
-    const publisher = { renewal: register(grant.owner, grant.id, 'lessons'), approvalRequired: Boolean(grant.approval_required) };
-    return c.json(rows.map((row) => ({ ...row, publisher, approved: Boolean(row.approved) })));
+    const publisher = { renewal: register(grant.owner, grant.id, 'lessons'), ...publishing(Boolean(grant.approval_required)) };
+    return c.json(rows.map((row) => ({ ...row, publisher })));
   });
   app.get('/lessons/:id', (c) => {
     const { owner } = c.get('grant');
@@ -216,7 +206,7 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
       if (lesson.version <= (row?.published ?? 0)) return c.json({ error: `Use a version above ${row?.published}.` }, 409);
       const preview = randomUUID();
       db.prepare(`INSERT INTO lessons (user_id, id, revision, draft, preview_id) VALUES (?, ?, 1, ?, ?)
-        ON CONFLICT(user_id, id) DO UPDATE SET revision=revision+1, draft=excluded.draft, preview_id=excluded.preview_id, approved_revision=NULL`)
+        ON CONFLICT(user_id, id) DO UPDATE SET revision=revision+1, draft=excluded.draft, preview_id=excluded.preview_id`)
         .run(owner, lesson.id, value, preview);
       return c.json({ id: lesson.id, version: lesson.version, revision: revision + 1, preview });
     });
@@ -227,6 +217,9 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
     const parsed = lessonChange.safeParse({ action: c.req.param('action'), body: c.get('body') });
     if (!parsed.success || !lessonId.safeParse(lesson).success) return c.json({ error: 'Check the revision, review and schedule.' }, 422);
     const { action, body } = parsed.data;
+    if (action === 'publish' && c.get('grant').approval_required) {
+      return c.json({ error: 'Ask the learner to enable direct publishing once in Settings > Teaching agents > Manage access.' }, 403);
+    }
     return transaction(db, () => {
       const row = head(db, owner, lesson);
       if (!row) return c.json(missing, 404);
@@ -235,9 +228,6 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
       if (action === 'publish' || action === 'discard') {
         if (!row.draft) return c.json({ error: 'No draft to review.' }, 409);
         if (action === 'publish') {
-          if (c.get('grant').approval_required && row.approved_revision !== row.revision) {
-            return c.json({ error: 'The learner needs to approve this draft in Classroom first.' }, 409);
-          }
           version = lessonSchema.parse(JSON.parse(row.draft)).version;
           db.prepare('INSERT INTO editions (user_id, lesson_id, version, content) VALUES (?, ?, ?, ?)')
             .run(owner, lesson, version, row.draft);
@@ -251,7 +241,7 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
       } else if (action === 'withdraw') {
         db.prepare('UPDATE lessons SET visible=0 WHERE user_id=? AND id=?').run(owner, lesson);
       }
-      db.prepare('UPDATE lessons SET revision=revision+1, approved_revision=NULL WHERE user_id=? AND id=?').run(owner, lesson);
+      db.prepare('UPDATE lessons SET revision=revision+1 WHERE user_id=? AND id=?').run(owner, lesson);
       return c.json({ id: lesson, version, revision: row.revision + 1 });
     });
   });

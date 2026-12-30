@@ -1,6 +1,8 @@
 # Classroom and teaching agents
 
-Open **Classroom** on the sign-in screen or from your practice page. Choose **Try a picture lesson** for a sample that starts with a recording and three pictures. The sample saves no progress. To practise, start 一 二 三 or use **Open file** to select your own lesson. **Preview** lets you check any question without saving progress. **Add lesson** keeps a copy for practice.
+Open **Classroom** and choose **Connect an agent** to have a teacher send you lessons. Tell your agent which language you’re learning, what you want to practise and how much text to show. Lessons arrive in Classroom when your teacher publishes them. A scheduled lesson shows its date until it’s time to start.
+
+You can also use **Open file** without signing in. Choose a lesson or backup. **Preview** lets you try any question without saving progress. **Add lesson** keeps a copy on this device.
 
 Use Classroom in a browser if you need to open or save files, print practice grids or record your voice. Recording needs microphone access and a browser that supports it. The Android app keeps its own progress. You can’t move it to a browser.
 
@@ -31,7 +33,7 @@ node cli/ll.ts render examples/verbi.json
 
 Start with [the short Italian lesson](../examples/verbi.json) or run `node cli/ll.ts example` for the Mandarin lesson. Give a new lesson its own `id` and start at `version` 1. Choose the order, prompts, answer keys, hints, feedback, and `reviewDays` in the file. Keep each lesson under 8 MiB. Include the media and credits in the file so it works offline.
 
-`validate` checks the file and its references. `render` prints the OpenUI blocks for each step. Use **Preview** in Classroom to play the audio and try the answers. The [teaching skill](../skills/lingua-ledger-teacher/SKILL.md) and [design skill](../skills/lingua-ledger-design/SKILL.md) include authoring guidance. Run `node cli/ll.ts prompt draft`, `prompt design`, or `prompt review` for the matching instructions.
+`validate` checks the file and its references. `render` prints the OpenUI blocks for each step. Use **Preview** in Classroom to play the audio and try the answers. The [teaching skill](../skills/lingua-ledger-teacher/SKILL.md) and [design skill](../skills/lingua-ledger-design/SKILL.md) include authoring guidance. Run `node cli/ll.ts prompt teach`, `prompt draft`, `prompt design`, or `prompt review` for the matching instructions.
 
 ### Start with pictures and sound
 
@@ -43,20 +45,20 @@ To set the pace in your lesson:
 2. Choose what goes on each set of buttons. `Choose.mode` takes `picture`, `picture-word`, `word`, `reading`, `picture-reading`, `word-reading` or `picture-word-reading`. Describe the pictures in `alt`. Set `when` to `heard` to wait for the recording before showing any choices.
 3. In a `Word` block, set `reading` to `hidden`, `shown` or `toggle`. Immersion hides the reading by default. If the step has a `Listen` block, the word waits for playback.
 4. Use `Hint` for help on request (`asked`) or on the first miss (`missed`). Use `Reveal` for feedback after a correct answer. Both use the same modes as `Choose`. A retry with a hint counts as helped, even after a reload.
-5. Check `node cli/ll.ts render orchard.json` for what appears at each point. Choose **Try a picture lesson** in Classroom to see the example without the preview controls.
+5. Check `node cli/ll.ts render orchard.json` for what appears at each point. To practise it, open the file again and choose **Add lesson**.
 
 ## Connect a teaching agent
 
-1. Sign in as the learner. In **Settings**, find **Teaching agents** and choose **Manage access**.
-2. Name the agent. Every key can read, write, schedule, publish and withdraw this learner’s lessons. Keep **Ask me before publishing each draft** checked to require your approval. Leave **Manage goals** and **Read shared reports** off unless the teacher needs them. Goal access includes language names and active tags.
+1. In an empty Classroom, choose **Connect an agent** and sign in. You can also use **Settings → Teaching agents → Manage access**.
+2. Name your agent. Only connect an agent you trust to read, edit, publish, schedule and withdraw lessons for this account. It can send lessons to your queue without asking each time. **Manage goals** and **Read shared reports** are separate choices. Goal access includes language names and active tags.
 3. Choose **Create 90-day key**. Store the key in the agent's secret manager while it is visible. Never put it in chat, command arguments, lesson files, or Git.
-4. Give the CLI process `LL_URL` set to your site's HTTPS origin and `LL_TOKEN` from the secret manager. Run `node cli/ll.ts access` to check permissions and expiry. Existing keys keep their original permissions. Revoke a key in **Manage access** if it is lost or no longer needed.
+4. Give the CLI process `LL_URL` set to your site's HTTPS origin and `LL_TOKEN` from the secret manager. Run `node cli/ll.ts access` to check permissions and expiry. If an older key says **Publishing is off**, choose **Allow direct publishing** once in **Manage access**. This doesn’t send any drafts or change other permissions. Revoke a key in **Manage access** if it is lost or no longer needed.
 
-If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher all three permissions for 90 days and requires your approval for each draft. The old key stops working. If the link expires or the site restarts, a teacher with a working lesson key can send a fresh link. If the key expired or you revoked it, create a new one in **Settings → Teaching agents → Manage access**.
+If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher direct publishing, goal management and access to shared reports for 90 days. The old key stops working. If the link expires or the site restarts, a teacher with a working lesson key can send a fresh link. If the key expired or you revoked it, create a new one in **Settings → Teaching agents → Manage access**.
 
 A teacher’s key manager can import `requestReplacement` from `cli/connection.ts` and call it with the site origin, current key and an async function that saves the pending key securely. Keep the current key separate until the replacement works. The function returns the learner’s approval link and expiry only after the save succeeds. It works even before the first draft. The link expires after 24 hours or when the old key expires, whichever comes first.
 
-## Send a draft for review
+## Publish and schedule a lesson
 
 For a new lesson, use revision zero. For an existing one, read the current revision with `lessons` first. The following example assumes the account has no lesson named `verbi`:
 
@@ -66,15 +68,15 @@ node cli/ll.ts get verbi draft
 node cli/ll.ts preview verbi
 ```
 
-As the learner, open the preview link or choose **Classroom → Drafts to review**. Try the exercises. Choose **Approve draft** to let the teacher publish this revision. You can **Undo approval** until publication. Approval alone does not schedule the lesson. A new draft replaces the link and needs fresh approval. An existing published edition stays on the shelf.
+Drafts are the teacher’s workspace. Saving or editing a draft leaves the current edition in place. The draft stays out of the learner’s queue. Its optional preview link only works for that learner’s account and stops working when the draft is replaced, discarded or published.
 
-As the teacher, check `node cli/ll.ts lessons` for the current `revision` and `approved` flag. The `--reviewed` flag records your own review. It cannot replace a required learner approval.
+As the teacher, check the answer key, media, hints and feedback. Compare the saved file with your intended lesson. Use `node cli/ll.ts access` to check `directPublishing` and `node cli/ll.ts lessons` for the current `revision`. The `--reviewed` flag means you checked that revision. There is no student review step.
 
 After review, `node cli/ll.ts publish verbi --reviewed --rev 1 --position 2` publishes the first draft if its revision is still 1. Add `--day YYYY-MM-DD` to schedule it for a study day. Without a date it is available now. Use `assign` to change the date or position, `withdraw` to take it off the current shelf, or `discard` to drop a draft. Withdrawal does not erase downloaded copies.
 
 `assign` replaces both settings. Repeat the date or position to keep it. If you omit them, the lesson becomes available now at position 0.
 
-Every edit changes the revision. Rescheduling or withdrawing an earlier edition also clears approval for any draft of that lesson. If a request times out or the revision has changed, read `lessons` and inspect the saved content before retrying. To revise a published lesson, increase its version. Learners keep their earlier progress. Run `node cli/ll.ts help` for all commands, including goals and reports.
+Every edit changes the revision. For recurring lessons, use a stable ID for each planned lesson. Check the published version, date and position before creating another assignment. If a request times out or the revision has changed, read `lessons` and inspect the saved content before retrying. To revise a published lesson, increase its version. Learners keep their earlier progress. Run `node cli/ll.ts help` for all commands, including goals and reports.
 
 `reports [ID]` returns up to 20 of the most recently shared matching reports, newest first, within a 24 MiB data limit. Sharing replaces the previous snapshot for that edition. An older report may still be shared even if it isn’t in the list.
 
@@ -91,7 +93,7 @@ ll validate review.json
 ll render review.json
 ```
 
-`revise` picks up to eight item and skill pairs with a miss, hint or skip and no later unaided success. It keeps the original order and only uses questions the learner reached. It stops if there’s no matching report or nothing to revisit. The new lesson starts at version 1 with its own ID. It contains no attempts or scores. Change the examples to suit the learner, then send a draft for approval. Neither local command publishes or assigns anything.
+`revise` picks up to eight item and skill pairs with a miss, hint or skip and no later unaided success. It keeps the original order and only uses questions the learner reached. It stops if there’s no matching report or nothing to revisit. The new lesson starts at version 1 with its own ID. It contains no attempts or scores. Change the examples to suit the learner, then check and publish the exercise when it’s ready. Neither local command publishes or assigns anything.
 
 ## Recordings
 

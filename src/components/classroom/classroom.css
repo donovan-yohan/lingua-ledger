@@ -1,5 +1,10 @@
 .classroom { overflow-wrap: anywhere; }
-.classroom .sound-sample { justify-self: center; color: var(--key); }
+.first-lesson { overflow: hidden; }
+.first-lesson .face { padding: clamp(18px, 4vw, 32px) 16px 18px; gap: 8px; }
+.first-lesson h2 { font-size: clamp(23px, 4vw, 30px); letter-spacing: -.02em; }
+.first-lesson .face p { color: var(--soft); max-width: 38ch; text-wrap: balance; margin-bottom: 12px; }
+.first-lesson .button { white-space: normal; max-width: 100%; }
+.first-lesson .face .button.plain { color: var(--key); }
 .classroom :is(:lang(zh), :lang(cmn)) { font-family: 'Quicksand Variable', 'Yuanti SC', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif; }
 .classroom :is(button, summary) { -webkit-tap-highlight-color: transparent; }
 .classroom summary { min-height: 44px; padding-block: 10px; color: var(--key); cursor: pointer; }

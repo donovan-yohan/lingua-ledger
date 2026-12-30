@@ -23,7 +23,7 @@ export const TeacherRequest = ({ user, night, id }: { user: Learner; night: bool
   const connect = async (replace: string) => {
     setState('sending');
     try {
-      await api(path, 'POST', { replace }, undefined, user.id);
+      await api(path, 'POST', { replace, directPublishing: true }, undefined, user.id);
       setState('connected');
     } catch {
       setRequest(undefined);
@@ -34,13 +34,13 @@ export const TeacherRequest = ({ user, night, id }: { user: Learner; night: bool
   return (
     <Front night={night}>
       {error ? <p role="alert">{error}</p> : !request ? <p role="status">Checking request…</p> : state === 'connected' ? (
-        <><h1>{request.name} is connected</h1><p>The old key no longer works. You can review drafts in Classroom.</p>
+        <><h1>{request.name} is connected</h1><p>New lessons will appear in Classroom. The old key no longer works.</p>
           <Link className="button primary" to="/classroom">Classroom</Link></>
       ) : (
         <>
           <h1>Update {request.name}’s access?</h1>
           <p>Signed in as <b>{user.name}</b>. Only continue if you asked this teacher to replace their key.</p>
-          <p>For 90 days, they can read, edit, schedule and withdraw lessons. They can publish a draft once you approve it.</p>
+          <p>For 90 days, they can read, edit, schedule and withdraw lessons. They can publish straight to your Classroom.</p>
           <p>They can also manage goals, see your languages and active tags, and read reports you share.</p>
           <Button look="primary" disabled={state === 'sending'} onClick={() => void connect(request.replace)}>Replace key</Button>
         </>

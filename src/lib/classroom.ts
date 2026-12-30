@@ -86,14 +86,13 @@ export const keepLesson = async (owner: string, lesson: Lesson, source: Source, 
     books.put(book, key(owner, 'cover', book));
   });
 };
-export const openBook = async (owner: string, book: Book, example: Lesson, visit?: AbortSignal): Promise<Volume> => {
+export const openBook = async (owner: string, book: Book, visit?: AbortSignal): Promise<Volume> => {
   const [cached, listed] = await Promise.all([
     get<Lesson>(key(owner, 'lesson', book), store), get<Book>(key(owner, 'cover', book), store),
   ]);
   let lesson = cached;
   if (!lesson) {
-    if (book.source === 'example') lesson = example;
-    else if (book.source === 'assigned') {
+    if (book.source === 'assigned') {
       const received = await api<unknown>(`/api/classroom/lessons/${book.id}/${book.version}`, 'GET', undefined, 30_000, owner);
       lesson = lessonSchema.parse(received);
     }

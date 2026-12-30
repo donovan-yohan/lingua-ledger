@@ -7,7 +7,7 @@ import type { LearnerEnv } from './classroom.ts';
 import type { Db } from './db.ts';
 
 export const keyLifetime = 90 * 24 * 60 * 60_000;
-const target = z.strictObject({ replace: z.uuid() });
+const target = z.strictObject({ replace: z.uuid(), directPublishing: z.literal(true) });
 const renewal = z.strictObject({ renewal: z.uuid() });
 const gone = { error: 'Open a current request for this account.' };
 interface Source { owner: string; replace: string }
@@ -75,12 +75,12 @@ export const teacherConnections = (db: Db) => {
     if (!choice.success || choice.data.replace !== link.replace) return c.json(gone, 409);
     const id = randomUUID();
     const expires = Date.now() + keyLifetime;
-    const row = db.prepare(`UPDATE teaching_keys SET id=?, token_hash=?, expires=?, goals=1, reports=1, approval_required=1
+    const row = db.prepare(`UPDATE teaching_keys SET id=?, token_hash=?, expires=?, goals=1, reports=1, approval_required=0
       WHERE user_id=? AND id=? AND expires>? RETURNING name`)
       .get(id, link.hash, expires, c.get('user').id, link.replace, Date.now());
     if (!row) return c.json(gone, 404);
     for (const [slot, other] of pending) if (other.owner === link.owner && other.replace === link.replace) pending.delete(slot);
-    return c.json({ id, name: row.name, expires, goals: true, reports: true, approvalRequired: true });
+    return c.json({ id, name: row.name, expires, goals: true, reports: true, approvalRequired: false, directPublishing: true });
   });
   return { start, owner, register };
 };

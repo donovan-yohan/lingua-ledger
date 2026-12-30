@@ -273,6 +273,7 @@ button.slip { cursor: pointer; }
 .dialog { width: min(440px, 94%); max-height: 92dvh; overflow: auto; padding: 24px; }
 .dialog, .dialog form { display: grid; gap: 14px; }
 .dialog p { margin: 0; }
+.dialog .label .button { white-space: normal; max-width: 100%; margin-top: 8px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 fieldset { margin: 0; padding: 8px 14px; border: 1px solid var(--edge); border-radius: 14px; }
 legend { padding: 0 6px; font-weight: 700; }

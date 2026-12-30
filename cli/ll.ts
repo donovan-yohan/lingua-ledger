@@ -10,11 +10,12 @@ import { presentation } from './presentation.ts';
 import { ReviewError, reviewPlan, revisionLesson } from './review.ts';
 
 const help = {
-  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt draft|design|review', 'example [immersion]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
+  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt teach|draft|design|review', 'example [immersion]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
   lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
   review: ['reports [ID]', 'review REPORTS', 'revise SOURCE REPORTS NEW_ID TITLE', 'Use - for reports on standard input.'],
+  publication: 'Drafts stay out of Classroom. Check your work, then publish the saved revision to queue it now or on --day. --reviewed is your check as the teacher. See ll prompt teach.',
   connection: 'LL_URL and LL_TOKEN. Use --rev 0 for a new draft. Read the current revision before editing.',
 };
 
@@ -86,7 +87,7 @@ const run = async () => {
     }
     if (path !== 'lessons') return reply;
     const rows = parse(z.array(z.looseObject({
-      id: lessonId, revision: z.int(), preview: z.uuid().nullable(), publisher: z.object({ approvalRequired: z.boolean() }),
+      id: lessonId, revision: z.int(), preview: z.uuid().nullable(), publisher: z.object({ directPublishing: z.boolean().optional(), approvalRequired: z.boolean() }),
     })), reply);
     if (command === 'lessons') return rows;
     const row = rows.find(({ id }) => id === first);
@@ -105,7 +106,7 @@ const run = async () => {
       style: 'One cue, one action. Short prompts, no explanations. See ll prompt design.' };
     case 'prompt': {
       check(1);
-      const task = parse(z.enum(['draft', 'design', 'review']), first);
+      const task = parse(z.enum(['teach', 'draft', 'design', 'review']), first);
       const folder = task === 'design' ? 'lingua-ledger-design' : 'lingua-ledger-teacher';
       const file = new URL(`../skills/${folder}/templates/${task}.md`, import.meta.url);
       return { task, prompt: readFileSync(file, 'utf8').trim() };
@@ -145,7 +146,7 @@ const run = async () => {
     }
     case 'publish': case 'assign': {
       check(1, 1, command === 'publish' ? ['rev', 'day', 'position', 'reviewed'] : ['rev', 'day', 'position']);
-      if (command === 'publish' && !values.reviewed) fail('Review this draft first, then pass --reviewed.');
+      if (command === 'publish' && !values.reviewed) fail('Check the saved revision as the teacher, then pass --reviewed.');
       return send(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
         revision: revision(), reviewed: values.reviewed, startDay: values.day === undefined ? null : parse(z.iso.date(), values.day),
         position: number(values.position ?? '0', '--position'),

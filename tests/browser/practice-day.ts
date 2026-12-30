@@ -181,6 +181,14 @@ const day = async (): Promise<void> => {
   await size(1280, 800);
   // Ardia only keeps errors from the first time it is asked.
   await browser(`await browse('errors', '--uncaught');`);
+  await go('/classroom/immersion');
+  await says('old sample links lead to setup', 'Connect an agent');
+  check('guests get no default lesson', (await path()) === '/classroom' &&
+    await browser<number>(`return await p.locator('.book, .question').count();`) === 0);
+  await shot('00-guest-classroom');
+  await click('Connect an agent', 'link');
+  await says('connecting as a guest first asks for sign-in', 'Test sign-in');
+  await go('/');
   await signIn('Mio');
   await says('greets the learner by name', 'Hi, Mio');
   await hurry(['Japanese', 'Mandarin']);
@@ -188,6 +196,9 @@ const day = async (): Promise<void> => {
   check('two quick presses both count', chosen === 2, chosen);
   await fits('Choosing languages');
   await click('Start');
+  await says('sign-in returns to teaching access', 'Create 90-day key');
+  await click('Close');
+  await click('Practice', 'link');
   await says('an empty day offers something to start', 'Listen');
   check('an empty day does not offer a review', !(await text()).includes('Review day'));
   await shot('01-empty-day');
@@ -508,9 +519,25 @@ const day = async (): Promise<void> => {
   part('Practice and preview in Classroom');
   const ledger = await stored();
   await click('Classroom', 'link');
-  await browser(`await p.locator('.book').first().waitFor();`);
+  await says('the empty classroom offers teacher setup', 'Connect an agent');
+  check('only the learner’s lessons belong on the shelf', !/小学堂|一 二 三|Drafts to review|Try a picture lesson/.test(await text()));
   await fits('Classroom on a phone');
   await shot('11-classroom');
+  await size(320, 660);
+  await fits('Small classroom');
+  await click('How to make a lesson');
+  await says('the file guide explains how to preview', 'Open lesson file');
+  await fits('Lesson help');
+  await click('Close');
+  await click('Connect an agent', 'link');
+  await says('agent setup explains direct delivery', 'publish straight to your Classroom');
+  await fits('Agent setup');
+  await click('Close');
+  await size(390, 844);
+  const addOwnLesson = async () => {
+    await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(join(process.cwd(), 'examples/xiaoxuetang-day-1.json'))}]);`);
+    await click('Add lesson');
+  };
   await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(join(process.cwd(), 'examples/verbi.json'))}]);`);
   await click('Preview');
   await pick('Preview step', 'from-memory');
@@ -518,8 +545,7 @@ const day = async (): Promise<void> => {
   await click('Check');
   await says('preview checks the typed answer', 'Esatto!');
   await click('Close preview');
-  await browser(`await p.locator('.book').first().waitFor();`);
-  await click('Start');
+  await addOwnLesson();
   await says('practice starts at the first question', '1 / 24');
   check('the character waits for the recording', await browser<boolean>(`return await p.evaluate(() =>
     document.querySelector('.lesson-blocks .word')?.textContent === '' && !!document.querySelector('.exercise footer .primary:disabled'));`));
@@ -549,7 +575,11 @@ const day = async (): Promise<void> => {
   check('the preview left no lesson behind', !(await text()).includes('Leggere e scrivere'));
 
   part('From pictures to words');
-  await click('Try a picture lesson', 'link');
+  const orchard = join(work, 'orchard.json');
+  const sample = lessonSchema.parse(JSON.parse(readFileSync('examples/xiaoxuetang-day-1.json', 'utf8')));
+  writeFileSync(orchard, quoted(immersionExample(sample)));
+  await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(orchard)}]);`);
+  await click('Preview');
   await browser(`await p.locator('.choice').first().waitFor();`);
   await click('跳过');
   await browser(`await p.locator('.waiting-choices').waitFor();`);
@@ -572,12 +602,9 @@ const day = async (): Promise<void> => {
     const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
     return document.activeElement?.getAttribute('aria-label') === '下一个' && !document.activeElement.dispatchEvent(held);
   });`));
-  await click('退出试学');
+  await click('Close preview');
   await browser(`await p.locator('.book').first().waitFor();`);
-  check('trying the picture sample does not put a lesson on the shelf', !(await text()).includes('苹果'));
-  const orchard = join(work, 'orchard.json');
-  const sample = lessonSchema.parse(JSON.parse(readFileSync('examples/xiaoxuetang-day-1.json', 'utf8')));
-  writeFileSync(orchard, quoted(immersionExample(sample)));
+  check('previewing a picture lesson leaves the shelf unchanged', await browser<number>(`return await p.locator('.book').count();`) === 1);
   await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(orchard)}]);`);
   await click('Add lesson');
   const question = () => browser<string>(`return await p.evaluate(() => document.querySelector('.question').textContent);`);
@@ -632,7 +659,7 @@ const day = async (): Promise<void> => {
   part("What's new");
   await go('/settings');
   await click('See what changed', 'link');
-  await says('it says what changed', 'Open Classroom');
+  await says('it says what changed', 'connect a teaching agent');
   await fits("What's new");
   await shot('12-whats-new');
   await size(390, 844);
@@ -672,8 +699,42 @@ const day = async (): Promise<void> => {
   const after = await stored();
   check('every entry and second came across', after.length === before.length && sum(after) === sum(before), [before.length, sum(before), after.length, sum(after)]);
   await click('Classroom', 'link');
-  await click('Start');
+  await says('a new account has no imported lessons', 'Connect an agent');
+  await addOwnLesson();
   await says('a ledger backup does not transfer classroom progress', '1 / 24');
+
+  part('A teacher sends a lesson while Classroom is open');
+  await click('Pause lesson');
+  await says('the learner is back at their own lesson', 'On this device');
+  const italian = lessonSchema.parse(JSON.parse(readFileSync('examples/verbi.json', 'utf8')));
+  // Keep the throwaway teaching key inside this one browser call, off disk and out of the trace.
+  const delivery = await browser<boolean>(`return await p.evaluate(async (lesson) => {
+    const headers = { 'Content-Type': 'application/json' };
+    const key = await fetch('/api/classroom/keys', { method: 'POST', headers,
+      body: JSON.stringify({ name: 'Tutor', reports: false, goals: false, approvalRequired: false }) });
+    if (!key.ok) return false;
+    const { token } = await key.json();
+    const send = (method, suffix, body) => fetch('/api/agent/lessons/' + lesson.id + suffix, {
+      credentials: 'omit', method, headers: { ...headers, Authorization: 'Bearer ' + token }, body: JSON.stringify(body),
+    });
+    const saved = await send('PUT', '', { lesson, revision: 0 });
+    if (!saved.ok) return false;
+    const shelf = await fetch('/api/classroom/lessons');
+    if (!shelf.ok || (await shelf.json()).length !== 0) return false;
+    const { revision } = await saved.json();
+    const sent = await send('POST', '/publish', { revision, reviewed: true, position: 1, startDay: null });
+    if (!sent.ok) return false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return true;
+  }, ${quoted(italian)});`);
+  check('a draft stays private until the agent publishes it', delivery);
+  await says('the published lesson arrives without learner review or a reload', italian.title);
+  check('the teacher’s delivery comes first and leaves local work in place', await browser<boolean>(`return await p.evaluate(() => {
+    const books = Array.from(document.querySelectorAll('.book h2'), e => e.textContent);
+    return books.length === 2 && books[0] === ${quoted(italian.title)};
+  });`));
+  await fits('Teacher delivery');
+  await shot('13-teacher-delivery');
 
   part('Leaving');
   await go('/settings');
