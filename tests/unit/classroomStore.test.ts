@@ -1,12 +1,47 @@
 import 'fake-indexeddb/auto';
+import { createStore, del, keys } from 'idb-keyval';
 import { expect, it, vi } from 'vitest';
 import dayOne from '../../examples/xiaoxuetang-day-1.json';
 import { note } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
-import { copyOf, cover, eraseClassroom, keepLesson, openBook, readClassroomFile, savePage, shelf } from '../../src/lib/classroom';
+import { bookId, copyOf, cover, eraseClassroom, keepLesson, openBook, readClassroomFile, refresh, savePage, shelf } from '../../src/lib/classroom';
 
 const lesson = lessonSchema.parse(dayOne);
 const book = cover(lesson, 'example');
+const books = createStore('ledger-classroom', 'books');
+
+it('retires a deleted owner even if another tab saves its first answer or finishes a download later', async () => {
+  const owner = 'retired';
+  const first = await openBook(owner, book, lesson);
+  const other = await openBook('retired-again', book, lesson);
+  const response = Promise.withResolvers<Response>();
+  const fetch = vi.fn(() => response.promise.then((reply) => reply.clone()));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const download = openBook(owner, cover(lesson, 'assigned'), lesson);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    await eraseClassroom(owner);
+    response.resolve(Response.json(lesson));
+    await expect(download).rejects.toThrow('deleted');
+    await expect(savePage(owner, first, note(first.progress, lesson.steps[0], 'seen'))).rejects.toThrow('deleted');
+    await expect(keepLesson(owner, lesson, 'file')).rejects.toThrow('deleted');
+    vi.stubGlobal('fetch', async () => Response.json([book]));
+    await expect(refresh(owner, () => true)).rejects.toThrow('deleted');
+    expect((await keys<string>(books)).filter((id) => id.startsWith(`${owner}:`))).toEqual([]);
+    await savePage('retired-again', other, note(other.progress, lesson.steps[0], 'seen'));
+    expect((await shelf('retired-again'))[0].page?.revision).toBe(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('repairs a missing cover from the offline copy without losing the checkpoint', async () => {
+  const owner = 'unlisted';
+  const first = await openBook(owner, book, lesson);
+  const saved = await savePage(owner, first, note(first.progress, lesson.steps[0], 'seen'));
+  await del(`${owner}:cover:${bookId(book)}`, books);
+  expect(await shelf(owner)).toEqual([]);
+  expect(await openBook(owner, book, lesson)).toEqual(saved);
+  expect(await shelf(owner)).toMatchObject([{ book, page: { revision: 1 } }]);
+});
 
 it('does not recreate an erased shelf when an old lesson download finishes', async () => {
   const owner = 'gone';

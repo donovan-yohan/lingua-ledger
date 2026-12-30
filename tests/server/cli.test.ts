@@ -13,7 +13,7 @@ import { begin, note } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 
 const run = promisify(execFile);
-const cli = (url?: string, token?: string) => async (...args: string[]) => {
+const output = async (url: string | undefined, token: string | undefined, ...args: string[]) => {
   const env = { LL_URL: url, LL_TOKEN: token };
   const { stdout, stderr } = await run(process.execPath, ['cli/ll.ts', ...args], { env, maxBuffer: 10 * 1024 * 1024 })
     .catch((error: { stdout: string; stderr: string; code: number }) => {
@@ -22,8 +22,15 @@ const cli = (url?: string, token?: string) => async (...args: string[]) => {
     });
   if (token && (stdout + stderr).includes(token)) throw new Error('The CLI exposed the teaching key.');
   if (!stdout) throw JSON.parse(stderr);
-  return JSON.parse(stdout);
+  return stdout;
 };
+const cli = (url?: string, token?: string) => async (...args: string[]) => JSON.parse(await output(url, token, ...args));
+
+it('rejects an explicitly empty assignment date before making either request', async () => {
+  const ll = cli();
+  await expect(ll('publish', 'verbi', '--rev', '1', '--reviewed', '--day=')).rejects.toHaveProperty('error', 'Validation failed.');
+  await expect(ll('assign', 'verbi', '--rev', '4', '--day', '')).rejects.toHaveProperty('error', 'Validation failed.');
+});
 
 it('provides offline, machine-readable authoring tools and prompts without credentials', async () => {
   const ll = cli();
@@ -60,8 +67,12 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     const first = await ll('draft', 'examples/verbi.json', '--rev', '0');
     expect(first).toMatchObject({ id: 'verbi', revision: 1, preview: expect.stringContaining(`${origin}/classroom/preview/`) });
     expect((await ll('preview', 'verbi')).preview).toBe(first.preview);
-    const lesson = lessonSchema.parse(await ll('get', 'verbi', 'draft'));
+    const exported = await output(origin, token, 'get', 'verbi', 'draft');
+    const lesson = lessonSchema.parse(JSON.parse(exported));
+    expect(exported).toBe(JSON.stringify(lesson));
     const file = join(dir, 'changed.json');
+    writeFileSync(file, exported);
+    expect(await ll('validate', file)).toMatchObject({ valid: true, id: 'verbi' });
     writeFileSync(file, JSON.stringify({ ...lesson, steps: [{ ...lesson.steps[2], answer: 'bad' }] }));
     await expect(ll('validate', file)).rejects.toMatchObject({ issues: [{ path: 'steps.0.answer', message: 'Choose one of: read, write.' }] });
     lesson.title = 'Verbi';

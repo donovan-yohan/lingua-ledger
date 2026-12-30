@@ -6,6 +6,7 @@ import { createApp } from '../../server/app.ts';
 import { openDatabase } from '../../server/db.ts';
 import { creditedSeconds, type Docket } from '../../shared/docket.ts';
 import App from '../../src/App.tsx';
+import * as classroom from '../../src/lib/classroom';
 
 const ORIGIN = 'http://localhost:8787';
 const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
@@ -59,18 +60,23 @@ it('closes private controls on sign-out elsewhere, even if a settings response i
   await press('Manage access');
   expect(await screen.findByRole('button', { name: 'Create 90-day key' })).toBeVisible();
   const send = fetch;
-  const reading = Promise.withResolvers<void>();
+  const cached = JSON.parse(localStorage.getItem('ledger:account')!);
+  const changed = await send('/api/settings', {
+    method: 'PUT', body: JSON.stringify({ revision: cached.revision, settings: { ...cached.settings, theme: 'dark' } }),
+  });
+  expect(changed.status).toBe(200);
+  const reading = Promise.withResolvers<number>();
   const finish = Promise.withResolvers<void>();
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     const response = await send(path, init);
     if (path === '/api/settings') {
-      reading.resolve();
+      reading.resolve((await response.clone().json()).revision);
       await finish.promise;
     }
     return response;
   });
   window.dispatchEvent(new Event('online'));
-  await reading.promise;
+  expect(await reading.promise).toBeGreaterThan(cached.revision);
   await send('/api/session', { method: 'DELETE' });
   network = 'down';
   localStorage.removeItem('ledger:account');
@@ -79,6 +85,25 @@ it('closes private controls on sign-out elsewhere, even if a settings response i
   await act(async () => { finish.resolve(); await vi.advanceTimersByTimeAsync(100); });
   expect(screen.queryByText(/Mika/)).toBeNull();
   expect(localStorage.getItem('ledger:account')).toBeNull();
+});
+
+it('closes the account before local cleanup and lets the learner retry only the failed removal', async () => {
+  await signIn();
+  const id = JSON.parse(localStorage.getItem('ledger:account')!).session.user.id;
+  const erase = vi.spyOn(classroom, 'eraseClassroom').mockRejectedValueOnce(new Error('Storage busy')).mockResolvedValue(undefined);
+  try {
+    await user.click(screen.getByRole('link', { name: 'Settings' }));
+    await press('Delete account');
+    await press('Delete everything');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/account was deleted/i);
+    expect(localStorage.getItem('ledger:account')).toBeNull();
+    expect(screen.queryByText(/Mika/)).toBeNull();
+    expect((await (await fetch('/api/session')).json()).user).toBeNull();
+    network = 'down';
+    await press('Retry removal');
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(erase.mock.calls).toEqual([[id], [id]]);
+  } finally { erase.mockRestore(); }
 });
 
 it('retires a private panel on account replacement and sends new requests only for the next learner', async () => {
