@@ -128,12 +128,15 @@ it('cannot renew a revoked key, or replace one after sign-out with an earlier op
   const { renewal } = (await a.agent('agent/lessons')).body[0].publisher;
   const pending = (await client({})('teacher-requests', 'POST', { renewal })).body;
   const route = `requests/${pending.id}`;
+  const unused = (await a.agent('agent/lessons')).body[0].publisher.renewal;
   const finish = await uploading(a.cookie, route, request);
   await a.browser('session', 'DELETE');
   expect(await finish()).toBe(401);
   const second = await learner('Ada');
   await second.browser(`classroom/keys/${a.key.id}`, 'DELETE');
   expect((await second.browser(`classroom/${route}`, 'POST', request)).status).toBe(404);
+  expect((await client({})('teacher-requests', 'POST', { renewal: unused })).status).toBe(404);
+  expect((await client({ Authorization: `Bearer ${pending.token}` })(`teacher-requests/${pending.id}`)).status).toBe(404);
   expect((await client({ Authorization: `Bearer ${pending.token}` })('agent/lessons')).status).toBe(401);
 });
 

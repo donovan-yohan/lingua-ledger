@@ -10,20 +10,23 @@ export const keyLifetime = 90 * 24 * 60 * 60_000;
 const target = z.strictObject({ replace: z.uuid() });
 const renewal = z.strictObject({ renewal: z.uuid() });
 const gone = { error: 'Open a current request for this account.' };
+interface Source { owner: string; replace: string }
 const limited = bodyLimit({ maxSize: 1024 });
 
 /** The teacher keeps the new secret. Only the learner can activate it, replacing one specific key. */
 export const teacherConnections = (db: Db) => {
-  const active = new Map<string, { replace: string; until: number }>();
+  const active = new Map<string, Source & { until: number }>();
+  const current = ({ owner, replace }: Source) => db.prepare('SELECT name, expires FROM teaching_keys WHERE user_id = ? AND id = ? AND expires > ?')
+    .get(owner, replace, Date.now()) as { name: string; expires: number } | undefined;
   // A key's public ID is not proof of possession. Hand off a one-use ticket from the current reader.
-  const register = (key: string) => {
+  const register = (owner: string, key: string) => {
     const now = Date.now();
-    for (const [id, slot] of active) if (slot.until <= now || slot.replace === key) active.delete(id);
+    for (const [id, slot] of active) if (slot.until <= now || (slot.owner === owner && slot.replace === key)) active.delete(id);
     const ticket = randomUUID();
-    active.set(ticket, { replace: key, until: now + 60_000 });
+    active.set(ticket, { owner, replace: key, until: now + 60_000 });
     return ticket;
   };
-  const pending = new Map<string, { hash: string; replace: string; expires: number }>();
+  const pending = new Map<string, Source & { hash: string; expires: number }>();
   const start = new Hono();
   const owner = new Hono<LearnerEnv>();
   start.post('/', limited, async (c) => {
@@ -35,28 +38,29 @@ export const teacherConnections = (db: Db) => {
     const slot = active.get(request.data.renewal);
     if (!slot || slot.until <= now) return c.json(gone, 404);
     active.delete(request.data.renewal);
-    const { replace } = slot;
-    if (pending.size >= 256 || [...pending.values()].filter((link) => link.replace === replace).length >= 3) {
+    const source = current(slot);
+    if (!source) return c.json(gone, 404);
+    const { owner, replace } = slot;
+    if (pending.size >= 256 || [...pending.values()].filter((link) => link.owner === owner && link.replace === replace).length >= 3) {
       return c.json({ error: 'Too many open requests. Try again later.' }, 429);
     }
     const id = randomUUID();
     const token = `ll_${randomToken()}`;
-    const expires = now + 24 * 60 * 60_000;
-    pending.set(id, { hash: sha256(token), replace, expires });
+    const expires = Math.min(source.expires, now + 24 * 60 * 60_000);
+    pending.set(id, { owner, hash: sha256(token), replace, expires });
     return c.json({ id, token, expires }, 201);
   });
   // A server restart can erase a pending request. Never offer an expired link as a working one.
   start.get('/:id', (c) => {
     const token = /^Bearer (ll_[\w-]{43})$/.exec(c.req.header('Authorization') ?? '')?.[1];
     const link = pending.get(c.req.param('id'));
-    if (!token || c.req.header('Cookie') || !link || link.expires <= Date.now() || link.hash !== sha256(token)) return c.json(gone, 404);
+    if (!token || c.req.header('Cookie') || !link || link.expires <= Date.now() || link.hash !== sha256(token) || !current(link)) return c.json(gone, 404);
     return c.json({ expires: link.expires });
   });
   owner.get('/:id', (c) => {
     const link = pending.get(c.req.param('id'));
-    if (!link || link.expires <= Date.now()) return c.json(gone, 404);
-    const row = db.prepare('SELECT name FROM teaching_keys WHERE user_id = ? AND id = ? AND expires > ?')
-      .get(c.get('user').id, link.replace, Date.now());
+    if (!link || link.owner !== c.get('user').id || link.expires <= Date.now()) return c.json(gone, 404);
+    const row = current(link);
     return row ? c.json({ name: row.name, replace: link.replace, expires: link.expires }) : c.json(gone, 404);
   });
   owner.post('/:id', limited, async (c) => {
@@ -64,7 +68,7 @@ export const teacherConnections = (db: Db) => {
     if (!c.get('stillSignedIn')()) return c.json({ error: 'Please sign in again.' }, 401);
     const request = c.req.param('id');
     const link = pending.get(request);
-    if (!link || link.expires <= Date.now()) return c.json(gone, 404);
+    if (!link || link.owner !== c.get('user').id || link.expires <= Date.now()) return c.json(gone, 404);
     if (!choice.success || choice.data.replace !== link.replace) return c.json(gone, 409);
     const id = randomUUID();
     const expires = Date.now() + keyLifetime;
@@ -72,7 +76,7 @@ export const teacherConnections = (db: Db) => {
       WHERE user_id=? AND id=? AND expires>? RETURNING name`)
       .get(id, link.hash, expires, c.get('user').id, link.replace, Date.now());
     if (!row) return c.json(gone, 404);
-    for (const [slot, other] of pending) if (other.replace === link.replace) pending.delete(slot);
+    for (const [slot, other] of pending) if (other.owner === link.owner && other.replace === link.replace) pending.delete(slot);
     return c.json({ id, name: row.name, expires, goals: true, reports: true, approvalRequired: true });
   });
   return { start, owner, register };

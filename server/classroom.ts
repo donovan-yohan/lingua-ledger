@@ -161,7 +161,7 @@ const head = (db: Db, owner: string, lesson: string) => db.prepare(
 ).get(owner, lesson) as Head | undefined;
 
 /** A bearer credential selects exactly one learner. No session fallback or user ID in a command. */
-export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boolean, register: (key: string) => string) => {
+export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boolean, register: (owner: string, key: string) => string) => {
   const app = new Hono<{ Variables: { grant: Grant; body: unknown } }>();
   app.use('*', bodyLimit({ maxSize: MAX_LESSON_BYTES + 1024 }), async (c, next) => {
     const token = /^Bearer (ll_[\w-]{43})$/.exec(c.req.header('Authorization') ?? '')?.[1];
@@ -181,7 +181,7 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
   app.get('/access', (c) => c.json(access(c.get('grant'))));
   app.get('/lessons', (c) => {
     const grant = c.get('grant');
-    const publisher = { renewal: register(grant.id), approvalRequired: Boolean(grant.approval_required) };
+    const publisher = { renewal: register(grant.owner, grant.id), approvalRequired: Boolean(grant.approval_required) };
     const rows = db.prepare(`${shelf}, l.revision, l.visible, l.preview_id AS preview, l.approved_revision = l.revision AS approved,
       json_extract(l.draft, '$.version') AS draft, json_extract(l.draft, '$.title') AS draftTitle ${editions} ${order}`).all(grant.owner);
     return c.json(rows.map((row) => ({ ...row, publisher, approved: Boolean(row.approved) })));
