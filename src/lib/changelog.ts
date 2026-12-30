@@ -9,6 +9,15 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.6.0',
+    date: '2026-12-29',
+    added: [
+      'Open Classroom to listen, pick pictures and write. In a supported browser, record and play back your voice. Pick up where you left off, even offline.',
+      'Connect a teaching agent to make lessons, set practice goals or read reports you share.',
+    ],
+    fixed: ['Once you sign out, your ledger closes in other tabs in this browser, even if they’re offline.'],
+  },
+  {
     version: '0.5.0',
     date: '2026-12-25',
     added: [

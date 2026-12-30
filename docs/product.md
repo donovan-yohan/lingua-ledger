@@ -5,7 +5,7 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 ## Promises
 
 - Several tasks can be unfinished at once. One clock runs. Starting or resuming a task pauses the other at the same moment.
-- Nothing is lost by closing the page, losing the connection or switching devices.
+- Closing the page or losing the connection keeps your practice time. Synced time follows you to another device.
 - A day is reviewed and saved once. Saving twice, or retrying after a failure, never duplicates time.
 - A task's activity can be corrected without moving another task's time.
 - A clock that ran for more than three hours asks whether it was forgotten.
@@ -20,13 +20,20 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 - **Tags** are the learner's own, one list for each language. New languages begin with a recommended set that can be renamed or deleted like any other. Renaming changes the name everywhere. Deleting stops offering a tag, and practice that has it keeps it. Tags never change the totals.
 - **Other apps can suggest practice, never start it.** The learner picks the apps and presses Start. A video that stops pauses the clock after five seconds, and leaving any other app pauses it after two minutes. Neither wait is counted, nor is time the computer slept. Coming back resumes only a pause the app made. A pause the learner pressed stays, but after five minutes away the app may ask again.
 - **One question per visit.** While a timer an app started is paused, or running out its two minutes, another picked app may ask. Pressing Start stops the first timer where it was left. A timer the learner started themselves is never interrupted. One picked up on another device is that device's to pause. A missed question comes back on the next visit. Not now keeps that app quiet until it has been away for five minutes.
-- **Everything a learner changes is kept on the device first,** including tags and settings, and sent when there is a connection. If two devices changed settings apart, both changes are kept. If they changed the same thing, the last to arrive wins. Signing in, restoring a backup and deleting an account need a connection.
+- **Practice time, tags and settings are kept on the device first** and sent when there is a connection. If two devices changed settings apart, both changes are kept. If they changed the same thing, the last to arrive wins. Signing in, restoring a ledger backup and deleting an account need a connection.
 - **Offline work is placed by when it happened.** If two devices overlap, each minute is still counted once.
 
 - **Filters show, they never change.** Picking an activity or tag in Look back folds everything else away. Picking another shows both. The time on each is what was saved in the days on screen, and one entry can count under several tags.
 - **Goals are an amount of time** a day, a week, a month or between two dates, for everything or one language, direction, activity or tag. Unsaved time counts, and corrections move the goal. A new day, week or month starts from nothing. No streaks, and nothing is ever marked as missed.
 - **A stretch that moves a goal says so once,** when the learner pauses or switches, if it lasted a minute. It shows the pinned goal, or any goal it just completed. A pause the app made stays quiet.
 - **Links name themselves.** The server asks YouTube for a video's title, and AniList for a show whose name and episode are in the address. It never opens the pasted address, and never replaces a title the learner typed.
+
+## Classroom
+
+- The teacher chooses the questions, answers, feedback, review intervals and order. The app checks lesson files and shows the same exercises in preview and practice.
+- A preview leaves no attempts. A lesson never starts, stops or adds to the practice clock. Trying again, using a hint, tracing and speaking after a model are different from remembering unaided.
+- Each edition keeps its own progress in this browser. Open an assigned lesson while online to keep it for offline practice. A classroom backup moves a copy to another device.
+- A teaching key works for one learner's lessons. Changing goals and reading reports require separate permissions. The learner chooses which reports to share. Recordings and handwriting stay out of reports.
 
 ## Left out of version 1
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { entrySeconds } from '../shared/docket.ts';
 import type { Settings } from '../shared/settings.ts';
@@ -22,6 +22,7 @@ import { usePhoneWake } from './lib/phone';
 import { PracticeProvider, usePractice } from './lib/practice';
 
 const RETURN_TO = 'ledger:return-to';
+const Classroom = lazy(() => import('./components/classroom/Classroom'));
 
 const isNight = (theme: Settings['theme'], hour: number): boolean =>
   theme === 'auto' ? hour < 7 || hour >= 18 : theme === 'dark';
@@ -85,7 +86,20 @@ const PageTitle = () => {
 };
 
 const App = () => {
-  const { state, reload, saveSettings, signOut } = useAccount();
+  const { state, reload, saveSettings, signOut, forget } = useAccount();
+  const [cleanup, setCleanup] = useState<{ id: string; failed: boolean }>();
+  const removeLessons = async (id: string) => {
+    setCleanup({ id, failed: false });
+    try {
+      const { eraseClassroom } = await import('./lib/classroom');
+      await eraseClassroom(id);
+      setCleanup(undefined);
+    } catch { setCleanup({ id, failed: true }); }
+  };
+  const deleted = (id: string) => {
+    forget(id);
+    void removeLessons(id);
+  };
   const location = useShownLocation();
   const ready = state.phase === 'ready' ? state : null;
   const settings = ready?.settings ?? null;
@@ -110,8 +124,35 @@ const App = () => {
     }
   }, [ready, user, location]);
 
+  if (cleanup) return (
+    <main className="focus">
+      {cleanup.failed ? (
+        <div className="sheet">
+          <p role="alert">Your account was deleted, but some lessons or progress may still be on this device.</p>
+          <div className="line wrap">
+            <Button look="primary" onClick={() => void removeLessons(cleanup.id)}>Retry removal</Button>
+            <Button onClick={() => setCleanup(undefined)}>Close</Button>
+          </div>
+        </div>
+      ) : <p role="status">Removing lessons from this device…</p>}
+    </main>
+  );
   if (location.pathname === '/download') return <DownloadPage night={night} />;
   if (state.phase === 'loading') return <main className="focus" aria-busy="true"><p className="sub">Opening your ledger…</p></main>;
+  const classroom = (
+    <Suspense fallback={<div className="page" aria-busy="true"><Spot /></div>}>
+      <Classroom key={user?.id ?? 'guest'} owner={user?.id ?? 'guest'} night={night} />
+    </Suspense>
+  );
+  if (!user && /^\/classroom(\/|$)/.test(location.pathname)) return (
+    <>
+      <header className="bar spread">
+        <NavLink to="/" className="brand" aria-label="Lingua Ledger"><Spot /><span>Lingua Ledger</span></NavLink>
+        <NavLink to="/" className="button">Sign in</NavLink>
+      </header>
+      <main><Routes location={location}><Route path="/classroom/*" element={classroom} /></Routes></main>
+    </>
+  );
   if (state.phase === 'unreachable') {
     return (
       <main className="focus">
@@ -133,25 +174,27 @@ const App = () => {
     );
   }
 
-  const docked = /^\/(look-back|settings|goals|whats-new)/.test(location.pathname);
+  const docked = /^\/(look-back|settings|goals|whats-new|classroom)/.test(location.pathname);
   const page = (
     <>
       <header className="bar">
         <NavLink to="/" className="brand" aria-label="Lingua Ledger"><Spot /><span>Lingua Ledger</span></NavLink>
         <nav aria-label="Main">
-          <NavLink to="/" end className="button"><Icon name="today" />Practice</NavLink>
-          <NavLink to="/look-back" className="button"><Icon name="week" />Look back</NavLink>
+          <NavLink to="/" end className="button" aria-label="Practice"><Icon name="today" /><span>Practice</span></NavLink>
+          <NavLink to="/classroom" className="button" aria-label="Classroom"><Icon name="school" /><span>Classroom</span></NavLink>
+          <NavLink to="/look-back" className="button" aria-label="Look back"><Icon name="week" /><span>Look back</span></NavLink>
         </nav>
         <NavLink to="/settings" className="button round" aria-label="Settings" title="Settings"><Icon name="gear" /></NavLink>
       </header>
       <main className={docked ? 'with-dock' : ''}>
         <Routes>
           <Route path="/" element={<PracticePage night={night} />} />
+          <Route path="/classroom/*" element={classroom} />
           <Route path="/review/:day" element={<ReviewPage />} />
           <Route path="/look-back/:day?" element={<LookBackPage />} />
           <Route
             path="/settings"
-            element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} />}
+            element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} onDeleted={deleted} />}
           />
           <Route path="/goals" element={<GoalsPage />} />
           <Route path="/whats-new" element={<WhatsNewPage />} />

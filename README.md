@@ -5,13 +5,14 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 ![The practice screen at night](docs/practice.png)
 
 - **One clock, many tasks.** Starting or resuming something pauses whatever was running. Unfinished tasks wait for you.
+- **Classroom.** Listen, pick a picture or practise writing. In a supported browser, record and play back your voice. Your progress stays on this device and never adds time to your ledger.
 - **Focus.** One task and its time. Escape or **Exit focus** brings everything back, and the clock never notices.
 - **Tags.** Mark any task with your own tags, a separate list for each language. Start from kanji, vocab, pitch accent and others, or make one for your textbook.
 - **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.
 - **Look back.** Input (listening, watching, reading, playing) and output (writing, speaking) on a calendar, by day, week or month, for one language or all of them.
 - **Mini timer.** A small window that floats over your other apps.
 - **Notices practice.** On Windows and Android, pick the apps you learn with. It offers to start the timer when you use one, and pauses when you leave. On Windows it also follows what is playing and fills in the title.
-- **Works offline.** After the first visit it opens without a connection. Changes wait on your device and are delivered once.
+- **Works offline.** After the first visit it opens without a connection. Practice time and settings wait on your device and sync when you reconnect.
 
 ## Run it
 
@@ -27,6 +28,12 @@ npm start
 Open <http://localhost:8787>. The example settings turn on a test sign-in that only works on your own computer.
 
 While changing the code, run `npm run dev:server` and `npm run dev` in two terminals and open <http://localhost:5175>.
+
+## Classroom
+
+Open **Classroom** to try the Mandarin lesson without an account. To try Italian, choose **Open file** and pick [verbi.json](examples/verbi.json). You can preview a lesson without saving an attempt.
+
+See [Classroom and teaching agents](docs/classroom.md) to back up progress, connect a teacher or write a lesson with the command line.
 
 ## Host your own
 
@@ -69,3 +76,5 @@ Choose **Restore a backup** and pick a file exported from the original app. Your
 ## License
 
 [MIT](LICENSE) © 2026 Donovan Yohan. [Quicksand](https://fontsource.org/fonts/quicksand), [M PLUS Rounded 1c](https://fontsource.org/fonts/m-plus-rounded-1c) and [Chiron GoRound TC](https://fontsource.org/fonts/chiron-goround-tc) are under the SIL Open Font License.
+
+The [Mandarin recordings](docs/classroom.md#recordings) have a separate Creative Commons license.

@@ -1,19 +1,35 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Button as Press, type ButtonProps as PressProps } from '@ui-sdk/react/button';
+import { Progress, ProgressIndicator } from '@ui-sdk/react/progress';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { Entry } from '../../shared/docket.ts';
 import { entrySeconds } from '../../shared/docket.ts';
 import { activityName, clock, entryName, languageNames, tagNames } from '../lib/format';
 import { usePractice } from '../lib/practice';
 import { Icon, Spot, type IconName } from './art';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = Omit<PressProps, 'className' | 'children'> & {
+  children?: ReactNode;
+  className?: string;
   icon?: IconName;
   look?: 'plain' | 'primary' | 'soft' | 'outline';
 };
 export const Button = ({ icon, look = 'plain', children, className = '', ...rest }: ButtonProps) => (
-  <button type="button" className={`button ${look} ${children ? '' : 'round'} ${className}`} {...rest}>
+  <Press type="button" className={`button ${look} ${children ? '' : 'round'} ${className}`} {...rest}>
     {icon && <Icon name={icon} />}
     {children}
-  </button>
+  </Press>
+);
+
+export const Tile = ({ className = '', ...rest }: Omit<PressProps, 'className'> & { className?: string }) => (
+  <Press type="button" className={`tool ${className}`} {...rest} />
+);
+
+/** The words beside a goal say the same thing. Name the bar when it stands alone. */
+export const Bar = ({ from, to, label }: { from?: number; to: number; label?: string }) => (
+  <Progress render={<span />} className="track" aria-label={label} aria-hidden={label ? undefined : true} value={to * 100}>
+    <ProgressIndicator render={<span />} className={from === undefined ? 'fill' : 'fill grows'}
+      style={{ '--from': from ?? to, '--to': to } as CSSProperties} />
+  </Progress>
 );
 /** An icon on its own always carries its name for screen readers and as a tooltip. */
 export const IconButton = ({ name, ...rest }: Omit<ButtonProps, 'children' | 'title'> & { name: string; icon: IconName }) => (

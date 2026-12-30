@@ -1,0 +1,113 @@
+// @vitest-environment node
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { serve } from '@hono/node-server';
+import { expect, it } from 'vitest';
+import { createApp } from '../../server/app.ts';
+import { openDatabase } from '../../server/db.ts';
+import { begin, note } from '../../shared/learning.ts';
+import { lessonSchema } from '../../shared/lesson.ts';
+
+const run = promisify(execFile);
+const output = async (url: string | undefined, token: string | undefined, ...args: string[]) => {
+  const env = { LL_URL: url, LL_TOKEN: token };
+  const { stdout, stderr } = await run(process.execPath, ['cli/ll.ts', ...args], { env, maxBuffer: 10 * 1024 * 1024 })
+    .catch((error: { stdout: string; stderr: string; code: number }) => {
+      if (error.code !== 1 || error.stdout) throw new Error('Unexpected CLI failure.');
+      return error;
+    });
+  if (token && (stdout + stderr).includes(token)) throw new Error('The CLI exposed the teaching key.');
+  if (!stdout) throw JSON.parse(stderr);
+  return stdout;
+};
+const cli = (url?: string, token?: string) => async (...args: string[]) => JSON.parse(await output(url, token, ...args));
+
+it('rejects an explicitly empty assignment date before making either request', async () => {
+  const ll = cli();
+  await expect(ll('publish', 'verbi', '--rev', '1', '--reviewed', '--day=')).rejects.toHaveProperty('error', 'Validation failed.');
+  await expect(ll('assign', 'verbi', '--rev', '4', '--day', '')).rejects.toHaveProperty('error', 'Validation failed.');
+});
+
+it('provides offline, machine-readable authoring tools and prompts without credentials', async () => {
+  const ll = cli();
+  const catalog = await ll('catalog');
+  expect(catalog.stickers).toContain('reading');
+  expect(catalog.components.Choose).toContain('Shuffle');
+  expect((await ll('schema')).properties.format.const).toBe('lingua-lesson/1');
+  const example = await ll('example');
+  const path = 'examples/xiaoxuetang-day-1.json';
+  expect(await ll('validate', path)).toMatchObject({ valid: true, id: example.id, steps: example.steps.length });
+  expect((await ll('render', path))[3].openUI).toContain('Listen("er")');
+  for (const task of ['draft', 'design', 'review']) expect((await ll('prompt', task)).prompt).toContain('lingua-lesson/1');
+  await expect(ll('prompt', '../')).rejects.toHaveProperty('error');
+  await expect(ll('publish', 'verbi', '--rev', '1')).rejects.toHaveProperty('error', expect.stringContaining('--reviewed'));
+  await expect(cli('http://not-local.invalid')('lessons')).rejects.toHaveProperty('error', expect.stringContaining('HTTPS'));
+}, 15_000);
+
+it('uses the CLI over HTTP to revise a lesson, assign it, read shared results and manage a real goal', async () => {
+  const db = openDatabase(':memory:');
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-cli-'));
+  let app: ReturnType<typeof createApp>;
+  const listener = serve({ hostname: '127.0.0.1', port: 0, fetch: (request) => app.fetch(request) });
+  try {
+    await once(listener, 'listening');
+    const address = listener.address();
+    if (!address || typeof address === 'string') throw new Error('No listening port.');
+    const origin = `http://127.0.0.1:${address.port}`;
+    app = createApp({ db, origin, devLogin: true });
+    const login = await fetch(`${origin}/api/session/dev`, { method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ name: 'Tutor test' }) });
+    const headers = { Origin: origin, Cookie: login.headers.get('set-cookie')!.split(';')[0], 'Content-Type': 'application/json' };
+    const browser = (path: string, method = 'GET', body?: unknown) => fetch(`${origin}/api/${path}`, { method, headers, body: JSON.stringify(body) });
+    const { id, token } = await (await browser('classroom/keys', 'POST', { name: 'Tutor', goals: true, reports: true })).json();
+    const ll = cli(origin, token);
+    const first = await ll('draft', 'examples/verbi.json', '--rev', '0');
+    expect(first).toMatchObject({ id: 'verbi', revision: 1, preview: expect.stringContaining(`${origin}/classroom/preview/`) });
+    expect((await ll('preview', 'verbi')).preview).toBe(first.preview);
+    const exported = await output(origin, token, 'get', 'verbi', 'draft');
+    const lesson = lessonSchema.parse(JSON.parse(exported));
+    expect(exported).toBe(JSON.stringify(lesson));
+    const file = join(dir, 'changed.json');
+    writeFileSync(file, exported);
+    expect(await ll('validate', file)).toMatchObject({ valid: true, id: 'verbi' });
+    writeFileSync(file, JSON.stringify({ ...lesson, steps: [{ ...lesson.steps[2], answer: 'bad' }] }));
+    await expect(ll('validate', file)).rejects.toMatchObject({ issues: [{ path: 'steps.0.answer', message: 'Choose one of: read, write.' }] });
+    lesson.title = 'Verbi';
+    writeFileSync(file, JSON.stringify(lesson));
+    await expect(ll('draft', file, '--rev', '0')).rejects.toMatchObject({ status: 409 });
+    const edit = await ll('draft', file, '--rev', '1');
+    expect((await browser(new URL(first.preview).pathname.slice(1))).status).toBe(404);
+    expect(await (await browser(new URL(edit.preview).pathname.slice(1))).json()).toEqual({ revision: 2, lesson });
+    expect(await (await browser('classroom/lessons')).json()).toEqual([]);
+    expect(await ll('publish', 'verbi', '--reviewed', '--rev', '2', '--position', '3')).toEqual({ id: 'verbi', version: 1, revision: 3 });
+    expect(await (await browser('classroom/lessons/verbi/1')).json()).toEqual(lesson);
+    expect(await ll('get', 'verbi', '1')).toEqual(lesson);
+    const question = lesson.steps[2];
+    const page = note(begin(lesson, [], [question.id]), question, 'correct', 'read');
+    const { revision } = await (await browser('classroom/reports/verbi/1')).json();
+    expect((await browser('classroom/reports', 'POST', { revision, progress: page })).status).toBe(204);
+    expect(await ll('reports', 'verbi')).toMatchObject([{ completed: 1, skills: [{ independent: 1 }] }]);
+    await ll('withdraw', 'verbi', '--rev', '3');
+    expect((await browser('classroom/lessons/verbi/1')).status).toBe(404);
+    await ll('assign', 'verbi', '--rev', '4', '--day', '2027-01-01');
+    expect(await ll('lessons')).toMatchObject([{ id: 'verbi', revision: 5, startDay: '2027-01-01' }]);
+    const languages = [{ id: 'it', name: 'Italian', nativeName: 'Italiano', active: true, color: '#456735' }];
+    expect((await browser('settings', 'PUT', { revision: 0, settings: { languages, theme: 'auto', weekStartsOn: 1 } })).status).toBe(200);
+    const goal = { id: 'pen', language: 'it', every: 'week', kind: 'writing', minutes: 25 };
+    writeFileSync(file, JSON.stringify(goal));
+    expect((await ll('goal', file, '--rev', '1')).goals).toEqual([goal]);
+    expect((await ll('unpin', '--rev', '2')).pinnedGoal).toBeNull();
+    expect((await ll('pin', 'pen', '--rev', '3')).pinnedGoal).toBe('pen');
+    expect((await ll('remove-goal', 'pen', '--rev', '4')).goals).toEqual([]);
+    expect((await ll('goals')).revision).toBe(5);
+    expect((await browser(`classroom/keys/${id}`, 'DELETE')).status).toBe(204);
+    await expect(ll('lessons')).rejects.toMatchObject({ status: 401 });
+  } finally {
+    listener.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 25_000);

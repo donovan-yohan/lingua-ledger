@@ -1,0 +1,29 @@
+{
+  "format": "lingua-lesson/1",
+  "id": "verbi",
+  "version": 1,
+  "course": "Italiano",
+  "title": "Leggere e scrivere",
+  "locale": "it",
+  "objectives": ["Recognize leggere and recall scrivere."],
+  "assets": [],
+  "cards": [
+    { "id": "read", "text": "leggere", "picture": { "sticker": "reading", "alt": "An open book" } },
+    { "id": "write", "text": "scrivere", "picture": { "sticker": "writing", "alt": "A pencil and notebook" } }
+  ],
+  "steps": [
+    { "id": "meet-read", "item": "read", "skill": "observe", "sticker": "lesson", "prompt": "Guarda", "view": [
+      { "type": "Picture", "card": "read" }, { "type": "Word", "card": "read" }
+    ] },
+    { "id": "meet-write", "item": "write", "skill": "observe", "sticker": "lesson", "prompt": "Guarda", "view": [
+      { "type": "Picture", "card": "write" }, { "type": "Word", "card": "write" }
+    ] },
+    { "id": "pick", "item": "read", "skill": "recognize", "sticker": "lesson", "prompt": "Quale immagine?", "view": [
+      { "type": "Word", "card": "read" }, { "type": "Choose", "mode": "picture", "cards": ["read", "write"] },
+      { "type": "Hint", "card": "read", "mode": "picture" }
+    ], "answer": "read", "correct": "Bravo!", "retry": "Riprova" },
+    { "id": "from-memory", "item": "write", "skill": "type", "prompt": "Quale verbo?", "view": [
+      { "type": "Picture", "card": "write" }, { "type": "Type" }, { "type": "Hint", "card": "write", "mode": "word" }
+    ], "answer": "write", "correct": "Esatto!", "retry": "Riprova" }
+  ]
+}

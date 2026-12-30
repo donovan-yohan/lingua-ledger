@@ -9,14 +9,16 @@ import { Button, Dialog } from './controls';
 import { LanguagePicker } from './LanguagePicker';
 import { Restore } from './Restore';
 import { TagList } from './tags';
+import { Teachers } from './Teachers';
 
 interface SettingsPageProps {
   user: Learner;
   onSignOut: () => Promise<void>;
+  onDeleted: (id: string) => void;
   onReload: () => Promise<void>;
 }
 
-export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) => {
+export const SettingsPage = ({ user, onSignOut, onReload, onDeleted }: SettingsPageProps) => {
   const { settings, view, syncNow, saveSettings: onSave } = usePractice();
   const [error, setError] = useSmoothState('');
   const [leaving, setLeaving] = useSmoothState(false);
@@ -79,6 +81,7 @@ export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) =
           ))}
         </div>
       </section>
+      <Teachers owner={user.id} />
       <section>
         <h2>Your devices</h2>
         <Link className="button soft" to="/download">Get the app</Link>
@@ -106,10 +109,14 @@ export const SettingsPage = ({ user, onSignOut, onReload }: SettingsPageProps) =
       </section>
       {leaving && (
         <Dialog title="Delete your account?" onClose={() => setLeaving(false)}>
-          <p>This erases your practice, languages and settings. <a href={backupUrl()} download>Download a backup</a> if you might want them.</p>
+          <p>This erases your ledger, lessons and teaching keys. <a href={backupUrl()} download>Back up your ledger</a>.</p>
+          <p>{window.LedgerPhone
+            ? 'Deleting your account also deletes your lesson progress in this app. You can’t back it up.'
+            : 'Save your lessons and progress separately in Classroom.'}</p>
           <footer className="spread">
             <Button look="primary" onClick={() => setLeaving(false)}>Keep it</Button>
-            <Button onClick={() => run(api<void>('/api/account', 'DELETE').then(onReload))}>Delete everything</Button>
+            <Button onClick={() => run(api<void>('/api/account', 'DELETE', undefined, undefined, user.id)
+              .then(() => onDeleted(user.id)))}>Delete everything</Button>
           </footer>
         </Dialog>
       )}

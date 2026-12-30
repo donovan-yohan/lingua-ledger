@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ACTIVITIES, shiftDay } from '../../shared/docket.ts';
 import { DIRECTIONS, goalSeconds, paceOf, type Goal, type Kind, type Step } from '../../shared/goals.ts';
@@ -7,16 +7,9 @@ import { activityName, duration, goalName, goalSpan, kindName } from '../lib/for
 import { travels, useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Icon } from './art';
-import { Button, Dialog, IconButton } from './controls';
+import { Bar, Button, Dialog, IconButton } from './controls';
 
 const share = (seconds: number, goal: Goal): number => Math.min(1, seconds / (goal.minutes * 60));
-
-/** Fills from one share to another. The words beside it say the same thing. */
-const Bar = ({ from, to }: { from?: number; to: number }) => (
-  <span className="track" aria-hidden="true">
-    <span className={from === undefined ? 'fill' : 'fill grows'} style={{ '--from': from ?? to, '--to': to } as CSSProperties} />
-  </span>
-);
 
 const useSeconds = (goal: Goal): number => {
   const { view, today, settings, now } = usePractice();

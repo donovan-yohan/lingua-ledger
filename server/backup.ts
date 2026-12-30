@@ -7,7 +7,7 @@ import { recommendedTags, upToDate, type BackupPreview, type Settings } from '..
 import { transaction, type Db } from './db.ts';
 import { day, details, id, readEntries, seconds, tapIds, time, writeEntries } from './docket.ts';
 
-const goal = z.strictObject({
+export const goal = z.strictObject({
   id,
   minutes: z.number().int().min(1).max(600_000),
   every: z.enum(['day', 'week', 'month', 'dates']),
@@ -226,6 +226,14 @@ export const readSettings = (db: Db, userId: string): { revision: number; settin
     | undefined;
   return row ? { revision: row.revision, settings: upToDate(JSON.parse(row.value) as Settings) } : { revision: 0, settings: null };
 };
+
+/** A stale tab or a teaching agent cannot erase a newer save. */
+export const writeSettings = (db: Db, id: string, revision: number, settings: Settings) => db.prepare(
+  `INSERT INTO settings (user_id, revision, value) SELECT ?, 1, ?
+   WHERE ? = 0 OR EXISTS (SELECT 1 FROM settings WHERE user_id = ?)
+   ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, value = excluded.value
+   WHERE settings.revision = ? RETURNING revision`,
+).get(id, JSON.stringify(settings), revision, id, revision) as { revision: number } | undefined;
 
 /** A finished copy. A clock still running is stopped in the file, or it would keep counting there. */
 export const exportBackup = (db: Db, userId: string, now = Date.now()) => {

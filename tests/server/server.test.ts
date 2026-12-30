@@ -240,6 +240,7 @@ describe('upgrading', () => {
   it.each([
     [1, 'ALTER TABLE entries DROP COLUMN tags;', []],
     [2, `ALTER TABLE entries RENAME COLUMN tags TO focuses; UPDATE entries SET chosen_at = '{"focuses":5,"title":6}';`, ['kanji']],
+    [3, '', ['kanji']],
   ])('keeps a copy of a version %i database, and every entry in the new one', (version, goBack, tags) => {
     const folder = mkdtempSync(join(tmpdir(), 'ledger-upgrade.'));
     const path = join(folder, 'ledger.db');
@@ -247,16 +248,19 @@ describe('upgrading', () => {
       const old = openDatabase(path);
       const user = userForToken(old, signIn(old, { subject: 's', email: 'a@b.c', name: 'Ana', avatarUrl: null }))!.id;
       applyOps(old, user, [start('podcast', 0, { tags: ['kanji'] }), pause('podcast-1', 12)]);
-      old.exec(`${goBack} PRAGMA user_version = ${version};`);
+      old.exec(`DROP TABLE shared_reports; DROP TABLE editions; DROP TABLE lessons; DROP TABLE teaching_keys;
+        ${goBack} PRAGMA user_version = ${version};`);
       old.close();
 
       const upgraded = openDatabase(path);
+      expect(upgraded.prepare('SELECT report_revision FROM editions WHERE user_id = ?').all(user)).toEqual([]);
       const [entry] = readEntries(upgraded, user);
       expect(entry).toMatchObject({ id: 'podcast', tags });
       expect(entry.chosenAt).toEqual(version === 2 ? { tags: 5, title: 6 } : {});
       upgraded.close();
       const copy = new DatabaseSync(`${path}.v${version}`, { readOnly: true });
       expect(copy.prepare('PRAGMA user_version').get()).toEqual({ user_version: version });
+      expect(copy.prepare("SELECT name FROM sqlite_master WHERE name = 'editions'").get()).toBeUndefined();
       expect(copy.prepare('SELECT id FROM entries').all()).toEqual([{ id: 'podcast' }]);
       copy.close();
       openDatabase(path).close();
