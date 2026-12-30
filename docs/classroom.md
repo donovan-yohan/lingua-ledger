@@ -54,6 +54,8 @@ To set the pace in your lesson:
 
 If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher all three permissions for 90 days and requires your approval for each draft. The old key stops working. If the link expires or the site restarts, a teacher with a working lesson key can send a fresh link. If the key expired or you revoked it, create a new one in **Settings → Teaching agents → Manage access**.
 
+A teacher’s key manager can import `requestReplacement` from `cli/connection.ts` and call it with the site origin, current key and an async function that saves the pending key securely. Keep the current key separate until the replacement works. The function returns the learner’s approval link and expiry only after the save succeeds. It works even before the first draft. The link expires after 24 hours or when the old key expires, whichever comes first.
+
 ## Send a draft for review
 
 For a new lesson, use revision zero. For an existing one, read the current revision with `lessons` first. The following example assumes the account has no lesson named `verbi`:

@@ -127,6 +127,7 @@ export const Question = ({ lesson, progress, step, mode, saving, change, close, 
             <Action compact action="previous" icon="prev" disabled={index === 0 || saving}
               onClick={() => change({ ...progress, current: progress.queue[index - 1] })} />
             <Action action={action} icon={action === 'check' ? 'check' : 'next'} look="primary" onClick={answer}
+              onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
               disabled={saving || sound.capture !== 'off' || (!done && !canCheck)} />
             <Action compact action="skip" icon="skip" disabled={saving || !!done} onClick={() => next(note(progress, step, 'skipped'))} />
           </footer>

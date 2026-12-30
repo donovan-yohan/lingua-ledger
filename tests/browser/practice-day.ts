@@ -568,6 +568,10 @@ const day = async (): Promise<void> => {
   await press('Enter');
   check('Enter checks a typed answer and focuses Next', await browser<boolean>(`return await p.evaluate(() =>
     document.activeElement?.getAttribute('aria-label') === '下一个' && !!document.querySelector('.right'));`));
+  check('holding Enter cannot skip feedback', await browser<boolean>(`return await p.evaluate(() => {
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    return document.activeElement?.getAttribute('aria-label') === '下一个' && !document.activeElement.dispatchEvent(held);
+  });`));
   await click('退出试学');
   await browser(`await p.locator('.book').first().waitFor();`);
   check('trying the picture sample does not put a lesson on the shelf', !(await text()).includes('苹果'));

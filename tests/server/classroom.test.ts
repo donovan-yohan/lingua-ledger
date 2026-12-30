@@ -61,10 +61,13 @@ it('only lets the owner move an active connection, once, to a full teacher with 
   const a = await learner('Alice');
   const b = await learner('Ben');
   await a.agent(path, 'PUT', { revision: 0, lesson });
+  const modern = (await a.agent('agent/access?renew=1')).body.renewal;
   const publisher = (await a.agent('agent/lessons')).body[0].publisher;
   expect(publisher).toEqual({ renewal: expect.any(String), approvalRequired: false });
   const request = { replace: a.key.id };
   const ticket = { renewal: publisher.renewal };
+  const sibling = await client({})('teacher-requests', 'POST', { renewal: modern });
+  expect(sibling.status).toBe(201);
   expect((await a.browser('teacher-requests', 'POST', ticket)).status).toBe(403);
   expect((await client({})('teacher-requests', 'POST', { renewal: a.key.id })).status).toBe(404);
   const pending = await client({})('teacher-requests', 'POST', ticket);
@@ -94,6 +97,7 @@ it('only lets the owner move an active connection, once, to a full teacher with 
   expect((await a.agent('agent/lessons')).status).toBe(401);
   expect((await b.agent('agent/lessons')).status).toBe(200);
   expect((await teacher('agent/access')).body).toEqual(accepted.body);
+  expect((await a.browser(`classroom/requests/${sibling.body.id}`)).status).toBe(404);
   expect((await teacher(check)).status).toBe(404);
   expect((await teacher('agent/lessons')).body).toMatchObject([{ id: lesson.id, revision: 1, visible: 0, approved: false }]);
   expect((await teacher('agent/goals')).status).toBe(200);
@@ -104,10 +108,31 @@ it('only lets the owner move an active connection, once, to a full teacher with 
   expect((await teacher('agent/access')).status).toBe(401);
 });
 
+it('lets an empty classroom request a replacement without leaking it on ordinary reads', async () => {
+  const a = await learner('Ada');
+  const b = await learner('Ben');
+  expect((await a.browser('agent/access?renew=1')).status).toBe(401);
+  const { renewal } = (await a.agent('agent/access?renew=1')).body;
+  expect(renewal).toEqual(expect.any(String));
+  expect((await a.agent('agent/access')).body).not.toHaveProperty('renewal');
+  expect((await a.agent('agent/lessons')).body).toEqual([]);
+  const pending = await client({})('teacher-requests', 'POST', { renewal });
+  expect(pending.status).toBe(201);
+  expect((await client({})('teacher-requests', 'POST', { renewal })).status).toBe(404);
+  const route = `classroom/requests/${pending.body.id}`;
+  expect((await b.browser(route, 'POST', { replace: a.key.id })).status).toBe(404);
+  expect((await a.browser(route, 'POST', { replace: a.key.id })).status).toBe(200);
+  expect((await a.agent('agent/access?renew=1')).status).toBe(401);
+  expect((await b.agent('agent/access')).body.id).toBe(b.key.id);
+  const teacher = client({ Authorization: `Bearer ${pending.body.token}` });
+  expect((await teacher('agent/lessons')).body).toEqual([]);
+  expect((await teacher('agent/access')).body).toMatchObject({ goals: true, reports: true, approvalRequired: true });
+});
+
 it('expires both the short handoff and the approval link without changing the current key', async () => {
   const a = await learner('Ada');
   await a.agent(path, 'PUT', { revision: 0, lesson });
-  const ticket = async () => ({ renewal: (await a.agent('agent/lessons')).body[0].publisher.renewal });
+  const ticket = async () => ({ renewal: (await a.agent('agent/access?renew=1')).body.renewal });
   const expired = await ticket();
   const clock = vi.spyOn(Date, 'now');
   try {

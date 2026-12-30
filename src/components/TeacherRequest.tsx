@@ -27,6 +27,7 @@ export const TeacherRequest = ({ user, night, id }: { user: Learner; night: bool
       setState('connected');
     } catch {
       setRequest(undefined);
+      setState('ask');
       setError('Couldn’t confirm the change. Check Teaching agents in Settings before trying again.');
     }
   };

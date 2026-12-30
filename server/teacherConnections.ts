@@ -11,19 +11,22 @@ const target = z.strictObject({ replace: z.uuid() });
 const renewal = z.strictObject({ renewal: z.uuid() });
 const gone = { error: 'Open a current request for this account.' };
 interface Source { owner: string; replace: string }
+type Channel = 'access' | 'lessons';
 const limited = bodyLimit({ maxSize: 1024 });
 
 /** The teacher keeps the new secret. Only the learner can activate it, replacing one specific key. */
 export const teacherConnections = (db: Db) => {
-  const active = new Map<string, Source & { until: number }>();
+  const active = new Map<string, Source & { channel: Channel; until: number }>();
   const current = ({ owner, replace }: Source) => db.prepare('SELECT name, expires FROM teaching_keys WHERE user_id = ? AND id = ? AND expires > ?')
     .get(owner, replace, Date.now()) as { name: string; expires: number } | undefined;
   // A key's public ID is not proof of possession. Hand off a one-use ticket from the current reader.
-  const register = (owner: string, key: string) => {
+  const register = (owner: string, key: string, channel: Channel) => {
     const now = Date.now();
-    for (const [id, slot] of active) if (slot.until <= now || (slot.owner === owner && slot.replace === key)) active.delete(id);
+    for (const [id, slot] of active) {
+      if (slot.until <= now || (slot.owner === owner && slot.replace === key && slot.channel === channel)) active.delete(id);
+    }
     const ticket = randomUUID();
-    active.set(ticket, { owner, replace: key, until: now + 60_000 });
+    active.set(ticket, { owner, replace: key, channel, until: now + 60_000 });
     return ticket;
   };
   const pending = new Map<string, Source & { hash: string; expires: number }>();

@@ -79,6 +79,16 @@ test('builds a separate revision exercise from unresolved attempts in the same e
   assert.throws(() => revisionLesson(lesson, [], 'repeat', '再来一次'));
 });
 
+test('resolves a skip answered unaided after Previous but keeps skips and retries', () => {
+  const data = snapshot(['hear-er', ['skipped'], ['correct', 'er']], ['hear-san', ['skipped']],
+    ['hear-yi', ['wrong', 'er'], ['skipped'], ['correct', 'yi']]);
+  assert.equal(data.skills[0].independent, 1);
+  const drill = revisionLesson(lesson, data, 'again', '复习');
+  assert.deepEqual(drill.steps.map((step) => step.id).sort(), ['hear-san', 'hear-yi']);
+  const complete = snapshot(['hear-er', ['skipped'], ['correct', 'er']]);
+  assert.throws(() => revisionLesson(lesson, complete, 'again', '复习'), /No outstanding/);
+});
+
 test('refuses to turn a hinted retry into an independent answer', () => {
   const data = snapshot(['hear-er', ['hint'], ['correct', 'er']]);
   data.skills[0].helped = 0;

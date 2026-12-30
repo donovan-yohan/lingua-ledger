@@ -73,7 +73,7 @@ function unresolved({ attempts, skills }: Snapshot) {
     const key = `${a.item}:${a.skill}`;
     const encounter = `${a.run}:${a.step}`;
     if (a.result === 'hint' || a.result === 'wrong' || a.result === 'skipped') {
-      assisted.add(encounter);
+      if (a.result !== 'skipped') assisted.add(encounter);
       targets.set(key, a.step);
     } else if (settled(a) && !a.guided && !assisted.has(encounter)) targets.delete(key);
   }

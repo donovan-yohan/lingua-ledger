@@ -5,6 +5,7 @@ import { MAX_LESSON_BYTES, art, assetSchema, components, fields, lessonId, lesso
 
 import { immersionExample } from '../examples/immersion.ts';
 import { MAX_PROGRESS_BYTES } from '../shared/learning.ts';
+import { siteOrigin } from './connection.ts';
 import { presentation } from './presentation.ts';
 import { ReviewError, reviewPlan, revisionLesson } from './review.ts';
 
@@ -49,14 +50,7 @@ const number = (value: string | undefined, flag: string) => {
   if (!value || !/^\d{1,10}$/.test(value)) return fail(`Use ${flag} with a nonnegative integer.`);
   return Number(value);
 };
-const origin = (): string => {
-  const address = URL.parse(process.env.LL_URL ?? '');
-  if (!address || address.username || address.password || address.pathname !== '/' || address.search || address.hash ||
-     (address.protocol !== 'https:' && !(address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)))) {
-    return fail('Set LL_URL to the HTTPS site origin or a loopback test server.');
-  }
-  return address.origin;
-};
+const origin = () => siteOrigin(process.env.LL_URL ?? '') ?? fail('Set LL_URL to the HTTPS site origin or a loopback test server.');
 const request = async (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
   const site = origin();
   const token = process.env.LL_TOKEN;

@@ -9,7 +9,7 @@ import { randomToken, sha256, type User } from './auth.ts';
 import { goal, readSettings, settingsSchema, writeSettings } from './backup.ts';
 import { transaction, type Db } from './db.ts';
 import { day, id } from './docket.ts';
-import { keyLifetime } from './teacherConnections.ts';
+import { keyLifetime, type teacherConnections } from './teacherConnections.ts';
 
 const missing = { error: 'Not found.' };
 const conflict = { error: 'This changed. Read the latest revision before saving.' };
@@ -161,7 +161,7 @@ const head = (db: Db, owner: string, lesson: string) => db.prepare(
 ).get(owner, lesson) as Head | undefined;
 
 /** A bearer credential selects exactly one learner. No session fallback or user ID in a command. */
-export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boolean, register: (owner: string, key: string) => string) => {
+export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boolean, register: ReturnType<typeof teacherConnections>['register']) => {
   const app = new Hono<{ Variables: { grant: Grant; body: unknown } }>();
   app.use('*', bodyLimit({ maxSize: MAX_LESSON_BYTES + 1024 }), async (c, next) => {
     const token = /^Bearer (ll_[\w-]{43})$/.exec(c.req.header('Authorization') ?? '')?.[1];
@@ -178,12 +178,18 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
     c.set('grant', active);
     return next();
   });
-  app.get('/access', (c) => c.json(access(c.get('grant'))));
+  app.get('/access', (c) => {
+    const grant = c.get('grant');
+    if (c.req.query('renew') !== '1') return c.json(access(grant));
+    return c.json({ ...access(grant), renewal: register(grant.owner, grant.id, 'access') });
+  });
   app.get('/lessons', (c) => {
     const grant = c.get('grant');
-    const publisher = { renewal: register(grant.owner, grant.id), approvalRequired: Boolean(grant.approval_required) };
     const rows = db.prepare(`${shelf}, l.revision, l.visible, l.preview_id AS preview, l.approved_revision = l.revision AS approved,
       json_extract(l.draft, '$.version') AS draft, json_extract(l.draft, '$.title') AS draftTitle ${editions} ${order}`).all(grant.owner);
+    if (!rows.length) return c.json([]);
+    // Older signed readers can only request the shelf. Don't interrupt a newer client's handoff.
+    const publisher = { renewal: register(grant.owner, grant.id, 'lessons'), approvalRequired: Boolean(grant.approval_required) };
     return c.json(rows.map((row) => ({ ...row, publisher, approved: Boolean(row.approved) })));
   });
   app.get('/lessons/:id', (c) => {

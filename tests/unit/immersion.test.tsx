@@ -106,6 +106,8 @@ it('keeps keyboard retries on the answer without submitting a character still be
   fireEvent.change(field, { target: { value: '二' } });
   fireEvent.keyDown(field, { key: 'Enter' });
   await waitFor(() => expect(button('下一个')).toHaveFocus());
+  expect(fireEvent.keyDown(button('下一个'), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(button('下一个'), { key: 'Enter' })).toBe(true);
   expect(saved).toHaveBeenCalledTimes(2);
 });
 
