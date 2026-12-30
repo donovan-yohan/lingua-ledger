@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import dayOne from '../../../examples/xiaoxuetang-day-1.json';
-import { studyDay } from '../../../shared/docket.ts';
 import { begin, type Progress } from '../../../shared/learning.ts';
 import { lessonSchema, type Lesson } from '../../../shared/lesson.ts';
 import { api } from '../../lib/api';
@@ -14,6 +13,7 @@ import { Bar, Button, Dialog, IconButton } from '../controls';
 import { Nook } from './illustrations';
 import { Notebook } from './Notebook';
 import { Question } from './Question';
+import { useStudyDay } from './useStudyDay';
 import './classroom.css';
 
 const example = lessonSchema.parse(dayOne);
@@ -94,7 +94,7 @@ type Incoming = Awaited<ReturnType<typeof readClassroomFile>>;
 const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter: (session: Session) => void }) => {
   const [local, setLocal] = useState<Local>([]);
   const [assigned, setAssigned] = useState<Cover[]>([]);
-  const [today, setToday] = useState(() => studyDay(Date.now()));
+  const today = useStudyDay();
   const [error, setError] = useState('');
   const [opening, setOpening] = useState(false);
   const [incoming, setIncoming] = useState<Incoming>();
@@ -119,13 +119,11 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
     };
     const reload = () => { if (!document.hidden) void load(); };
     void load();
-    const timer = window.setInterval(() => setToday(studyDay(Date.now())), 30_000);
     window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', reload);
     return () => {
       active = false;
       pending.current?.abort();
-      window.clearInterval(timer);
       window.removeEventListener('online', reload);
       document.removeEventListener('visibilitychange', reload);
     };
@@ -161,7 +159,7 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
     exampleBook,
   ];
   const saved = new Map(local.map(({ book, page }) => [bookId(book), page]));
-  const past = local.filter(({ book, page }) => book.source === 'assigned' && page && !live.some((other) => bookId(other) === bookId(book)));
+  const past = local.filter(({ book }) => book.source === 'assigned' && !live.some((other) => bookId(other) === bookId(book)));
   const later = live.filter((book) => book.startDay && book.startDay > today);
   const row = (book: Book, i: number) => {
     const page = saved.get(bookId(book));

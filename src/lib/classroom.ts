@@ -1,4 +1,4 @@
-import { createStore, delMany, get, getMany, keys, set, update } from 'idb-keyval';
+import { createStore, get, getMany, keys, promisifyRequest } from 'idb-keyval';
 import { z } from 'zod';
 import { begin, fits, MAX_ATTEMPTS, MAX_PROGRESS_BYTES, progressSchema, type Progress } from '../../shared/learning.ts';
 import { lessonSchema, MAX_LESSON_BYTES, problems, type Lesson } from '../../shared/lesson.ts';
@@ -26,6 +26,38 @@ export const bookId = (book: Book) => `${book.source}:${book.id}:${book.version}
 const key = (owner: string, kind: string, book: Book) => `${owner}:${kind}:${bookId(book)}`;
 export const progressKey = (owner: string, book: Book) => key(owner, 'progress', book);
 const indexKey = (owner: string) => `${owner}:assignments`;
+const erasedKey = (owner: string) => `erased:${owner}`;
+
+/** The owner check and the write must be in one transaction, including across tabs. */
+const change = <T>(owner: string, id: string, apply: (books: IDBObjectStore, previous: T | undefined) => void) =>
+  store('readwrite', (books) => new Promise<void>((resolve, reject) => {
+    const { transaction } = books;
+    const erased = books.get(erasedKey(owner));
+    const previous = books.get(id);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    previous.onsuccess = () => {
+      try {
+        if (erased.result) throw new Error('This account was deleted.');
+        apply(books, previous.result);
+      } catch (error) {
+        transaction.abort();
+        reject(error);
+      }
+    };
+  }));
+
+export const eraseClassroom = (owner: string) => store('readwrite', (books) => {
+  const mine = IDBKeyRange.bound(`${owner}:`, `${owner}:\uffff`);
+  try {
+    books.delete(mine);
+    books.put(true, erasedKey(owner));
+  } catch (error) {
+    books.transaction.abort();
+    throw error;
+  }
+  return promisifyRequest(books.transaction);
+});
 
 export const shelf = async (owner: string) => {
   const ids = (await keys<string>(store)).filter((name) => name.startsWith(`${owner}:cover:`));
@@ -36,27 +68,29 @@ export const shelf = async (owner: string) => {
 export const assignments = (owner: string) => get<Cover[]>(indexKey(owner), store);
 export const refresh = async (owner: string, active: () => boolean) => {
   const books = await api<Cover[]>('/api/classroom/lessons', 'GET', undefined, 6000, owner);
-  if (active()) await set(indexKey(owner), books, store);
+  if (active()) await change(owner, indexKey(owner), (records) => {
+    if (active()) records.put(books, indexKey(owner));
+  });
   return books;
-};
-export const eraseClassroom = async (owner: string) => {
-  const mine = (await keys<string>(store)).filter((name) => name.startsWith(`${owner}:`));
-  await delMany(mine, store);
 };
 
 /** Only an explicit practice/import action stores a lesson. A preview never calls this path. */
 export const keepLesson = async (owner: string, lesson: Lesson, source: Source, visit?: AbortSignal) => {
   const book = cover(lesson, source);
+  const id = key(owner, 'lesson', book);
   visit?.throwIfAborted();
-  await update<Lesson>(key(owner, 'lesson', book), (kept) => {
+  await change<Lesson>(owner, id, (books, kept) => {
+    visit?.throwIfAborted();
     if (kept && JSON.stringify(kept) !== JSON.stringify(lesson)) throw new Error('Different lesson. Use a new version.');
-    return lesson;
-  }, store);
-  visit?.throwIfAborted();
-  await set(key(owner, 'cover', book), book, store);
+    if (!kept) books.put(lesson, id);
+    books.put(book, key(owner, 'cover', book));
+  });
 };
 export const openBook = async (owner: string, book: Book, example: Lesson, visit?: AbortSignal): Promise<Volume> => {
-  let lesson = await get<Lesson>(key(owner, 'lesson', book), store);
+  const [cached, listed] = await Promise.all([
+    get<Lesson>(key(owner, 'lesson', book), store), get<Book>(key(owner, 'cover', book), store),
+  ]);
+  let lesson = cached;
   if (!lesson) {
     if (book.source === 'example') lesson = example;
     else if (book.source === 'assigned') {
@@ -64,8 +98,8 @@ export const openBook = async (owner: string, book: Book, example: Lesson, visit
       lesson = lessonSchema.parse(received);
     }
     if (!lesson || lesson.id !== book.id || lesson.version !== book.version) throw new Error('Reopen Classroom for the latest lesson.');
-    await keepLesson(owner, lesson, book.source, visit);
   }
+  if (!cached || !listed) await keepLesson(owner, lesson, book.source, visit);
   const page = await get<Page>(progressKey(owner, book), store);
   visit?.throwIfAborted();
   return { lesson, source: book.source, progress: page?.progress ?? begin(lesson), revision: page?.revision ?? 0 };
@@ -78,10 +112,11 @@ export const savePage = async (owner: string, volume: Volume, progress: Progress
   if (progress.events.length > MAX_ATTEMPTS) throw new Error('This notebook is full. You need a new edition to keep practising.');
   if (!fits(lesson, progress)) throw new Error('Check this lesson version.');
   const next = { progress, revision: revision + 1 };
-  await update<Page>(progressKey(owner, book), (old) => {
+  const id = progressKey(owner, book);
+  await change<Page>(owner, id, (books, old) => {
     if ((old?.revision ?? 0) !== revision) throw new Error('Progress changed in another tab. Reopen the lesson.');
-    return next;
-  }, store);
+    books.put(next, id);
+  });
   return { source, lesson, ...next };
 };
 

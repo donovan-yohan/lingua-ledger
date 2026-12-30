@@ -108,7 +108,7 @@ const run = async () => {
       check(1, 1, command === 'publish' ? ['rev', 'day', 'position', 'reviewed'] : ['rev', 'day', 'position']);
       if (command === 'publish' && !values.reviewed) fail('Review this draft first, then pass --reviewed.');
       return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
-        revision: revision(), reviewed: values.reviewed, startDay: values.day ? parse(z.iso.date(), values.day) : null,
+        revision: revision(), reviewed: values.reviewed, startDay: values.day === undefined ? null : parse(z.iso.date(), values.day),
         position: number(values.position ?? '0', '--position'),
       });
     }
@@ -126,7 +126,9 @@ const run = async () => {
 };
 
 try {
-  console.log(JSON.stringify(await run(), null, 2));
+  const result = await run();
+  if (process.stdout.isTTY) console.log(JSON.stringify(result, null, 2));
+  else process.stdout.write(JSON.stringify(result));
 } catch (error) {
   const problem = error instanceof Error && 'details' in error && typeof error.details === 'object'
     ? { error: error.message, ...error.details } : { error: 'Check the arguments and file path. Run ll help.' };

@@ -33,6 +33,29 @@ it('retires a deleted owner even if another tab saves its first answer or finish
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('does not leave half a download or half an erasure after a storage failure', async () => {
+  const owner = 'interrupted';
+  const put = IDBObjectStore.prototype.put;
+  const fault = (key: string) => vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore, value: unknown, id?: IDBValidKey,
+  ) {
+    if (id === key) throw new DOMException('Device full', 'QuotaExceededError');
+    return put.call(this, value, id);
+  });
+  const coverFailure = fault(`${owner}:cover:${bookId(book)}`);
+  try { await expect(keepLesson(owner, lesson, 'example')).rejects.toThrow('Device full'); }
+  finally { coverFailure.mockRestore(); }
+  expect((await keys<string>(books)).filter((id) => id.startsWith(`${owner}:`))).toEqual([]);
+  await keepLesson(owner, lesson, 'example');
+  const markerFailure = fault(`erased:${owner}`);
+  try { await expect(eraseClassroom(owner)).rejects.toThrow('Device full'); }
+  finally { markerFailure.mockRestore(); }
+  expect(await shelf(owner)).toHaveLength(1);
+  await eraseClassroom(owner);
+  await eraseClassroom(owner);
+  expect(await shelf(owner)).toEqual([]);
+});
+
 it('repairs a missing cover from the offline copy without losing the checkpoint', async () => {
   const owner = 'unlisted';
   const first = await openBook(owner, book, lesson);

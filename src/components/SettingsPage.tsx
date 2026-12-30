@@ -115,10 +115,8 @@ export const SettingsPage = ({ user, onSignOut, onReload, onDeleted }: SettingsP
             : 'Save your lessons and progress separately in Classroom.'}</p>
           <footer className="spread">
             <Button look="primary" onClick={() => setLeaving(false)}>Keep it</Button>
-            <Button onClick={() => run(api<void>('/api/account', 'DELETE', undefined, undefined, user.id).then(async () => {
-              onDeleted(user.id);
-              await (await import('../lib/classroom')).eraseClassroom(user.id);
-            }))}>Delete everything</Button>
+            <Button onClick={() => run(api<void>('/api/account', 'DELETE', undefined, undefined, user.id)
+              .then(() => onDeleted(user.id)))}>Delete everything</Button>
           </footer>
         </Dialog>
       )}

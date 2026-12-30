@@ -60,6 +60,25 @@ This copies the live database safely while the server runs:
 npm run backup -- /data/backup-2026-12-23.db
 ```
 
-Copy the result somewhere else. The server also keeps a copy beside the database, such as `ledger.db.v1`, before an update changes how data is stored. To restore, stop the server, delete any `-wal` and `-shm` files beside the database, put the backup at `DATABASE_PATH`, and start it again.
+Keep a private copy off the server. Before an upgrade changes the database, the server also saves a copy beside it, such as `ledger.db.v1`.
 
 Each person can download and restore practice time and settings from Settings. This file excludes teaching keys, assignments, drafts and shared reports. The server database contains those records, so protect its backups. Lesson progress stays in the browser. Use [Classroom backups](classroom.md#keep-your-progress) to move it.
+
+### Restore a server backup
+
+A backup can bring back a session someone ended, a key they revoked or a report they stopped sharing. Clear all three before anyone can connect.
+
+1. Stop the server. Move the current database and its `-wal` and `-shm` files aside together. Put a **copy** of the backup at `DATABASE_PATH`.
+2. Open the restored copy in SQLite and check `PRAGMA user_version;`. For version 5, run the transaction below. For version 4, omit the `UPDATE` because it has no report revision. For versions 1–3, only delete the sessions. Do not restart if a command fails.
+
+```sql
+BEGIN IMMEDIATE;
+DELETE FROM sessions;
+DELETE FROM teaching_keys;
+DELETE FROM shared_reports;
+UPDATE editions SET report_revision = report_revision + 1;
+COMMIT;
+```
+
+3. Reapply any account deletions since the backup with foreign keys enabled. Check that `PRAGMA integrity_check;` returns `ok` and `PRAGMA foreign_key_check;` returns no rows. Close SQLite and restart the server.
+4. Tell learners to sign in again, issue fresh keys only to agents they still trust and reshare only the reports they want those agents to read. This applies even to keys and reports that were still active.

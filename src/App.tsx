@@ -87,6 +87,19 @@ const PageTitle = () => {
 
 const App = () => {
   const { state, reload, saveSettings, signOut, forget } = useAccount();
+  const [cleanup, setCleanup] = useState<{ id: string; failed: boolean }>();
+  const removeLessons = async (id: string) => {
+    setCleanup({ id, failed: false });
+    try {
+      const { eraseClassroom } = await import('./lib/classroom');
+      await eraseClassroom(id);
+      setCleanup(undefined);
+    } catch { setCleanup({ id, failed: true }); }
+  };
+  const deleted = (id: string) => {
+    forget(id);
+    void removeLessons(id);
+  };
   const location = useShownLocation();
   const ready = state.phase === 'ready' ? state : null;
   const settings = ready?.settings ?? null;
@@ -111,6 +124,19 @@ const App = () => {
     }
   }, [ready, user, location]);
 
+  if (cleanup) return (
+    <main className="focus">
+      {cleanup.failed ? (
+        <div className="sheet">
+          <p role="alert">Your account was deleted, but some lessons or progress may still be on this device.</p>
+          <div className="line wrap">
+            <Button look="primary" onClick={() => void removeLessons(cleanup.id)}>Retry removal</Button>
+            <Button onClick={() => setCleanup(undefined)}>Close</Button>
+          </div>
+        </div>
+      ) : <p role="status">Removing lessons from this device…</p>}
+    </main>
+  );
   if (location.pathname === '/download') return <DownloadPage night={night} />;
   if (state.phase === 'loading') return <main className="focus" aria-busy="true"><p className="sub">Opening your ledger…</p></main>;
   const classroom = (
@@ -168,7 +194,7 @@ const App = () => {
           <Route path="/look-back/:day?" element={<LookBackPage />} />
           <Route
             path="/settings"
-            element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} onDeleted={forget} />}
+            element={<SettingsPage user={user} onSignOut={signOut} onReload={reload} onDeleted={deleted} />}
           />
           <Route path="/goals" element={<GoalsPage />} />
           <Route path="/whats-new" element={<WhatsNewPage />} />

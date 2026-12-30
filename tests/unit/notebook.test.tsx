@@ -22,7 +22,8 @@ it('keeps a downloaded edition available after withdrawal even before the first 
   render(<MemoryRouter><Classroom owner="learner" night={false} /></MemoryRouter>);
   fireEvent.click(await screen.findByText('Earlier lessons'));
   fireEvent.click(screen.getByText(`${lesson.title} · v1`));
-  expect(await screen.findByRole('button', { name: 'Start' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: lesson.title })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   expect(screen.getByRole('button', { name: 'Save lesson' })).toBeVisible();
 });

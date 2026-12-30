@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { studyDay } from '../../../shared/docket.ts';
 import { dueSteps, report } from '../../../shared/learning.ts';
 import { api } from '../../lib/api';
 import { copyOf, download, type Volume } from '../../lib/classroom';
@@ -7,6 +6,7 @@ import { Spot } from '../art';
 import { Bar, Button, Dialog, IconButton } from '../controls';
 import { Grid } from './Writing';
 import { Picture } from './illustrations';
+import { useStudyDay } from './useStudyDay';
 import { fileBlob, useSound } from '../../lib/sound';
 
 const labels = { observe: 'Seen', listen: 'Listening', recognize: 'Reading', write: 'Writing', speak: 'Speaking', type: 'Typing' };
@@ -22,7 +22,7 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
   const sound = useSound();
   const { lesson, progress, source } = volume;
   const { skills, completed, total } = report(lesson, progress);
-  const [today] = useState(() => studyDay(Date.now()));
+  const today = useStudyDay();
   const due = dueSteps(lesson, progress.events, today);
   const words = lesson.cards.filter((card) => card.text);
   const cardName = (id: string) => {
