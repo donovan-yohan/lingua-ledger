@@ -10,6 +10,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { immersionExample } from '../../examples/immersion.ts';
+import { lessonSchema } from '../../shared/lesson.ts';
 import { entrySeconds, type Activity, type Docket, type Entry } from '../../shared/docket.ts';
 
 const port = process.env.PRACTICE_DAY_PORT ?? '4176';
@@ -139,7 +141,11 @@ const fits = async (what: string): Promise<void> => {
   const spill = await browser<string[]>(`return await p.evaluate(() => {
     const wide = document.documentElement.clientWidth;
     const named = (element) => (element.getAttribute('aria-label') || element.textContent || element.tagName).trim().slice(0, 40);
-    const controls = [...document.querySelectorAll('button, a, input, select, textarea')].filter((element) => element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true }));
+    // The radio group mirrors each choice in a hidden form input. Measure the actual button.
+    const mirror = (e) => e.matches('input[data-slot=radio-input][aria-hidden=true][tabindex="-1"]') &&
+      getComputedStyle(e).pointerEvents === 'none' && getComputedStyle(e).opacity === '0' && e.previousElementSibling?.matches('button[role=radio]');
+    const controls = [...document.querySelectorAll('button, a, input, select, textarea')].filter((element) =>
+      !mirror(element) && element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true }));
     return [
       ...(document.documentElement.scrollWidth > wide ? ['page scrolls sideways'] : []),
       ...controls.filter((element) => !element.closest('.filters')).filter((element) => { const box = element.getBoundingClientRect(); return box.right > wide + 1 || box.left < -1; }).map((element) => 'off screen: ' + named(element)),
@@ -149,7 +155,12 @@ const fits = async (what: string): Promise<void> => {
         pen.font = style.font;
         return pen.measureText(element.selectedOptions[0]?.text ?? '').width > element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
       }).map((element) => 'cut off: ' + element.selectedOptions[0].text),
-      ...controls.filter((element) => !element.matches('[type=checkbox], p a') && Math.min(element.offsetWidth, element.offsetHeight) < 24).map((element) => 'too small: ' + named(element)),
+      ...controls.filter((element) => !element.matches('[type=checkbox], p a') &&
+        Math.min(element.offsetWidth, element.offsetHeight) < (element.closest('.question') ? 44 : 24)).map((element) => 'too small: ' + named(element)),
+      ...controls.filter((element) => element.matches('.choice')).filter((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return !element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }).map((element) => 'covered: ' + named(element)),
     ];
   });`);
   check(`${what} fits`, spill.length === 0, spill);
@@ -536,6 +547,85 @@ const day = async (): Promise<void> => {
   await says('earlier answers stay available without a second attempt', '1 / 24');
   await click('Pause lesson');
   check('the preview left no lesson behind', !(await text()).includes('Leggere e scrivere'));
+
+  part('From pictures to words');
+  await click('Try a picture lesson', 'link');
+  await browser(`await p.locator('.choice').first().waitFor();`);
+  await click('跳过');
+  await browser(`await p.locator('.waiting-choices').waitFor();`);
+  await click('跳过');
+  await click('跳过');
+  await click('跳过');
+  await fill('答案', '2');
+  await press('Tab');
+  await press('Tab');
+  check('the keyboard reaches Check', await browser<boolean>(`return await p.evaluate(() => document.activeElement?.getAttribute('aria-label') === '确认');`));
+  await press('Enter');
+  await browser(`await p.locator('.hint').waitFor();`);
+  check('a typed miss returns to the empty field instead of Skip', await browser<boolean>(`return await p.evaluate(() =>
+    document.activeElement?.matches('input.typed') && document.activeElement.value === '');`));
+  await fill('答案', '二');
+  await press('Enter');
+  check('Enter checks a typed answer and focuses Next', await browser<boolean>(`return await p.evaluate(() =>
+    document.activeElement?.getAttribute('aria-label') === '下一个' && !!document.querySelector('.right'));`));
+  check('holding Enter cannot skip feedback', await browser<boolean>(`return await p.evaluate(() => {
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    return document.activeElement?.getAttribute('aria-label') === '下一个' && !document.activeElement.dispatchEvent(held);
+  });`));
+  await click('退出试学');
+  await browser(`await p.locator('.book').first().waitFor();`);
+  check('trying the picture sample does not put a lesson on the shelf', !(await text()).includes('苹果'));
+  const orchard = join(work, 'orchard.json');
+  const sample = lessonSchema.parse(JSON.parse(readFileSync('examples/xiaoxuetang-day-1.json', 'utf8')));
+  writeFileSync(orchard, quoted(immersionExample(sample)));
+  await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(orchard)}]);`);
+  await click('Add lesson');
+  const question = () => browser<string>(`return await p.evaluate(() => document.querySelector('.question').textContent);`);
+  const listen = async () => {
+    await click('听');
+    await browser(`await p.waitForFunction(() => !!document.querySelector('[role="radio"]:not([aria-disabled="true"])'));`);
+  };
+  await browser(`await p.locator('.choice[aria-disabled="true"]').first().waitFor();`);
+  check('nothing is written before the recording', await question() === '');
+  check('the main sound button stands out, not the back button', await browser<boolean>(`return await p.evaluate(() => {
+    const size = (name) => document.querySelector('button[aria-label="' + name + '"]').getBoundingClientRect().width;
+    return size('听') > size('上一个') && size('上一个') >= 44;
+  });`));
+  await listen();
+  check('only the pictures are shown after listening', await question() === '' &&
+    await browser<number>(`return await p.locator('.choice .flash-art').count();`) === 3);
+  await fits('Picture choices');
+  await shot('11-pictures');
+  await click('一个苹果', 'radio');
+  await click('确认');
+  await browser(`await p.locator('.retry').waitFor();`);
+  check('a miss does not give the word away', await question() === '');
+  const choiceFocused = () => browser<boolean>(`return await p.evaluate(() => document.activeElement?.matches('.choice[role="radio"]'));`);
+  check('a miss returns focus to a picture', await choiceFocused());
+  await click('两个苹果', 'radio');
+  await click('确认');
+  await browser(`await p.locator('.reveal').waitFor();`);
+  check('a correct answer reveals just the character', await question() === '二');
+  await click('下一个');
+  await browser(`await p.locator('.waiting-choices').waitFor();`);
+  check('the second set of choices waits for the audio', await browser<number>(`return await p.locator('.choice').count();`) === 0);
+  await listen();
+  check('the labels appear without readings', await browser<boolean>(`return await p.evaluate(() =>
+    [...document.querySelectorAll('.choice')].every((choice) => choice.querySelector('.flash-art') && /^[一二三]$/.test(choice.textContent)));`));
+  await fits('Pictures with words');
+  await shot('11-picture-words');
+  await click('三个苹果 三', 'radio');
+  await click('确认');
+  await says('a correct answer can reveal pronunciation', 'sān');
+  await click('下一个');
+  await browser(`await p.locator('.choice').first().waitFor();`);
+  check('word buttons replace the pictures', await browser<number>(`return await p.locator('.choice .flash-art').count();`) === 0);
+  await fits('Word choices');
+  await shot('11-words');
+  await click('提示');
+  await says('the learner can ask for a reading', 'yī');
+  check('asking for a reading returns focus to a word', await choiceFocused());
+  await click('暂停');
   check('the practice clock and entries did not change', quoted(await stored()) === quoted(ledger));
   await size(1280, 800);
 

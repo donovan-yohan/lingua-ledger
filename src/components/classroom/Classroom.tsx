@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { immersionExample } from '../../../examples/immersion.ts';
 import dayOne from '../../../examples/xiaoxuetang-day-1.json';
 import { begin, type Progress } from '../../../shared/learning.ts';
 import { lessonSchema, type Lesson } from '../../../shared/lesson.ts';
@@ -18,12 +19,12 @@ import './classroom.css';
 
 const example = lessonSchema.parse(dayOne);
 const exampleBook = cover(example, 'example');
-type Session = { mode: 'practice' | 'notebook' | 'preview'; volume: Volume };
+type Session = { mode: 'practice' | 'notebook' | 'preview' | 'sample'; volume: Volume };
 const preview = (lesson: Lesson): Session => ({ mode: 'preview', volume: { lesson, source: 'file', progress: begin(lesson), revision: 0 } });
 const problem = (error: unknown): string => error instanceof SyntaxError ? 'Choose a lesson or backup.' :
   error instanceof Error && !(error instanceof DOMException) ? error.message : 'Can’t save on this device.';
 
-const LessonPage = ({ initial, owner, close }: { initial: Session; owner: string; close: () => void }) => {
+const LessonPage = ({ initial, owner, close, review }: { initial: Session; owner: string; close: () => void; review?: ReactNode }) => {
   const [volume, setVolume] = useState(initial.volume);
   const [notebook, setNotebook] = useState(initial.mode === 'notebook');
   const [error, setError] = useState('');
@@ -31,14 +32,14 @@ const LessonPage = ({ initial, owner, close }: { initial: Session; owner: string
   const [reading, setReading] = useState(false);
   const pending = useRef(false);
   const { lesson, progress } = volume;
-  const draft = initial.mode === 'preview';
+  const temporary = initial.mode === 'preview' || initial.mode === 'sample';
   const change = async (next: Progress) => {
     if (pending.current) return false;
     pending.current = true;
     setSaving(true);
     setError('');
     try {
-      setVolume(draft ? { ...volume, progress: next } : await savePage(owner, volume, next));
+      setVolume(temporary ? { ...volume, progress: next } : await savePage(owner, volume, next));
       setNotebook(false);
       return true;
     } catch (e) {
@@ -54,32 +55,61 @@ const LessonPage = ({ initial, owner, close }: { initial: Session; owner: string
     <div className="page classroom">
       {error && <p role="alert">{error}</p>}
       {step && !notebook ? (
-        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} preview={draft} step={step} saving={saving}
+        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} step={step} saving={saving}
+          mode={initial.mode === 'notebook' ? 'practice' : initial.mode}
           change={change} close={close} reading={reading} toggleReading={() => setReading((value) => !value)} />
-      ) : draft ? (
-        <div className="sheet face"><Spot /><h1>Preview</h1><Button look="primary" onClick={close}>Close preview</Button></div>
+      ) : temporary ? (
+        <div className="sheet face"><Spot /><h1>{initial.mode === 'sample' ? 'End of sample' : 'Preview'}</h1>
+          <Button look="primary" onClick={close}>{initial.mode === 'sample' ? 'Back to classroom' : 'Close preview'}</Button></div>
       ) : (
         <Notebook owner={owner} volume={volume} close={close} resume={() => setNotebook(false)}
           review={(queue) => void change(begin(lesson, progress.events, queue))} />
       )}
+      {review}
     </div>
   );
 };
 
+interface Approval { revision: number; approved: boolean }
+type DraftLink = Approval & Pick<Cover, 'id' | 'title' | 'locale' | 'version'> & { preview: string };
+
 const Draft = ({ owner }: { owner: string }) => {
   const { previewId } = useParams();
-  const [session, setSession] = useState<Session>();
+  const [draft, setDraft] = useState<{ session: Session; approval: Approval }>();
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
+  const path = `/api/classroom/preview/${encodeURIComponent(previewId ?? '')}`;
   useEffect(() => {
     if (owner === 'guest' || !previewId) return;
     let active = true;
-    void api<{ lesson: unknown }>(`/api/classroom/preview/${encodeURIComponent(previewId)}`, 'GET', undefined, 10_000, owner)
-      .then(({ lesson }) => { if (active) setSession(preview(lessonSchema.parse(lesson))); })
+    void api<Approval & { lesson: unknown }>(path, 'GET', undefined, 10_000, owner)
+      .then(({ lesson, ...approval }) => { if (active) setDraft({ session: preview(lessonSchema.parse(lesson)), approval }); })
       .catch(() => { if (active) setError('This preview is no longer available.'); });
     return () => { active = false; };
-  }, [owner, previewId]);
-  if (session) return <LessonPage initial={session} owner={owner} close={() => navigate('/classroom', { replace: true })} />;
+  }, [owner, previewId, path]);
+  if (draft) {
+    const { session, approval: { approved, revision } } = draft;
+    const { lesson } = session.volume;
+    const decide = async () => {
+      setSending(true);
+      try {
+        const approval = await api<Approval>(path, 'PUT', { revision, approved: !approved }, 10_000, owner);
+        setDraft({ session, approval });
+      } catch {
+        setError('Couldn’t confirm approval. Reopen the draft in Classroom to check.');
+      } finally { setSending(false); }
+    };
+    const review = error ? <p role="alert">{error}</p> : (
+      <div className="spread wrap">
+        <div><b lang={lesson.locale}>{lesson.title}</b> · v{lesson.version}
+          <p className="sub" role="status">{approved ? 'Approved for publication.' : 'Approval lets your teacher publish this draft.'}</p>
+        </div>
+        <Button look="soft" disabled={sending} onClick={() => void decide()}>{approved ? 'Undo approval' : 'Approve draft'}</Button>
+      </div>
+    );
+    return <LessonPage initial={session} owner={owner} close={() => navigate('/classroom', { replace: true })} review={review} />;
+  }
   return (
     <div className="page classroom">
       {owner === 'guest' ? <Link to="/">Sign in to preview</Link> : error ? (
@@ -94,6 +124,7 @@ type Incoming = Awaited<ReturnType<typeof readClassroomFile>>;
 const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter: (session: Session) => void }) => {
   const [local, setLocal] = useState<Local>([]);
   const [assigned, setAssigned] = useState<Cover[]>([]);
+  const [drafts, setDrafts] = useState<DraftLink[]>([]);
   const today = useStudyDay();
   const [error, setError] = useState('');
   const [opening, setOpening] = useState(false);
@@ -112,8 +143,12 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
         setLocal(saved);
         setAssigned(previous ?? []);
         if (owner !== 'guest') {
-          const latest = await refresh(owner, current).catch(() => previous);
+          const [latest, links] = await Promise.all([
+            refresh(owner, current).catch(() => previous),
+            api<DraftLink[]>('/api/classroom/drafts', 'GET', undefined, 10_000, owner).catch(() => []),
+          ]);
           if (current() && latest) setAssigned(latest);
+          if (current()) setDrafts(links);
         }
       } catch (e) { if (current()) setError(problem(e)); }
     };
@@ -201,11 +236,22 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
       </header>
       {window.LedgerPhone && <p className="sub">Progress stays in this app. For backups and voice recording, practise in a browser.</p>}
       {error && !incoming && <p role="alert">{error}</p>}
+      {drafts.length > 0 && <details><summary>Drafts to review</summary>
+        {drafts.map((one) => (
+          <div className="spread wrap" key={one.preview}>
+            <b lang={one.locale}>{one.title} · v{one.version}</b>
+            <Link className="button" to={`/classroom/preview/${one.preview}`} aria-label={`${one.approved ? 'Approved' : 'Review'}: ${one.title}`}>
+              {one.approved ? 'Approved' : 'Review'}
+            </Link>
+          </div>
+        ))}
+      </details>}
       {books.map(row)}
       {later.map((book) => <div className="spread" key={bookId(book)}><b>{book.title}</b><small>{book.startDay}</small></div>)}
       {past.length > 0 && <details><summary>Earlier lessons</summary>
         {past.map(({ book }) => <Button key={bookId(book)} onClick={() => open(book, 'notebook')}>{book.title} · v{book.version}</Button>)}
       </details>}
+      <Link className="button sound-sample" to="/classroom/immersion">Try a picture lesson</Link>
       {incoming && (
         <Dialog title={incoming.lesson.title} onClose={() => setIncoming(undefined)}>
           <p className="sub">{incoming.lesson.course} · v{incoming.lesson.version}</p>
@@ -226,6 +272,11 @@ const Room = ({ owner, night }: { owner: string; night: boolean }) => {
   return session ? <LessonPage owner={owner} initial={session} close={() => setSession(undefined)} /> :
     <Library owner={owner} night={night} enter={setSession} />;
 };
+const Sample = ({ owner }: { owner: string }) => {
+  const navigate = useNavigate();
+  const [session] = useState<Session>(() => ({ ...preview(lessonSchema.parse(immersionExample(example))), mode: 'sample' }));
+  return <LessonPage initial={session} owner={owner} close={() => navigate('/classroom', { replace: true })} />;
+};
 const PreviewRoute = ({ owner }: { owner: string }) => {
   const { previewId } = useParams();
   return <Draft key={previewId} owner={owner} />;
@@ -233,6 +284,7 @@ const PreviewRoute = ({ owner }: { owner: string }) => {
 export default function Classroom({ owner, night }: { owner: string; night: boolean }) {
   return (
     <Routes>
+      <Route path="immersion" element={<Sample owner={owner} />} />
       <Route path="preview/:previewId" element={<PreviewRoute owner={owner} />} />
       <Route path="*" element={<Room owner={owner} night={night} />} />
     </Routes>

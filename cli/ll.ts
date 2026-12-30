@@ -1,14 +1,20 @@
-import { readFileSync, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { MAX_LESSON_BYTES, art, assetSchema, components, lessonId, lessonSchema, openUI, problems, skill, stickers } from '../shared/lesson.ts';
+import { MAX_LESSON_BYTES, art, assetSchema, components, fields, lessonId, lessonSchema, problems, skill, stickers } from '../shared/lesson.ts';
+
+import { immersionExample } from '../examples/immersion.ts';
+import { MAX_PROGRESS_BYTES } from '../shared/learning.ts';
+import { siteOrigin } from './connection.ts';
+import { presentation } from './presentation.ts';
+import { ReviewError, reviewPlan, revisionLesson } from './review.ts';
 
 const help = {
-  local: ['catalog', 'schema', 'prompt draft|design|review', 'example', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
-  lessons: ['lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
+  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt draft|design|review', 'example [immersion]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
+  lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
-  review: ['reports [ID]'],
+  review: ['reports [ID]', 'review REPORTS', 'revise SOURCE REPORTS NEW_ID TITLE', 'Use - for reports on standard input.'],
   connection: 'LL_URL and LL_TOKEN. Use --rev 0 for a new draft. Read the current revision before editing.',
 };
 
@@ -23,6 +29,19 @@ const file = (path: string) => {
 const json = (bytes: Buffer): unknown => {
   try { return JSON.parse(bytes.toString('utf8')); } catch { return fail('Invalid JSON.'); }
 };
+// The server caps report bytes before adding the array and up to 20 sharedAt fields.
+const reports = async (path: string) => {
+  const limit = MAX_PROGRESS_BYTES + 1024;
+  if (path !== '-' && !statSync(path).isFile()) return fail('Choose a report file or use - for standard input.');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of path === '-' ? process.stdin : createReadStream(path)) {
+    size += chunk.length;
+    if (size > limit) return fail('Use a smaller report export.');
+    chunks.push(chunk);
+  }
+  return json(Buffer.concat(chunks));
+};
 const parse = <T>(schema: z.ZodType<T>, data: unknown): T => {
   const result = schema.safeParse(data);
   return result.success ? result.data : fail('Validation failed.', { issues: problems(result.error) });
@@ -31,15 +50,8 @@ const number = (value: string | undefined, flag: string) => {
   if (!value || !/^\d{1,10}$/.test(value)) return fail(`Use ${flag} with a nonnegative integer.`);
   return Number(value);
 };
-const origin = (): string => {
-  const address = URL.parse(process.env.LL_URL ?? '');
-  if (!address || address.username || address.password || address.pathname !== '/' || address.search || address.hash ||
-     (address.protocol !== 'https:' && !(address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)))) {
-    return fail('Set LL_URL to the HTTPS site origin or a loopback test server.');
-  }
-  return address.origin;
-};
-const request = async <T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+const origin = () => siteOrigin(process.env.LL_URL ?? '') ?? fail('Set LL_URL to the HTTPS site origin or a loopback test server.');
+const request = async (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
   const site = origin();
   const token = process.env.LL_TOKEN;
   if (!token || !/^ll_[\w-]{43}$/.test(token)) return fail('Set LL_TOKEN to an active teaching key.');
@@ -49,12 +61,13 @@ const request = async <T = unknown>(path: string, method = 'GET', body?: unknown
   }).catch(() => fail('No confirmed response. Read the current revision before retrying.'));
   const value = await response.json().catch(() => fail('Expected a JSON response.'));
   if (!response.ok) fail(value.error ?? 'Request failed.', { status: response.status, issues: value.issues });
-  return value as T;
+  return value;
 };
 
 const run = async () => {
+  const plan = process.argv[2] === 'plan';
   const { positionals: [command = 'help', ...args], values } = parseArgs({
-    allowPositionals: true, options: {
+    args: process.argv.slice(plan ? 3 : 2), allowPositionals: true, options: {
       rev: { type: 'string' }, day: { type: 'string' }, position: { type: 'string' }, reviewed: { type: 'boolean' },
       source: { type: 'string' }, license: { type: 'string' }, help: { type: 'boolean' },
     },
@@ -64,9 +77,30 @@ const run = async () => {
   };
   const revision = () => number(values.rev, '--rev');
   const [first, second] = args;
+  const send = async (path: string, method = 'GET', body?: unknown) => {
+    if (plan) return { method, path, body };
+    const reply = await request(path, method, body);
+    if (command === 'draft') {
+      const receipt = parse(z.looseObject({ preview: z.uuid() }), reply);
+      return { ...receipt, preview: `${origin()}/classroom/preview/${receipt.preview}` };
+    }
+    if (path !== 'lessons') return reply;
+    const rows = parse(z.array(z.looseObject({
+      id: lessonId, revision: z.int(), preview: z.uuid().nullable(), publisher: z.object({ approvalRequired: z.boolean() }),
+    })), reply);
+    if (command === 'lessons') return rows;
+    const row = rows.find(({ id }) => id === first);
+    if (!row?.preview) return fail('No current draft.');
+    return { id: first, revision: row.revision, preview: `${origin()}/classroom/preview/${row.preview}` };
+  };
   if (values.help || command === 'help') return help;
   switch (command) {
     case 'catalog': return { format: 'lingua-lesson/1', components, skills: skill.options, stickers, art,
+      faces: fields, immersion: {
+        start: 'Set immersion: {}. Omit prompt, retry and correct for icons only. Add native immersion.labels and opt in per step with controls: labels.',
+        timing: 'Choose.when: start or heard. Hint.when: asked or missed. Reveal: after a correct answer. Word.reading: hidden, toggle or shown.',
+        example: 'll example immersion',
+      },
       pictures: [{ sticker: 'reading', alt: 'An open book' }, { art: 'apple', count: 2, alt: 'Two apples' }, { asset: 'garden', alt: 'A garden' }],
       style: 'One cue, one action. Short prompts, no explanations. See ll prompt design.' };
     case 'prompt': {
@@ -77,49 +111,54 @@ const run = async () => {
       return { task, prompt: readFileSync(file, 'utf8').trim() };
     }
     case 'schema': return z.toJSONSchema(lessonSchema);
-    case 'example': return parse(lessonSchema, json(readFileSync(new URL('../examples/xiaoxuetang-day-1.json', import.meta.url))));
+    case 'example': {
+      check(0, 1);
+      const example = parse(lessonSchema, json(readFileSync(new URL('../examples/xiaoxuetang-day-1.json', import.meta.url))));
+      if (!args.length) return example;
+      parse(z.literal('immersion'), first);
+      return parse(lessonSchema, immersionExample(example));
+    }
     case 'asset': {
       check(3, 3, ['source', 'license']);
       return parse(assetSchema, { id: first, mime: args[2], data: file(second).toString('base64'), source: values.source, license: values.license });
+    }
+    case 'review': check(1); return reviewPlan(await reports(first));
+    case 'revise': {
+      check(4);
+      const source = parse(lessonSchema, json(file(first)));
+      return parse(lessonSchema, revisionLesson(source, await reports(second), args[2], args[3]));
     }
     case 'validate': case 'render': case 'draft': {
       check(1, 1, command === 'draft' ? ['rev'] : []);
       const lesson = parse(lessonSchema, json(file(first)));
       if (command === 'validate') return { valid: true, id: lesson.id, version: lesson.version, steps: lesson.steps.length, assets: lesson.assets.length };
-      if (command === 'render') return lesson.steps.map((step) => ({ id: step.id, openUI: openUI(step) }));
-      const receipt = await request<{ preview: string }>(`lessons/${lesson.id}`, 'PUT', { lesson, revision: revision() });
-      return { ...receipt, preview: `${origin()}/classroom/preview/${receipt.preview}` };
+      if (command === 'render') return lesson.steps.map((step) => presentation(lesson, step));
+      return send(`lessons/${lesson.id}`, 'PUT', { lesson, revision: revision() });
     }
-    case 'lessons': case 'goals': check(0); return request(command);
-    case 'reports': check(0, 1); return request(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
+    case 'lessons': case 'goals': case 'access': check(0); return send(command);
+    case 'preview': check(1); parse(lessonId, first); return send('lessons');
+    case 'reports': check(0, 1); return send(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
     case 'get': {
       check(1, 2);
       const suffix = second === undefined ? '' : `?version=${second === 'draft' ? second : number(second, 'VERSION')}`;
-      return request(`lessons/${parse(lessonId, first)}${suffix}`);
-    }
-    case 'preview': {
-      check(1);
-      const rows = await request<{ id: string; preview: string | null; revision: number }[]>('lessons');
-      const row = rows.find(({ id }) => id === first);
-      if (!row?.preview) return fail('No current draft.');
-      return { id: first, revision: row.revision, preview: `${origin()}/classroom/preview/${row.preview}` };
+      return send(`lessons/${parse(lessonId, first)}${suffix}`);
     }
     case 'publish': case 'assign': {
       check(1, 1, command === 'publish' ? ['rev', 'day', 'position', 'reviewed'] : ['rev', 'day', 'position']);
       if (command === 'publish' && !values.reviewed) fail('Review this draft first, then pass --reviewed.');
-      return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
+      return send(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
         revision: revision(), reviewed: values.reviewed, startDay: values.day === undefined ? null : parse(z.iso.date(), values.day),
         position: number(values.position ?? '0', '--position'),
       });
     }
     case 'withdraw': case 'discard':
       check(1, 1, ['rev']);
-      return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', { revision: revision() });
+      return send(`lessons/${parse(lessonId, first)}/${command}`, 'POST', { revision: revision() });
     case 'goal': case 'pin': case 'unpin': case 'remove-goal': {
       const count = command === 'unpin' ? 0 : 1;
       check(count, count, ['rev']);
       const change = command === 'goal' ? { put: json(file(first)) } : command === 'remove-goal' ? { remove: first } : { pin: first ?? null };
-      return request('goals', 'PUT', { revision: revision(), ...change });
+      return send('goals', 'PUT', { revision: revision(), ...change });
     }
     default: return fail('Unknown command. Run ll help.');
   }
@@ -131,7 +170,8 @@ try {
   else process.stdout.write(JSON.stringify(result));
 } catch (error) {
   const problem = error instanceof Error && 'details' in error && typeof error.details === 'object'
-    ? { error: error.message, ...error.details } : { error: 'Check the arguments and file path. Run ll help.' };
+    ? { error: error.message, ...error.details }
+    : { error: error instanceof ReviewError ? error.message : 'Check the arguments and file path. Run ll help.' };
   console.error(JSON.stringify(problem));
   process.exitCode = 1;
 }

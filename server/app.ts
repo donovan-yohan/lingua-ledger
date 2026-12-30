@@ -13,6 +13,7 @@ import {
 import type { Settings } from '../shared/settings.ts';
 import { aboutLink } from './about.ts';
 import { classroomRoutes, teacherRoutes, type LearnerEnv } from './classroom.ts';
+import { teacherConnections } from './teacherConnections.ts';
 import type { Db } from './db.ts';
 import { applyOps, docketVersion, readDocket } from './docket.ts';
 import { listInstallers, readDownload } from './downloads.ts';
@@ -156,7 +157,9 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
     }
   });
 
-  app.route('/api/agent', teacherRoutes(db, mayEnter));
+  const connections = teacherConnections(db);
+  app.route('/api/teacher-requests', connections.start);
+  app.route('/api/agent', teacherRoutes(db, mayEnter, connections.register));
 
   // Everything registered below requires a signed-in learner.
   app.use('/api/*', async (c, next) => {
@@ -170,6 +173,7 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
     return next();
   });
 
+  app.route('/api/classroom/requests', connections.owner);
   app.route('/api/classroom', classroomRoutes(db));
 
   app.get('/api/docket', (c) => {

@@ -1,6 +1,7 @@
 import { createParser } from '@openuidev/react-lang';
 import { expect, it } from 'vitest';
 import dayOne from '../../examples/xiaoxuetang-day-1.json';
+import { immersionExample } from '../../examples/immersion.ts';
 import { components, lessonSchema, openUI, type Step } from '../../shared/lesson.ts';
 import { library } from '../../src/components/classroom/catalog';
 
@@ -9,7 +10,8 @@ it('renders every allowed part through OpenUI without losing, reordering or eval
   const lesson = lessonSchema.parse(dayOne);
   const typed: Step = { id: 'text', skill: 'type', item: 'yi', prompt: '输入', answer: 'yi', view: [{ type: 'Picture', card: 'yi' }, { type: 'Type' }] };
   const seen = new Set<string>();
-  for (const step of [...lesson.steps, typed]) {
+  const immersive = lessonSchema.parse(immersionExample(lesson));
+  for (const step of [...lesson.steps, ...immersive.steps, typed]) {
     const program = parse.parse(openUI(step));
     expect(program.meta.errors).toEqual([]);
     expect(program.queryStatements).toEqual([]);

@@ -7,6 +7,7 @@ interface Key {
   name: string;
   goals: boolean;
   reports: boolean;
+  approvalRequired: boolean;
   expires: number;
 }
 const path = '/api/classroom/keys';
@@ -83,7 +84,7 @@ const Access = ({ owner, close }: Panel) => {
     setError('');
     try {
       const { token, ...key } = await api<Key & { token: string }>(path, 'POST', {
-        name: form.get('name'), goals: form.has('goals'), reports: form.has('reports'),
+        name: form.get('name'), goals: form.has('goals'), reports: form.has('reports'), approvalRequired: form.has('approval'),
       }, undefined, owner);
       setKeys((all) => [...all, key]);
       setToken(token);
@@ -111,6 +112,7 @@ const Access = ({ owner, close }: Panel) => {
             <div className="spread" key={key.id}>
               <div className="label"><b className="name">{key.name}</b>
                 <small>{['Lessons', key.goals && 'Goals', key.reports && 'Shared reports'].filter(Boolean).join(' · ')}</small>
+                <small>{key.approvalRequired ? 'You approve each draft' : 'Can publish without your approval'}</small>
                 <small>Until {new Date(key.expires).toLocaleDateString()}</small>
               </div>
               <IconButton name={`Revoke ${key.name}`} icon="trash" onClick={() => revoke(key)} />
@@ -121,6 +123,7 @@ const Access = ({ owner, close }: Panel) => {
               <label>Agent name<input required maxLength={48} name="name" autoComplete="off" /></label>
               <div>
                 <label className="check"><input type="checkbox" checked disabled readOnly />Read, edit, publish and withdraw lessons</label>
+                <label className="check"><input type="checkbox" name="approval" defaultChecked />Ask me before publishing each draft</label>
                 <label className="check"><input type="checkbox" name="goals" />Manage goals</label>
                 <label className="check"><input type="checkbox" name="reports" />Read shared reports</label>
               </div>

@@ -69,13 +69,14 @@ Each person can download and restore practice time and settings from Settings. T
 A backup can bring back a session someone ended, a key they revoked or a report they stopped sharing. Clear all three before anyone can connect.
 
 1. Stop the server. Move the current database and its `-wal` and `-shm` files aside together. Put a **copy** of the backup at `DATABASE_PATH`.
-2. Open the restored copy in SQLite and check `PRAGMA user_version;`. For version 5, run the transaction below. For version 4, omit the `UPDATE` because it has no report revision. For versions 1–3, only delete the sessions. Do not restart if a command fails.
+2. Open the restored copy in SQLite and check `PRAGMA user_version;`. For version 6, run the transaction below. For version 5, omit the `UPDATE lessons` line. For version 4, omit both updates. For versions 1–3, only delete the sessions. Do not restart if a command fails.
 
 ```sql
 BEGIN IMMEDIATE;
 DELETE FROM sessions;
 DELETE FROM teaching_keys;
 DELETE FROM shared_reports;
+UPDATE lessons SET approved_revision = NULL, revision = revision + 1 WHERE draft IS NOT NULL;
 UPDATE editions SET report_revision = report_revision + 1;
 COMMIT;
 ```

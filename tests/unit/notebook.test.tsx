@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import verbi from '../../examples/verbi.json';
 import { begin, note } from '../../shared/learning.ts';
@@ -14,6 +14,30 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('reviews a private draft by revision and never approves a changed lesson on retry', async () => {
+  const writes: unknown[] = [];
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (url.endsWith('/drafts')) return Response.json([{ ...lesson, preview: 'ours', revision: 2, approved: false }]);
+    if (!url.endsWith('/preview/ours')) return Response.json([]);
+    if (options.method === 'PUT') {
+      writes.push(JSON.parse(String(options.body)));
+      if (writes.length === 2) return Response.json({ error: 'Changed' }, { status: 409 });
+      return Response.json({ approved: true, revision: 2 });
+    }
+    return Response.json({ lesson, approved: false, revision: 2 });
+  });
+  render(<MemoryRouter initialEntries={['/classroom']}><Routes>
+    <Route path="/classroom/*" element={<Classroom owner="reviewer" night={false} />} />
+  </Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByText('Drafts to review'));
+  fireEvent.click(screen.getByRole('link', { name: /Review/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve draft' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo approval' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Reopen');
+  expect(screen.queryByRole('button', { name: /approv/i })).toBeNull();
+  expect(writes).toEqual([{ revision: 2, approved: true }, { revision: 2, approved: false }]);
 });
 
 it('keeps a downloaded edition available after withdrawal even before the first answer', async () => {
