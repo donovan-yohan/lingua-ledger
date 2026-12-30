@@ -76,6 +76,21 @@ Every edit changes the revision. Rescheduling or withdrawing an earlier edition 
 
 `reports [ID]` returns up to 20 of the most recently shared matching reports, newest first, within a 24 MiB data limit. Sharing replaces the previous snapshot for that edition. An older report may still be shared even if it isn’t in the list.
 
+## Prepare a revision exercise
+
+Use a report the learner has shared. `node cli/ll.ts reports verbi | node cli/ll.ts review -` lists the skills to revisit in each edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. You can also pass a saved report file instead of `-`.
+
+For example, to practise questions from edition 1 of `verbi`, work in a private folder with the CLI available as `ll`:
+
+```sh
+ll get verbi 1 > source.json
+ll reports verbi | ll revise source.json - verbi-review "Ripasso" > review.json
+ll validate review.json
+ll render review.json
+```
+
+`revise` picks up to eight skills with a miss, hint or skip and no later unaided success. It keeps the original order and only uses questions the learner reached. It stops if there’s no matching report or nothing to revisit. The new lesson starts at version 1 with its own ID. It contains no attempts or scores. Change the examples to suit the learner, then send a draft for approval. Neither local command publishes or assigns anything.
+
 ## Recordings
 
 Wei Gao and Vion Nicolas recorded [一](https://commons.wikimedia.org/wiki/File:Zh-y%C4%AB.ogg), [二](https://commons.wikimedia.org/wiki/File:Zh-%C3%A8r.ogg), and [三](https://commons.wikimedia.org/wiki/File:Zh-s%C4%81n.ogg) for the Shtooka Project in 2006. The Mandarin example uses MP3 conversions of those recordings under [CC BY 2.0 France](https://creativecommons.org/licenses/by/2.0/fr/). Keep the credits with the clips.

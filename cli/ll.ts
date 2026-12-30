@@ -1,17 +1,19 @@
-import { readFileSync, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { MAX_LESSON_BYTES, art, assetSchema, components, fields, lessonId, lessonSchema, problems, skill, stickers } from '../shared/lesson.ts';
 
 import { immersionExample } from '../examples/immersion.ts';
+import { MAX_PROGRESS_BYTES } from '../shared/learning.ts';
 import { presentation } from './presentation.ts';
+import { ReviewError, reviewPlan, revisionLesson } from './review.ts';
 
 const help = {
   local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt draft|design|review', 'example [immersion]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
   lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
-  review: ['reports [ID]'],
+  review: ['reports [ID]', 'review REPORTS', 'revise SOURCE REPORTS NEW_ID TITLE', 'Use - for reports on standard input.'],
   connection: 'LL_URL and LL_TOKEN. Use --rev 0 for a new draft. Read the current revision before editing.',
 };
 
@@ -25,6 +27,19 @@ const file = (path: string) => {
 };
 const json = (bytes: Buffer): unknown => {
   try { return JSON.parse(bytes.toString('utf8')); } catch { return fail('Invalid JSON.'); }
+};
+// The server caps report bytes before adding the array and up to 20 sharedAt fields.
+const reports = async (path: string) => {
+  const limit = MAX_PROGRESS_BYTES + 1024;
+  if (path !== '-' && !statSync(path).isFile()) return fail('Choose a report file or use - for standard input.');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of path === '-' ? process.stdin : createReadStream(path)) {
+    size += chunk.length;
+    if (size > limit) return fail('Use a smaller report export.');
+    chunks.push(chunk);
+  }
+  return json(Buffer.concat(chunks));
 };
 const parse = <T>(schema: z.ZodType<T>, data: unknown): T => {
   const result = schema.safeParse(data);
@@ -113,6 +128,12 @@ const run = async () => {
       check(3, 3, ['source', 'license']);
       return parse(assetSchema, { id: first, mime: args[2], data: file(second).toString('base64'), source: values.source, license: values.license });
     }
+    case 'review': check(1); return reviewPlan(await reports(first));
+    case 'revise': {
+      check(4);
+      const source = parse(lessonSchema, json(file(first)));
+      return parse(lessonSchema, revisionLesson(source, await reports(second), args[2], args[3]));
+    }
     case 'validate': case 'render': case 'draft': {
       check(1, 1, command === 'draft' ? ['rev'] : []);
       const lesson = parse(lessonSchema, json(file(first)));
@@ -155,7 +176,8 @@ try {
   else process.stdout.write(JSON.stringify(result));
 } catch (error) {
   const problem = error instanceof Error && 'details' in error && typeof error.details === 'object'
-    ? { error: error.message, ...error.details } : { error: 'Check the arguments and file path. Run ll help.' };
+    ? { error: error.message, ...error.details }
+    : { error: error instanceof ReviewError ? error.message : 'Check the arguments and file path. Run ll help.' };
   console.error(JSON.stringify(problem));
   process.exitCode = 1;
 }

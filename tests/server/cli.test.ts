@@ -115,10 +115,23 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     expect(await (await browser('classroom/lessons/verbi/1')).json()).toEqual(lesson);
     expect(await ll('get', 'verbi', '1')).toEqual(lesson);
     const question = lesson.steps[2];
-    const page = note(begin(lesson, [], [question.id]), question, 'correct', 'read');
+    const missed = note(begin(lesson, [], [question.id]), question, 'wrong', 'write');
+    const page = note(missed, question, 'correct', 'read');
     const { revision } = await (await browser('classroom/reports/verbi/1')).json();
     expect((await browser('classroom/reports', 'POST', { revision, progress: page })).status).toBe(204);
-    expect(await ll('reports', 'verbi')).toMatchObject([{ completed: 1, skills: [{ independent: 1 }] }]);
+    const shared = await ll('reports', 'verbi');
+    expect(shared).toMatchObject([{ completed: 1, skills: [{ independent: 0, retries: 1 }] }]);
+    const evidence = join(dir, 'report.json');
+    writeFileSync(evidence, JSON.stringify(shared));
+    const local = cli();
+    expect((await local('review', evidence)).editions[0].focus[0]).toMatchObject({
+      item: 'read', firstMisses: 1, topWrongChoice: { id: 'write', count: 1 },
+    });
+    const drill = await local('revise', file, evidence, 'ripasso', 'Ripasso');
+    expect(drill).toMatchObject({ id: 'ripasso', version: 1, title: 'Ripasso', steps: [question] });
+    expect(await ll('lessons')).toHaveLength(1);
+    writeFileSync(evidence, JSON.stringify({ secret: 'do-not-echo' }));
+    await expect(local('review', evidence)).rejects.toEqual({ error: 'Invalid lingua-report/1 data.' });
     await ll('withdraw', 'verbi', '--rev', '3');
     expect((await browser('classroom/lessons/verbi/1')).status).toBe(404);
     await ll('assign', 'verbi', '--rev', '4', '--day', '2027-01-01');

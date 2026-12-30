@@ -110,7 +110,7 @@ interface SkillRecord {
 }
 
 /** A replay is free. An answer after a miss or a hint isn't an independent first answer. */
-export const summarize = (lesson: Lesson, events: Attempt[]) => {
+export const summarize = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[]) => {
   const records = new Map<string, SkillRecord>();
   const missed = new Set<string>();
   const hints = new Set<string>();

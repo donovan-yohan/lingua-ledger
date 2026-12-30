@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { reviewPlan } from '../../cli/review.ts';
+import { reviewPlan, revisionLesson } from '../../cli/review.ts';
 import { begin, note, report, type Attempt } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 
@@ -56,4 +56,32 @@ test('rejects invalid snapshots without echoing input', () => {
     { ...data, skills: [{ ...data.skills[0], firstMisses: 2 }] },
     { ...data, skills: [{ ...data.skills[0], errors: { 'private text': 1 } }] },
   ]) assert.throws(() => reviewPlan(bad), { message: 'Invalid lingua-report/1 data.' });
+});
+
+test('builds a separate revision exercise from unresolved attempts in the same edition only', () => {
+  const data = snapshot(['hear-yi', ['wrong', 'san'], ['correct', 'yi']], ['hear-yi', ['correct', 'yi']],
+    ['hear-er', ['hint'], ['correct', 'er']], ['hear-san', ['skipped']], ['say-yi', ['spoken']]);
+  const unused = { ...lesson.assets[0], id: 'unused' };
+  const again = revisionLesson({ ...lesson, assets: [...lesson.assets, unused] }, [data], 'repeat', '再来一次');
+  assert.equal(again.id, 'repeat');
+  assert.equal(again.version, 1);
+  assert.deepEqual(again.steps, lesson.steps.filter((step) => ['hear-er', 'hear-san'].includes(step.id)));
+  assert.deepEqual(again.assets, lesson.assets);
+  assert.ok(again.cards.length < lesson.cards.length);
+  assert.equal(again.objectives, undefined);
+  assert.doesNotMatch(JSON.stringify(again), /attempts|firstMisses|sharedAt/);
+  assert.doesNotMatch(JSON.stringify(again), new RegExp(data.attempts[0].run));
+  assert.equal(lessonSchema.safeParse(again).success, true);
+  assert.throws(() => revisionLesson(lesson, data, lesson.id, '再来一次'));
+  assert.throws(() => revisionLesson({ ...lesson, version: 7 }, data, 'repeat', '再来一次'));
+  assert.throws(() => revisionLesson(lesson, { ...data, title: 'Other' }, 'repeat', '再来一次'));
+  assert.throws(() => revisionLesson(lesson, snapshot(['hear-yi', ['correct', 'yi']]), 'repeat', '再来一次'));
+  assert.throws(() => revisionLesson(lesson, [], 'repeat', '再来一次'));
+});
+
+test('refuses to turn a hinted retry into an independent answer', () => {
+  const data = snapshot(['hear-er', ['hint'], ['correct', 'er']]);
+  data.skills[0].helped = 0;
+  data.skills[0].independent = 1;
+  assert.throws(() => reviewPlan(data));
 });
