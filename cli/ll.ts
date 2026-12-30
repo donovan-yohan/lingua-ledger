@@ -1,10 +1,13 @@
 import { readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { MAX_LESSON_BYTES, art, assetSchema, components, lessonId, lessonSchema, openUI, problems, skill, stickers } from '../shared/lesson.ts';
+import { MAX_LESSON_BYTES, art, assetSchema, components, fields, lessonId, lessonSchema, problems, skill, stickers } from '../shared/lesson.ts';
+
+import { immersionExample } from '../examples/immersion.ts';
+import { presentation } from './presentation.ts';
 
 const help = {
-  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt draft|design|review', 'example', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
+  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt draft|design|review', 'example [immersion]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
   lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
@@ -84,6 +87,11 @@ const run = async () => {
   if (values.help || command === 'help') return help;
   switch (command) {
     case 'catalog': return { format: 'lingua-lesson/1', components, skills: skill.options, stickers, art,
+      faces: fields, immersion: {
+        start: 'Set immersion: {}. Omit prompt, retry and correct for icons only. Add native immersion.labels and opt in per step with controls: labels.',
+        timing: 'Choose.when: start or heard. Hint.when: asked or missed. Reveal: after a correct answer. Word.reading: hidden, toggle or shown.',
+        example: 'll example immersion',
+      },
       pictures: [{ sticker: 'reading', alt: 'An open book' }, { art: 'apple', count: 2, alt: 'Two apples' }, { asset: 'garden', alt: 'A garden' }],
       style: 'One cue, one action. Short prompts, no explanations. See ll prompt design.' };
     case 'prompt': {
@@ -94,7 +102,13 @@ const run = async () => {
       return { task, prompt: readFileSync(file, 'utf8').trim() };
     }
     case 'schema': return z.toJSONSchema(lessonSchema);
-    case 'example': return parse(lessonSchema, json(readFileSync(new URL('../examples/xiaoxuetang-day-1.json', import.meta.url))));
+    case 'example': {
+      check(0, 1);
+      const example = parse(lessonSchema, json(readFileSync(new URL('../examples/xiaoxuetang-day-1.json', import.meta.url))));
+      if (!args.length) return example;
+      parse(z.literal('immersion'), first);
+      return parse(lessonSchema, immersionExample(example));
+    }
     case 'asset': {
       check(3, 3, ['source', 'license']);
       return parse(assetSchema, { id: first, mime: args[2], data: file(second).toString('base64'), source: values.source, license: values.license });
@@ -103,7 +117,7 @@ const run = async () => {
       check(1, 1, command === 'draft' ? ['rev'] : []);
       const lesson = parse(lessonSchema, json(file(first)));
       if (command === 'validate') return { valid: true, id: lesson.id, version: lesson.version, steps: lesson.steps.length, assets: lesson.assets.length };
-      if (command === 'render') return lesson.steps.map((step) => ({ id: step.id, openUI: openUI(step) }));
+      if (command === 'render') return lesson.steps.map((step) => presentation(lesson, step));
       return send(`lessons/${lesson.id}`, 'PUT', { lesson, revision: revision() });
     }
     case 'lessons': case 'goals': case 'access': check(0); return send(command);

@@ -102,7 +102,7 @@ export const Transport = ({ entry, big = false }: { entry: Entry; big?: boolean 
       icon={live ? 'pause' : 'play'} look={live || big ? 'primary' : 'soft'} className="transport"
       aria-label={`${verb} ${entryName(entry)}`} onClick={() => (live ? pause() : resume(entry))}
     >
-      {verb}
+      <span>{verb}</span>
     </Button>
   );
 };

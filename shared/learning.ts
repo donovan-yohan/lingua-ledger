@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { shiftDay, studyDay } from './docket.ts';
-import { isGuided, lessonId, skill, type Lesson, type Step, type Strokes } from './lesson.ts';
+import { fields, isGuided, lessonId, readingFor, skill, type Card, type Lesson, type Step, type Strokes } from './lesson.ts';
 
 const attempt = z.strictObject({
   id: z.uuid(), run: z.uuid(), step: lessonId, item: lessonId, version: z.int().positive(), skill,
@@ -24,15 +24,21 @@ export const begin = (lesson: Lesson, events: Attempt[] = [], queue = lesson.ste
 });
 export const here = (progress: Progress) => progress.events.filter((event) => event.run === progress.run && event.step === progress.current);
 export const settled = (event: Attempt) => event.result === 'seen' || event.result === 'spoken' || event.result === 'correct';
+const autoHint = (step: Step) => step.view.some((part) => part.type === 'Hint' && part.when === 'missed');
 export const note = (progress: Progress, step: Step, result: Attempt['result'], answer?: string | { stroke: NonNullable<Attempt['stroke']> }, at = Date.now()): Progress => {
   const previous = here(progress);
   if (progress.current !== step.id || previous.some(settled)) return progress;
   if ((result === 'hint' || result === 'skipped') && previous.some((event) => event.result === result)) return progress;
+  if (result === 'hint' && autoHint(step)) return progress;
   const event: Attempt = {
     id: crypto.randomUUID(), run: progress.run, step: step.id, item: step.item, version: progress.version,
     skill: step.skill, at, day: studyDay(at), guided: isGuided(step), result, ...(typeof answer === 'string' ? { choice: answer } : answer),
   };
-  return { ...progress, events: [...progress.events, event] };
+  const events = [...progress.events, event];
+  if (result === 'wrong' && autoHint(step) && !previous.some((one) => one.result === 'hint')) {
+    events.push({ ...event, id: crypto.randomUUID(), result: 'hint', stroke: undefined, choice: undefined });
+  }
+  return { ...progress, events };
 };
 
 /** A checkpoint is meaningful only against its exact edition. Never accept arbitrary answer strings or media in reports. */
@@ -49,11 +55,15 @@ export const fits = (lesson: Lesson, progress: Progress): boolean => {
   const cursor = progress.current === null ? queue.size : queue.get(progress.current)!;
   let started = false;
   let unlocked = 0;
+  let awaitingHint: string | undefined;
   for (const event of progress.events) {
     const step = steps.get(event.step);
     const key = `${event.run}:${event.step}`;
     if (!step || event.item !== step.item || event.skill !== step.skill || event.guided !== isGuided(step) ||
       event.version !== progress.version || ids.has(event.id) || finished.has(key)) return false;
+    if (awaitingHint && (key !== awaitingHint || event.result !== 'hint')) return false;
+    if (event.result === 'hint' && autoHint(step) && !awaitingHint) return false;
+    awaitingHint = event.result === 'wrong' && !hints.has(key) && autoHint(step) ? key : undefined;
     if (event.run === progress.run) {
       const position = queue.get(event.step);
       if (position === undefined || position > unlocked) return false;
@@ -78,7 +88,7 @@ export const fits = (lesson: Lesson, progress: Progress): boolean => {
       (event.result === 'spoken' && step.skill !== 'speak') ||
       (event.result === 'hint' && !step.view.some((part) => part.type === 'Hint'))) return false;
   }
-  return cursor <= unlocked;
+  return !awaitingHint && cursor <= unlocked;
 };
 
 interface SkillRecord {
@@ -144,13 +154,61 @@ export const summarize = (lesson: Lesson, events: Attempt[]) => {
   return [...records.values()];
 };
 
-export const dueSteps = (lesson: Lesson, events: Attempt[], today: string) => summarize(lesson, events)
-  .filter((row) => row.due && row.due <= today)
-  .sort((a, b) => a.interval - b.interval || a.due!.localeCompare(b.due!))
-  .flatMap((row) => {
-    const fresh = lesson.steps.findLast((step) => step.item === row.item && step.skill === row.skill && !isGuided(step));
-    return fresh ? [fresh.id] : [];
+/** A notebook may repeat an introduced cue, but should never introduce a later spelling or reading. */
+export const notebookCards = (lesson: Lesson, events: Attempt[]): Card[] => {
+  if (!lesson.immersion) return lesson.cards;
+  const visible = new Map<string, Set<keyof Card>>();
+  const add = (id: string, ...parts: (keyof Card)[]) => {
+    const card = visible.get(id) ?? new Set<keyof Card>();
+    for (const part of parts) card.add(part);
+    visible.set(id, card);
+  };
+  const tried = new Set<string>();
+  const right = new Set<string>();
+  const helped = new Set<string>();
+  for (const { step, result } of events) {
+    if (result !== 'skipped') tried.add(step);
+    if (result === 'correct') right.add(step);
+    if (result === 'hint') helped.add(step);
+  }
+  for (const step of lesson.steps) {
+    if (!tried.has(step.id)) continue;
+    for (const part of step.view) {
+      switch (part.type) {
+        case 'Listen': add(part.card, 'audio'); break;
+        case 'Word':
+          add(part.card, 'text');
+          if (readingFor(lesson, part) === 'shown') add(part.card, 'reading');
+          break;
+        case 'Picture': add(part.card, 'picture'); break;
+        case 'Choose': for (const id of part.cards) add(id, ...fields[part.mode]); break;
+        case 'Reveal': if (right.has(step.id)) add(part.card, ...fields[part.mode]); break;
+        case 'Hint': if (helped.has(step.id)) add(part.card, ...fields[part.mode]); break;
+        case 'Write': if (part.guided) add(step.item, 'strokes'); break;
+      }
+    }
+  }
+  return lesson.cards.map(({ id, text, reading, audio, picture, strokes }) => {
+    const show = visible.get(id);
+    return {
+      id, text: show?.has('text') ? text : undefined, reading: show?.has('reading') ? reading : undefined,
+      audio: show?.has('audio') ? audio : undefined, picture: show?.has('picture') ? picture : undefined,
+      strokes: show?.has('strokes') ? strokes : undefined,
+    };
   });
+};
+
+export const dueSteps = (lesson: Lesson, events: Attempt[], today: string) => {
+  const visited = lesson.immersion && new Set(events.map((event) => event.step));
+  return summarize(lesson, events)
+    .filter((row) => row.due && row.due <= today)
+    .sort((a, b) => a.interval - b.interval || a.due!.localeCompare(b.due!))
+    .flatMap((row) => {
+      const fresh = lesson.steps.findLast((step) => step.item === row.item && step.skill === row.skill &&
+        !isGuided(step) && (!visited || visited.has(step.id)));
+      return fresh ? [fresh.id] : [];
+    });
+};
 
 export const report = (lesson: Lesson, progress: Progress) => ({
   format: 'lingua-report/1', lesson: lesson.id, title: lesson.title, version: lesson.version,

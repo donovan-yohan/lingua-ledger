@@ -69,7 +69,11 @@ const Notices = () => {
   const location = useLocation();
   return (
     <div className="notices" aria-live="polite">
-      {view.sync === 'offline' && <p className="sheet" style={travels('notice-offline', 'notice')}>Offline. Your time is kept on this device.</p>}
+      {view.sync === 'offline' && (
+        <p className="sheet offline-note" style={travels('notice-offline', 'notice')}>
+          <Icon name="offline" /><span>Offline. Your time is kept on this device.</span>
+        </p>
+      )}
       {view.sync === 'signed-out' && (
         <p className="sheet" style={travels('notice-signed-out', 'notice')}>You were signed out. Your time is kept here. <a href="/">Sign in</a></p>
       )}

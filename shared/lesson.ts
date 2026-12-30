@@ -54,23 +54,45 @@ export type Card = z.infer<typeof card>;
 export const components = {
   Picture: 'Show a ledger sticker, a group of objects or embedded art. No text in pictures.',
   Listen: 'Play one recorded model, with replay and slow playback.',
-  Word: 'Show real text and an optional reading. After Listen, reveal only once heard.',
-  Choose: 'Shuffle two to six pictures or words. Grade the selected card ID, not the position.',
+  Word: 'Show text once heard. Set reading to hidden, shown or toggle. Immersion hides it by default.',
+  Choose: 'Shuffle two to six faces once. Show at start or when heard. Grade by card ID, not position.',
   Write: 'Trace the model or write from memory. Coordinates run from 0 to 100, top left first.',
   Type: 'Type the answer. Compare with the answer card’s text.',
   Record: 'Record and play back locally. No pronunciation grade.',
-  Hint: 'Reveal a word or picture on request. Marks the try as helped.',
+  Hint: 'Show one face when asked or after the first miss. Marks the try as helped.',
+  Reveal: 'Show one face only after a correct answer, never on a miss or skip.',
 };
-const mode = z.enum(['picture', 'word']);
+export const faceMode = z.enum(['picture', 'word', 'reading', 'picture-word', 'picture-reading', 'word-reading', 'picture-word-reading']);
+export type Face = z.infer<typeof faceMode>;
+export const fields = {
+  picture: ['picture'], word: ['text'], reading: ['reading'],
+  'picture-word': ['picture', 'text'], 'picture-reading': ['picture', 'reading'],
+  'word-reading': ['text', 'reading'], 'picture-word-reading': ['picture', 'text', 'reading'],
+} as const satisfies Record<Face, (keyof Card)[]>;
+export type FaceField = typeof fields[Face][number];
+export const shows = (mode: Face, field: FaceField) => fields[mode].some((part) => part === field);
+export const pronunciation = z.enum(['hidden', 'shown', 'toggle']);
+export const hintTime = z.enum(['asked', 'missed']);
+export const choiceTime = z.enum(['start', 'heard']);
+const label = line(24).optional();
+const immersion = z.strictObject({
+  labels: z.strictObject({
+    listen: label, slow: label, next: label, check: label, speak: label, hint: label, undo: label,
+    record: label, retake: label, stop: label, cancel: label, playBack: label, deleteRecording: label,
+    previous: label, skip: label, pause: label, replay: label, clear: label, pronunciation: label, answer: label,
+    question: label, progress: label, correct: label, retry: label,
+  }).optional(),
+});
 const block = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('Picture'), card: lessonId }),
   z.strictObject({ type: z.literal('Listen'), card: lessonId }),
-  z.strictObject({ type: z.literal('Word'), card: lessonId }),
-  z.strictObject({ type: z.literal('Choose'), mode, cards: z.array(lessonId).min(2).max(6) }),
+  z.strictObject({ type: z.literal('Word'), card: lessonId, reading: pronunciation.optional() }),
+  z.strictObject({ type: z.literal('Choose'), mode: faceMode, cards: z.array(lessonId).min(2).max(6), when: choiceTime.optional() }),
   z.strictObject({ type: z.literal('Write'), guided: z.boolean() }),
   z.strictObject({ type: z.literal('Type') }),
   z.strictObject({ type: z.literal('Record') }),
-  z.strictObject({ type: z.literal('Hint'), card: lessonId, mode }),
+  z.strictObject({ type: z.literal('Hint'), card: lessonId, mode: faceMode, when: hintTime.optional() }),
+  z.strictObject({ type: z.literal('Reveal'), card: lessonId, mode: faceMode }),
 ]);
 export type Block = z.infer<typeof block>;
 export const skill = z.enum(['observe', 'listen', 'recognize', 'speak', 'write', 'type']);
@@ -78,9 +100,10 @@ const step = z.strictObject({
   id: lessonId,
   item: lessonId,
   skill,
-  prompt: line(56),
+  prompt: line(56).optional(),
+  controls: z.enum(['icons', 'labels']).optional(),
   sticker: z.enum(stickers).optional(),
-  view: z.array(block).min(1).max(5),
+  view: z.array(block).min(1).max(6),
   answer: lessonId.optional(),
   correct: line(36).optional(),
   retry: line(36).optional(),
@@ -97,6 +120,7 @@ const document = z.strictObject({
   }, 'Use a language tag such as zh-CN or es.'),
   course: line(48),
   title: line(64),
+  immersion: immersion.optional(),
   objectives: z.array(line(120)).max(12).optional(),
   reviewDays: z.array(z.int().min(1).max(365)).min(1).max(12).optional(),
   strokeFeedback: z.strictObject({ order: line(36), direction: line(36), count: line(36), shape: line(36) }).optional(),
@@ -105,6 +129,9 @@ const document = z.strictObject({
   steps: z.array(step).min(1).max(160),
 });
 export type Lesson = z.infer<typeof document>;
+
+export const readingFor = (lesson: Lesson, block: Extract<Block, { type: 'Word' }>) =>
+  block.reading ?? (lesson.immersion ? 'hidden' : 'toggle');
 
 export const lessonSchema = document.superRefine((lesson, ctx) => {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
@@ -118,9 +145,9 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
   }
   const assets = new Map(lesson.assets.map((file) => [file.id, file.mime]));
   const cards = new Map(lesson.cards.map((entry) => [entry.id, entry]));
-  const face = (id: string, mode: 'picture' | 'word') => {
+  const face = (id: string, field: FaceField) => {
     const card = cards.get(id);
-    if (mode === 'word') return card?.text?.normalize();
+    if (field !== 'picture') return card?.[field]?.normalize();
     const image = card?.picture;
     if (!image) return;
     if ('art' in image) return `${image.art}:${image.count}`;
@@ -136,6 +163,8 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
   lesson.steps.forEach((activity, i) => {
     const { item, skill, view, answer } = activity;
     const fail = (field: string, message: string) => issue(['steps', i, field], message);
+    if (!lesson.immersion && !activity.prompt) fail('prompt', 'Give a prompt or use immersion.');
+    if (!lesson.immersion && activity.controls) fail('controls', 'Use immersion for icon or native controls.');
     if (!cards.has(item)) fail('item', `Unknown item “${item}”.`);
     const seen = new Set<Block['type']>();
     const responses = { observe: null, recognize: 'Choose', listen: 'Choose', speak: 'Record', write: 'Write', type: 'Type' } as const;
@@ -143,7 +172,7 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
     const choices = view.find((part) => part.type === 'Choose');
     view.forEach((part, j) => {
       const bad = (message: string) => issue(['steps', i, 'view', j], message);
-      const needs = (id: string, field: 'text' | 'audio' | 'picture' | 'strokes') => {
+      const needs = (id: string, field: FaceField | 'audio' | 'strokes') => {
         if (!cards.get(id)?.[field]) bad(`Card “${id}” needs ${field}.`);
       };
       if (seen.has(part.type)) bad(`Use ${part.type} once.`);
@@ -153,27 +182,33 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
         case 'Listen': needs(part.card, 'audio'); break;
         case 'Picture':
           needs(part.card, 'picture');
-          if (choices?.mode === 'picture' && answer && face(part.card, 'picture') === face(answer, 'picture')) {
+          if (choices && shows(choices.mode, 'picture') && answer && face(part.card, 'picture') === face(answer, 'picture')) {
             bad('Move the answer picture to a Hint.');
           }
           break;
-        case 'Word':
+        case 'Word': {
           needs(part.card, 'text');
-          if (((skill === 'write' || skill === 'listen') && face(part.card, 'word') === face(item, 'word')) ||
-            ((choices?.mode === 'word' || skill === 'type') && answer && face(part.card, 'word') === face(answer, 'word'))) {
-            bad('Move the target word to a Hint.');
-          }
+          if (part.reading === 'shown' || part.reading === 'toggle') needs(part.card, 'reading');
+          const cue = cards.get(part.card);
+          const visible = [cue?.text];
+          if ((lesson.immersion || part.reading) && readingFor(lesson, part) !== 'hidden') visible.push(cue?.reading);
+          const targets: (string | undefined)[] = [];
+          if (skill === 'write' || skill === 'listen') targets.push(face(item, 'text'));
+          if (answer && (skill === 'type' || (choices && shows(choices.mode, 'text')))) targets.push(face(answer, 'text'));
+          if (answer && choices && shows(choices.mode, 'reading')) targets.push(face(answer, 'reading'));
+          if (visible.some((word) => word && targets.includes(word.normalize()))) bad('Move the target word to a Hint.');
           break;
-        case 'Hint':
-          needs(part.card, part.mode === 'word' ? 'text' : 'picture');
-          if (skill === 'observe' || skill === 'speak') bad('Use a Hint only on a question.');
+        }
+        case 'Hint': case 'Reveal':
+          for (const field of fields[part.mode]) needs(part.card, field);
+          if (skill === 'observe' || skill === 'speak') bad(`Use a ${part.type} only on a question.`);
           break;
         case 'Choose': {
-          const field = part.mode === 'word' ? 'text' : 'picture';
-          part.cards.forEach((id) => needs(id, field));
-          const faces = part.cards.map((id) => face(id, part.mode));
+          if (part.when === 'heard' && !view.some((one) => one.type === 'Listen')) bad('Add a Listen block before waiting for audio.');
+          for (const field of fields[part.mode]) part.cards.forEach((id) => needs(id, field));
+          const faces = part.cards.map((id) => JSON.stringify(fields[part.mode].map((field) => face(id, field))));
           if (new Set(faces).size !== faces.length) bad('Use different choices.');
-          if (field === 'picture' && new Set(part.cards.map((id) => cards.get(id)?.picture?.alt)).size !== part.cards.length) {
+          if (shows(part.mode, 'picture') && new Set(part.cards.map((id) => cards.get(id)?.picture?.alt)).size !== part.cards.length) {
             bad('Give each picture a distinct description.');
           }
           if (!answer || !part.cards.includes(answer)) fail('answer', `Choose one of: ${part.cards.join(', ')}.`);
@@ -201,10 +236,12 @@ export const problems = (error: z.ZodError) => error.issues.slice(0, 16).map(({ 
 export const openUI = (step: Step): string => {
   const calls = step.view.map((part) => {
     switch (part.type) {
-      case 'Listen': case 'Picture': case 'Word': return `${part.type}("${part.card}")`;
-      case 'Choose': return `Choose("${part.mode}", ${JSON.stringify(part.cards)})`;
+      case 'Listen': case 'Picture': return `${part.type}("${part.card}")`;
+      case 'Word': return `Word("${part.card}"${part.reading ? `, "${part.reading}"` : ''})`;
+      case 'Choose': return `Choose("${part.mode}", ${JSON.stringify(part.cards)}${part.when ? `, "${part.when}"` : ''})`;
       case 'Write': return `Write(${part.guided})`;
-      case 'Hint': return `Hint("${part.card}", "${part.mode}")`;
+      case 'Hint': return `Hint("${part.card}", "${part.mode}"${part.when ? `, "${part.when}"` : ''})`;
+      case 'Reveal': return `Reveal("${part.card}", "${part.mode}")`;
       case 'Record': case 'Type': return `${part.type}()`;
     }
   });

@@ -9,6 +9,17 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-30',
+    added: [
+      'Open Classroom to practise with just sound and pictures. Your teacher can introduce words, readings and hints as you go.',
+      'When you connect a teacher in Settings, you can require your approval before they publish. Review drafts in Classroom. If the teacher edits a draft, you’ll need to approve it again.',
+      'You can open a teacher’s link on your phone to replace their key and update their permissions.',
+      'Your teacher can plan review exercises from the reports you share.',
+    ],
+    fixed: [],
+  },
+  {
     version: '0.6.0',
     date: '2026-12-29',
     added: [

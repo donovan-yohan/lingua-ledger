@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Strokes } from '../../../shared/lesson.ts';
-import { Button, IconButton } from '../controls';
+import { Action } from './Actions';
 
 const point = (event: PointerEvent<SVGSVGElement>): [number, number] => {
   const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
@@ -58,9 +58,9 @@ export const Writing = ({ model, ink, draw, disabled }: {
     <div className="writing">
       <Grid model={model} ink={ink} draw={disabled ? undefined : draw} replay={replay} />
       <div className="line">
-        {model && <IconButton name="Replay strokes" icon="play" onClick={() => setReplay((n) => n + 1)} />}
-        <Button icon="back" disabled={!ink.length || disabled} onClick={() => draw(ink.slice(0, -1))}>Undo</Button>
-        <IconButton name="Clear" icon="trash" disabled={!ink.length || disabled} onClick={() => draw([])} />
+        {model && <Action compact action="replay" icon="play" onClick={() => setReplay((n) => n + 1)} />}
+        <Action action="undo" icon="back" disabled={!ink.length || disabled} onClick={() => draw(ink.slice(0, -1))} />
+        <Action compact action="clear" icon="trash" disabled={!ink.length || disabled} onClick={() => draw([])} />
       </div>
     </div>
   );

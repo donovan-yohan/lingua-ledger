@@ -33,7 +33,7 @@ While changing the code, run `npm run dev:server` and `npm run dev` in two termi
 
 Open **Classroom** to try the Mandarin lesson without an account. To try Italian, choose **Open file** and pick [verbi.json](examples/verbi.json). You can preview a lesson without saving an attempt.
 
-See [Classroom and teaching agents](docs/classroom.md) to back up progress, connect a teacher or write a lesson with the command line.
+Choose **Try a picture lesson** to start with sound and pictures, then add characters and readings. The sample saves no progress. See [Classroom and teaching agents](docs/classroom.md) to write a lesson, approve a draft, schedule practice or share results.
 
 ## Host your own
 

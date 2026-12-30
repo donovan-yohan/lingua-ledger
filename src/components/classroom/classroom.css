@@ -1,4 +1,5 @@
 .classroom { overflow-wrap: anywhere; }
+.classroom .sound-sample { justify-self: center; color: var(--key); }
 .classroom :is(:lang(zh), :lang(cmn)) { font-family: 'Quicksand Variable', 'Yuanti SC', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif; }
 .classroom :is(button, summary) { -webkit-tap-highlight-color: transparent; }
 .classroom summary { min-height: 44px; padding-block: 10px; color: var(--key); cursor: pointer; }
@@ -22,10 +23,10 @@
 .flash-art { display: block; width: 100%; object-fit: contain; height: 120px; }
 .flash-art .spot { width: 100%; height: 100%; }
 .lesson-blocks > .flash-art { width: min(100%, 390px); height: clamp(92px, 17vh, 160px); }
-.lesson-blocks .listen { position: relative; justify-content: center; }
-.lesson-blocks .listen .button:first-child { min-height: 52px; padding: 0 22px; font-size: 18px; border-radius: 26px; color: var(--key); }
-.lesson-blocks .listen .icon { width: 27px; height: 27px; }
-.lesson-blocks .listen .button.playing:first-child { background: var(--key); color: var(--on-key); }
+.lesson-blocks .model-audio { position: relative; justify-content: center; }
+.lesson-blocks .model-audio .button:first-child { min-height: 52px; padding: 0 22px; font-size: 18px; border-radius: 26px; color: var(--key); }
+.lesson-blocks .model-audio .icon { width: 27px; height: 27px; }
+.lesson-blocks .model-audio .button.playing:first-child { background: var(--key); color: var(--on-key); }
 .word { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 72px; line-height: 1.15; min-height: 84px; max-width: 100%; }
 .word .reading { font-size: 20px; min-width: 44px; padding: 0 12px; white-space: normal; color: var(--key); }
 .word.waiting { color: var(--edge); }
@@ -68,7 +69,63 @@
 .records details p { margin-top: 12px; }
 .classroom .dialog .writing-grid { margin: auto; max-width: 100%; }
 .print-grids { display: none; }
+/* In an immersive question the learner can still pause the clock or leave with one tap. */
+body:has(.question.immersive) .bar { display: none; }
+body:has(.question.immersive) .mini.docked > :is(.line, small),
+body:has(.question.immersive) .mini.docked .transport span { display: none; }
+body:has(.question.immersive) .mini.docked { width: max-content; padding: 6px 10px; }
+body:has(.question.immersive) .mini.docked .clock { font-size: 24px; }
+body:has(.question.immersive) .mini.docked .transport { padding: 0; }
+.with-dock:has(.immersive) { padding-bottom: 0; }
+body:has(.mini.docked) .with-dock:has(.immersive) { padding-bottom: 78px; }
+.immersive { gap: 20px; }
+.immersive .lesson-head { padding-right: 14px; }
+.immersive .lesson-head .track { height: 8px; }
+.immersive .exercise { padding-block: clamp(20px, 4dvh, 42px) 24px; }
+body:has(.question.immersive) .notices:has(.offline-note:only-child) { bottom: 14px; left: 4%; transform: none; }
+body:has(.question.immersive):has(.notices .offline-note:only-child) .page { margin-bottom: 72px; }
+body:has(.question.immersive) .notices .offline-note { justify-content: center; width: 48px; padding: 0; }
+body:has(.question.immersive) .offline-note .icon { display: block; }
+body:has(.question.immersive) .offline-note span,
+.exercise .silent { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.immersive .lesson-blocks { min-height: clamp(300px, 47dvh, 490px); gap: clamp(16px, 3dvh, 32px); }
+.immersive .model-audio .button:first-child { min-height: 68px; min-width: 68px; border-radius: 34px; }
+.immersive .model-audio .button.round:first-child { padding: 0; }
+.immersive .model-audio .button:first-child .icon { height: 34px; width: 34px; }
+.immersive[data-listen-first] .model-audio .button:first-child { background: var(--key); color: var(--on-key); }
+.immersive .model-audio .button:first-child.playing { background: var(--in); color: var(--bg); }
+.immersive .button:not(.round) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.immersive .model-audio, .immersive .writing .line { flex-wrap: wrap; justify-content: center; }
+.immersive .exercise footer .primary.round { min-width: 96px; color: var(--on-key); }
+.immersive :is(footer .primary, .feedback) .icon { width: 28px; height: 28px; }
+.immersive .feedback { min-height: 28px; }
+.immersive .choice[aria-disabled='true']:not([aria-checked='true']) { box-shadow: 0 3px var(--edge); }
+.immersive .choice[aria-disabled='true'] { opacity: 1; }
+.immersive[data-listen-first] .choice { opacity: .67; }
+.immersive .choice[aria-checked='true'] { box-shadow: 0 3px var(--key), inset 0 0 0 3px var(--key); }
+.immersive .choice[aria-checked='true'] .chosen { display: none; }
+.immersive .hint-button { color: var(--key); }
+.immersive .word, .hint, .reveal { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+.immersive .word .reading { white-space: normal; }
+.choice { grid-template-columns: minmax(0, 1fr); }
+.choice :is(b, .phonetic) { max-width: 100%; }
+.phonetic { font-size: clamp(18px, 3.5vw, 28px); color: var(--key); line-height: 1.3; }
+.choice:has(b, .phonetic) .flash-art { height: clamp(64px, 13vw, 100px); }
+.choice:has(.flash-art) b { font-size: clamp(24px, 5vw, 40px); }
+.choice:has(b) .phonetic { font-size: clamp(16px, 2.8vw, 22px); }
+.reveal { display: flex; align-items: center; gap: 12px; font-size: clamp(30px, 6vw, 48px); line-height: 1.2; }
+.reveal .flash-art { width: 120px; height: 72px; }
+.waiting-choices { display: grid; place-items: center; color: var(--edge); height: clamp(110px, 20vw, 158px); }
+.waiting-choices .icon { width: 44px; height: 44px; }
+.skill-row .flash-art { width: 70px; height: 54px; }
+.skill-row small .flash-art { width: 42px; height: 32px; display: inline-block; vertical-align: middle; }
 @media (max-width: 550px) {
+  .immersive { gap: 12px; }
+  .immersive .exercise { padding-block: 18px; }
+  .immersive .lesson-blocks { min-height: clamp(235px, 43dvh, 370px); gap: 16px; }
+  .immersive .answers { gap: 8px; }
+  .immersive .exercise footer .primary:not(.round) { min-width: 0; padding: 6px 15px; }
+  .immersive .word { gap: 8px; }
   .cover { gap: 10px; padding: 16px 18px 21px; }
   .cover .button.primary { padding-inline: 16px; }
   .cover .line { gap: 2px; }

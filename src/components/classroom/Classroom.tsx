@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { immersionExample } from '../../../examples/immersion.ts';
 import dayOne from '../../../examples/xiaoxuetang-day-1.json';
 import { begin, type Progress } from '../../../shared/learning.ts';
 import { lessonSchema, type Lesson } from '../../../shared/lesson.ts';
@@ -18,7 +19,7 @@ import './classroom.css';
 
 const example = lessonSchema.parse(dayOne);
 const exampleBook = cover(example, 'example');
-type Session = { mode: 'practice' | 'notebook' | 'preview'; volume: Volume };
+type Session = { mode: 'practice' | 'notebook' | 'preview' | 'sample'; volume: Volume };
 const preview = (lesson: Lesson): Session => ({ mode: 'preview', volume: { lesson, source: 'file', progress: begin(lesson), revision: 0 } });
 const problem = (error: unknown): string => error instanceof SyntaxError ? 'Choose a lesson or backup.' :
   error instanceof Error && !(error instanceof DOMException) ? error.message : 'Can’t save on this device.';
@@ -31,14 +32,14 @@ const LessonPage = ({ initial, owner, close, review }: { initial: Session; owner
   const [reading, setReading] = useState(false);
   const pending = useRef(false);
   const { lesson, progress } = volume;
-  const draft = initial.mode === 'preview';
+  const temporary = initial.mode === 'preview' || initial.mode === 'sample';
   const change = async (next: Progress) => {
     if (pending.current) return false;
     pending.current = true;
     setSaving(true);
     setError('');
     try {
-      setVolume(draft ? { ...volume, progress: next } : await savePage(owner, volume, next));
+      setVolume(temporary ? { ...volume, progress: next } : await savePage(owner, volume, next));
       setNotebook(false);
       return true;
     } catch (e) {
@@ -54,10 +55,11 @@ const LessonPage = ({ initial, owner, close, review }: { initial: Session; owner
     <div className="page classroom">
       {error && <p role="alert">{error}</p>}
       {step && !notebook ? (
-        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} preview={draft} step={step} saving={saving}
+        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} preview={initial.mode === 'preview'} step={step} saving={saving}
           change={change} close={close} reading={reading} toggleReading={() => setReading((value) => !value)} />
-      ) : draft ? (
-        <div className="sheet face"><Spot /><h1>Preview</h1><Button look="primary" onClick={close}>Close preview</Button></div>
+      ) : temporary ? (
+        <div className="sheet face"><Spot /><h1>{initial.mode === 'sample' ? 'End of sample' : 'Preview'}</h1>
+          <Button look="primary" onClick={close}>{initial.mode === 'sample' ? 'Back to classroom' : 'Close preview'}</Button></div>
       ) : (
         <Notebook owner={owner} volume={volume} close={close} resume={() => setNotebook(false)}
           review={(queue) => void change(begin(lesson, progress.events, queue))} />
@@ -233,8 +235,6 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
       </header>
       {window.LedgerPhone && <p className="sub">Progress stays in this app. For backups and voice recording, practise in a browser.</p>}
       {error && !incoming && <p role="alert">{error}</p>}
-      {books.map(row)}
-      {later.map((book) => <div className="spread" key={bookId(book)}><b>{book.title}</b><small>{book.startDay}</small></div>)}
       {drafts.length > 0 && <details><summary>Drafts to review</summary>
         {drafts.map((one) => (
           <div className="spread wrap" key={one.preview}>
@@ -245,9 +245,12 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
           </div>
         ))}
       </details>}
+      {books.map(row)}
+      {later.map((book) => <div className="spread" key={bookId(book)}><b>{book.title}</b><small>{book.startDay}</small></div>)}
       {past.length > 0 && <details><summary>Earlier lessons</summary>
         {past.map(({ book }) => <Button key={bookId(book)} onClick={() => open(book, 'notebook')}>{book.title} · v{book.version}</Button>)}
       </details>}
+      <Link className="button sound-sample" to="/classroom/immersion">Try a picture lesson</Link>
       {incoming && (
         <Dialog title={incoming.lesson.title} onClose={() => setIncoming(undefined)}>
           <p className="sub">{incoming.lesson.course} · v{incoming.lesson.version}</p>
@@ -268,6 +271,11 @@ const Room = ({ owner, night }: { owner: string; night: boolean }) => {
   return session ? <LessonPage owner={owner} initial={session} close={() => setSession(undefined)} /> :
     <Library owner={owner} night={night} enter={setSession} />;
 };
+const Sample = ({ owner }: { owner: string }) => {
+  const navigate = useNavigate();
+  const [session] = useState<Session>(() => ({ ...preview(lessonSchema.parse(immersionExample(example))), mode: 'sample' }));
+  return <LessonPage initial={session} owner={owner} close={() => navigate('/classroom', { replace: true })} />;
+};
 const PreviewRoute = ({ owner }: { owner: string }) => {
   const { previewId } = useParams();
   return <Draft key={previewId} owner={owner} />;
@@ -275,6 +283,7 @@ const PreviewRoute = ({ owner }: { owner: string }) => {
 export default function Classroom({ owner, night }: { owner: string; night: boolean }) {
   return (
     <Routes>
+      <Route path="immersion" element={<Sample owner={owner} />} />
       <Route path="preview/:previewId" element={<PreviewRoute owner={owner} />} />
       <Route path="*" element={<Room owner={owner} night={night} />} />
     </Routes>

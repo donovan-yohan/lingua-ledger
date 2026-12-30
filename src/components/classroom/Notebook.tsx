@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { dueSteps, report } from '../../../shared/learning.ts';
+import { dueSteps, notebookCards, report } from '../../../shared/learning.ts';
 import { api } from '../../lib/api';
 import { copyOf, download, type Volume } from '../../lib/classroom';
 import { Spot } from '../art';
@@ -24,9 +24,11 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
   const { skills, completed, total } = report(lesson, progress);
   const today = useStudyDay();
   const due = dueSteps(lesson, progress.events, today);
-  const words = lesson.cards.filter((card) => card.text);
+  const cards = notebookCards(lesson, progress.events);
+  const words = cards.filter((card) => card.text);
   const cardName = (id: string) => {
-    const card = lesson.cards.find((one) => one.id === id);
+    const card = cards.find((one) => one.id === id);
+    if (lesson.immersion && !card?.text) return card?.picture ? <Picture picture={card.picture} assets={lesson.assets} grouped /> : card?.reading ?? '•';
     return card?.text ?? card?.picture?.alt ?? id;
   };
   const reportPath = `/api/classroom/reports/${lesson.id}/${lesson.version}`;
@@ -73,7 +75,9 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
                   row.hints && `${row.hints} ${row.hints === 1 ? 'hint' : 'hints'}`, row.wrong && `${row.wrong} missed`,
                   row.skipped && `${row.skipped} skipped`,
                 ].filter(Boolean).join(' · ')}</p>
-                {Object.keys(row.errors).length > 0 && <small>Picked {Object.entries(row.errors).map(([id, times]) => `${cardName(id)} × ${times}`).join(', ')}</small>}
+                {Object.keys(row.errors).length > 0 && <small>Picked {Object.entries(row.errors).map(([id, times], index) => (
+                  <span key={id}>{index > 0 && ', '}{cardName(id)} × {times}</span>
+                ))}</small>}
               </div>
               {row.due && <small className="due">{row.due <= today ? 'Review' : row.due}</small>}
             </div>
@@ -112,7 +116,7 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
             ))}
           </div>
           {sound.error && <p role="alert">{sound.error}</p>}
-          {demo && <Dialog title={cardName(demo)} onClose={() => setDemo('')}><Grid model={words.find((card) => card.id === demo)?.strokes} /></Dialog>}
+          {demo && <Dialog title={words.find((card) => card.id === demo)!.text!} onClose={() => setDemo('')}><Grid model={words.find((card) => card.id === demo)?.strokes} /></Dialog>}
           {words.some((card) => card.strokes) && <>
             {!window.LedgerPhone && <Button className="print" look="outline" onClick={() => window.print()}>Print grids</Button>}
             <div className="print-grids">

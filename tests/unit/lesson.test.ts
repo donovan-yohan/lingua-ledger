@@ -12,6 +12,32 @@ it('keeps the same lesson readable by agents, browsers and the server', () => {
   expect(openUI({ ...question, prompt: 'root = Query("url")', retry: 'Mutation()' })).toBe(openUI(question));
 });
 
+it('validates timed cues, all visible faces and reveals at the authoring boundary', () => {
+  const lesson = lessonSchema.parse(dayOne);
+  const test = (view: unknown, skill = 'listen', extra = {}) => lessonSchema.safeParse({
+    ...lesson, immersion: {}, steps: [{ id: 'check', skill, item: 'er', answer: 'er', view }], ...extra,
+  }).success;
+  const listen = { type: 'Listen', card: 'er' };
+  const mixed = { type: 'Choose', mode: 'picture-word', cards: ['er', 'san'] };
+  const reveal = { type: 'Reveal', card: 'er', mode: 'word-reading' };
+  expect(test([listen, mixed, reveal])).toBe(true);
+  expect(test([listen, { ...mixed, mode: 'reading' }])).toBe(true);
+  expect(test([listen, { ...mixed, mode: 'picture-word-reading' }])).toBe(true);
+  expect(test([listen, { ...mixed, mode: 'picture-reading' }])).toBe(true);
+  expect(test([listen, { ...mixed, mode: 'word-reading' }])).toBe(true);
+  expect(test([listen, mixed], 'listen', { immersion: undefined })).toBe(false);
+  expect(test([{ type: 'Picture', card: 'er' }, mixed], 'recognize')).toBe(false);
+  expect(test([{ type: 'Picture', card: 'yi' }, { ...mixed, when: 'heard' }], 'recognize')).toBe(false);
+  expect(test([listen, mixed, { ...reveal, card: 'absent' }])).toBe(false);
+  expect(test([listen, { ...mixed, mode: 'reading' }], 'listen', {
+    cards: lesson.cards.map((card) => ({ ...card, reading: 'same' })),
+  })).toBe(false);
+  expect(test([listen, mixed], 'listen', { immersion: { labels: { check: 'ok', href: 'bad' } } })).toBe(false);
+  expect(test([listen, { ...mixed, mode: 'picture-word' }], 'listen', {
+    cards: lesson.cards.map((card) => card.id === 'san' ? { ...card, text: undefined } : card),
+  })).toBe(false);
+});
+
 it('pinpoints invalid references, missing media, repeats and attempts to inject untrusted components', () => {
   const errors = (change: (lesson: Lesson) => void) => {
     const candidate = lessonSchema.parse(dayOne);

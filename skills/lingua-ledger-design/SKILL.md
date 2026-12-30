@@ -19,10 +19,10 @@ Use for lesson layout, artwork, prompts, or changes to the shared controls. For 
 
 ## Procedure
 
-1. From the Lingua Ledger checkout, run `node cli/ll.ts catalog` and `node cli/ll.ts schema`. Choose a cue and one response. Put them in `view` in reading order. A `Hint` comes last. Omit empty blocks.
-2. Write the shortest natural prompt in the teaching language. Prefer a single action, such as `听一听` or `Quale immagine?`. Use `correct` and `retry` for brief feedback. Remove the preamble, mechanics, and praise paragraphs. Keep teacher notes out of the prompt.
+1. From the Lingua Ledger checkout, run `node cli/ll.ts catalog` and `node cli/ll.ts schema`. Choose a cue and one response. Put them in `view` in reading order. Place optional `Hint` and `Reveal` blocks below the response. Omit empty blocks.
+2. For picture-first practice, start with `node cli/ll.ts example immersion`. Set `immersion: {}` and omit the prompt and written feedback. Set `immersion.labels` for accessible names in the lesson language. On steps with `controls: "labels"`, the main actions show these words. For other steps, write the shortest natural prompt in the teaching language. Prefer a single action, such as `听一听` or `Quale immagine?`. Use `correct` and `retry` for brief feedback. Remove the preamble, mechanics, and praise paragraphs. Keep teacher notes out of the prompt.
 3. Use `step.sticker` only to change the default activity illustration. Use `card.picture.sticker` for an illustrated cue or option. The catalog also lists small countable objects. Give each picture a distinct `alt` describing what a sighted learner sees, never the answer key. Use real selectable text for words.
-4. Use similar weight, size, and contrast across choices. A different count should be the clue, not a different color. Keep optional readings off the answer faces. Put help behind a deliberate tap.
+4. Use similar weight, size, and contrast across choices. A different count should be the clue, not a different color. Pick each `Choose.mode` deliberately: `picture`, `picture-word`, then `word` is one path. Delay the choices with `when: "heard"` if the learner should hear the clip first. Readings can be part of the face, a `Hint` on request or after a miss, or a `Reveal` on success. Keep them off screen during unaided recall.
 5. Validate and render the document with `node cli/ll.ts validate FILE` and `node cli/ll.ts render FILE`. Check **Classroom → Open file → Preview** at narrow and desktop widths in both themes. Run the question once wrong, once with help, and once fresh. Check the order after shuffling.
 
 ## When changing the app

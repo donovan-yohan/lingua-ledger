@@ -48,6 +48,21 @@ it('provides offline, machine-readable authoring tools and prompts without crede
   const ll = cli();
   const catalog = await ll('catalog');
   expect(catalog.stickers).toContain('reading');
+  expect(catalog.faces['word-reading']).toEqual(['text', 'reading']);
+  const immersion = await ll('example', 'immersion');
+  expect(immersion.steps[0]).not.toHaveProperty('prompt');
+  const dir = mkdtempSync(join(tmpdir(), 'll-show-'));
+  try {
+    const path = join(dir, 'orchard.json');
+    writeFileSync(path, JSON.stringify(immersion));
+    const plan = await ll('render', path);
+    expect(plan[0].controls).toBe('icons');
+    expect(plan[0].blocks[1].choices[0]).not.toHaveProperty('text');
+    expect(plan[0].blocks[2]).toMatchObject({ when: 'correct', face: { text: '二' } });
+    expect(plan[1].blocks[1].when).toBe('heard');
+    expect(plan[1].blocks[1].choices[0].text).toBe('一');
+    expect(plan[4].blocks[2].when).toBe('missed');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
   expect(catalog.components.Choose).toContain('Shuffle');
   expect((await ll('schema')).properties.format.const).toBe('lingua-lesson/1');
   const example = await ll('example');

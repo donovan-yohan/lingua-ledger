@@ -4,8 +4,10 @@ import type { Activity } from '../../../shared/docket.ts';
 import { here, note, settled, strokeProblem, type Progress } from '../../../shared/learning.ts';
 import { openUI, type Lesson, type Step, type Strokes } from '../../../shared/lesson.ts';
 import { Icon, Spot } from '../art';
-import { Bar, Button, IconButton } from '../controls';
-import { deskContext as Desk, library } from './catalog';
+import { Bar, IconButton } from '../controls';
+import { Action } from './Actions';
+import { library } from './catalog';
+import { deskContext as Desk } from './useDesk';
 import { fileBlob, useSound } from '../../lib/sound';
 
 const spots: Record<Step['skill'], Activity> = {
@@ -27,8 +29,9 @@ export const Question = ({ lesson, progress, step, preview, saving, change, clos
   const history = here(progress);
   const done = history.find(settled);
   const hinted = history.some((event) => event.result === 'hint');
-  const last = history.at(-1);
+  const last = history.findLast((event) => event.result !== 'hint');
   const feedback = last?.stroke && lesson.strokeFeedback?.[last.stroke];
+  const [showReading, setShowReading] = useState(false);
   const [response, respond] = useState(done?.choice ?? '');
   const [ink, draw] = useState<Strokes>([]);
   const model = step.view.find((part) => part.type === 'Listen');
@@ -54,7 +57,8 @@ export const Question = ({ lesson, progress, step, preview, saving, change, clos
     const right = step.skill === 'write' ? !stroke : step.skill === 'type'
       ? response.trim().normalize() === lesson.cards.find((card) => card.id === step.answer)?.text?.normalize()
       : choice === step.answer;
-    const saved = await change(note(progress, step, right ? 'correct' : 'wrong', stroke ? { stroke } : choice));
+    const attempt = note(progress, step, right ? 'correct' : 'wrong', stroke ? { stroke } : choice);
+    const saved = await change(attempt);
     if (!saved || right) return;
     respond('');
     if (model) {
@@ -62,42 +66,56 @@ export const Question = ({ lesson, progress, step, preview, saving, change, clos
       sound.play(fileBlob(lesson.assets.find((file) => file.id === id)!), 1, () => setHeard(true));
     }
   };
-  const action = done || isModel ? (step.skill === 'speak' && !done ? 'I said it' : 'Next') : 'Check';
+  const action = done || isModel ? (step.skill === 'speak' && !done ? 'speak' : 'next') : 'check';
+  const immersive = !!lesson.immersion;
+  const labels = lesson.immersion?.labels;
+  const retry = feedback ?? step.retry;
   return (
-    <div className="question">
-      <header className="lesson-head line">
-        <IconButton name={preview ? 'Close preview' : 'Pause lesson'} icon="close" disabled={saving} onClick={close} />
-        {preview && <b className="live">Preview</b>}
-        <Bar to={index / progress.queue.length} label="Lesson progress" />
-        {preview ? (
-          <select aria-label="Preview step" value={step.id} onChange={(event) => void change({ ...progress, current: event.target.value })}>
-            {lesson.steps.map((one, i) => <option value={one.id} key={one.id}>{i + 1} · {one.prompt}</option>)}
-          </select>
-        ) : <small>{index + 1} / {progress.queue.length}</small>}
-      </header>
-      <div className={`sheet exercise ${step.skill}`}>
-        <h1 lang={lesson.locale} tabIndex={-1} ref={heading}><Spot activity={step.sticker ?? spots[step.skill]} />{step.prompt}</h1>
-        <Desk.Provider value={{
-          lesson, step, sound, heard, onHeard: () => setHeard(true), hinted, hint: () => void change(note(progress, step, 'hint')),
-          disabled: !heard || saving || !!done, response, respond, ink, draw, reading, toggleReading,
-        }}>
+    <Desk.Provider value={{
+      lesson, step, sound, heard, onHeard: () => setHeard(true), hinted, hint: () => void change(note(progress, step, 'hint')),
+      disabled: !heard || saving || !!done, correct: done?.result === 'correct', response, respond, ink, draw,
+      reading: immersive ? showReading : reading, toggleReading: immersive ? () => setShowReading(!showReading) : toggleReading,
+    }}>
+      <div className={`question${immersive ? ' immersive' : ''}`} data-listen-first={!heard || undefined}>
+        <header className="lesson-head line">
+          {preview ? <IconButton name="Close preview" icon="close" disabled={saving} onClick={close} /> :
+            <Action compact action="pause" icon="close" disabled={saving} onClick={close} />}
+          {preview && <b className="live">Preview</b>}
+          <Bar to={index / progress.queue.length} label={labels?.progress ?? 'Lesson progress'} />
+          {preview ? (
+            <select aria-label="Preview step" value={step.id} onChange={(event) => void change({ ...progress, current: event.target.value })}>
+              {lesson.steps.map((one, i) => <option value={one.id} key={one.id}>{i + 1}{one.prompt && ` · ${one.prompt}`}</option>)}
+            </select>
+          ) : !immersive && <small>{index + 1} / {progress.queue.length}</small>}
+        </header>
+        <div className={`sheet exercise ${step.skill}`}>
+          <h1 lang={step.prompt || labels?.question ? lesson.locale : 'en'} tabIndex={-1} ref={heading}
+            className={step.prompt || step.sticker ? '' : 'silent'} aria-label={step.prompt ? undefined : `${labels?.question ?? 'Question'} ${index + 1}`}>
+            {(!immersive || step.sticker) && <Spot activity={step.sticker ?? spots[step.skill]} />}{step.prompt}
+          </h1>
           <Renderer response={openUI(step)} library={library} isStreaming={false} publishObservability={false} />
-        </Desk.Provider>
-        <div className="feedback" role="status">
-          {sound.error || (last?.result === 'wrong' ? (
-            <span className="line retry" lang={feedback || step.retry ? lesson.locale : 'en'}><Icon name="back" />{feedback ?? step.retry ?? 'Try again'}</span>
-          ) : done?.result === 'correct' ? (
-            <span className="line right" lang={step.correct ? lesson.locale : 'en'}><Icon name="check" />{step.correct ?? 'That’s it!'}</span>
-          ) : null)}
+          <div className="feedback" role="status">
+            {sound.error || (last?.result === 'wrong' ? (
+              <span className="line retry" lang={retry || labels?.retry ? lesson.locale : 'en'} role={retry || !immersive ? undefined : 'img'}
+                aria-label={retry || !immersive ? undefined : labels?.retry ?? 'Try again'}>
+                <Icon name="retry" />{retry ?? (!immersive && 'Try again')}
+              </span>
+            ) : done?.result === 'correct' ? (
+              <span className="line right" lang={step.correct || labels?.correct ? lesson.locale : 'en'} role={step.correct || !immersive ? undefined : 'img'}
+                aria-label={step.correct || !immersive ? undefined : labels?.correct ?? 'Correct'}>
+                <Icon name="check" />{step.correct ?? (!immersive && 'That’s it!')}
+              </span>
+            ) : null)}
+          </div>
+          <footer className="spread">
+            <Action compact action="previous" icon="prev" disabled={index === 0 || saving}
+              onClick={() => change({ ...progress, current: progress.queue[index - 1] })} />
+            <Action action={action} icon={action === 'check' ? 'check' : 'next'} look="primary" onClick={answer}
+              disabled={saving || sound.capture !== 'off' || (!done && !canCheck)} />
+            <Action compact action="skip" icon="skip" disabled={saving || !!done} onClick={() => next(note(progress, step, 'skipped'))} />
+          </footer>
         </div>
-        <footer className="spread">
-          <IconButton name="Previous" icon="prev" disabled={index === 0 || saving}
-            onClick={() => change({ ...progress, current: progress.queue[index - 1] })} />
-          <Button icon={action === 'Check' ? 'check' : 'next'} look="primary" onClick={answer}
-            disabled={saving || sound.capture !== 'off' || (!done && !canCheck)}>{action}</Button>
-          <IconButton name="Skip" icon="skip" disabled={saving || !!done} onClick={() => next(note(progress, step, 'skipped'))} />
-        </footer>
       </div>
-    </div>
+    </Desk.Provider>
   );
 };
