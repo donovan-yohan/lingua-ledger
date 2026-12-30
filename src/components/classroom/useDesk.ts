@@ -14,6 +14,7 @@ interface Desk {
   disabled: boolean;
   response: string;
   respond: (value: string) => void;
+  confirm: () => void;
   ink: Strokes;
   draw: (value: Strokes) => void;
   reading: boolean;
@@ -30,7 +31,7 @@ export type Label = Exclude<keyof NonNullable<NonNullable<Lesson['immersion']>['
 const names = {
   listen: 'Listen', slow: 'Listen slowly', next: 'Next', check: 'Check', speak: 'I said it', hint: 'Hint', undo: 'Undo',
   record: 'Record', retake: 'Retake', stop: 'Stop', cancel: 'Cancel', playBack: 'Play back', deleteRecording: 'Delete recording',
-  previous: 'Previous', skip: 'Skip', pause: 'Pause lesson', replay: 'Replay strokes', clear: 'Clear', pronunciation: 'Pronunciation', answer: 'Answer',
+  previous: 'Previous', skip: 'Skip', pause: 'Pause lesson', exit: 'Exit sample', replay: 'Replay strokes', clear: 'Clear', pronunciation: 'Pronunciation', answer: 'Answer',
 } satisfies Record<Label, string>;
 export const useAction = (action: Label) => {
   const { lesson, step } = useDesk();

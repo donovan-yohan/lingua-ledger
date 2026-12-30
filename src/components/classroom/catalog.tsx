@@ -93,10 +93,15 @@ const Write = defineComponent({
 const Type = defineComponent({
   name: 'Type', description: components.Type, props: z.object({}),
   component: function Keyboard() {
-    const { response, respond, disabled, lesson } = useDesk();
+    const { response, respond, confirm, disabled, lesson } = useDesk();
     const label = useAction('answer');
     return <input className="typed" aria-label={label.name} lang={lesson.locale} value={response} maxLength={120} autoComplete="off"
-      autoCorrect="off" spellCheck={false} disabled={disabled} onChange={(e) => respond(e.target.value)} />;
+      autoCorrect="off" spellCheck={false} disabled={disabled} onChange={(e) => respond(e.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        event.preventDefault();
+        confirm();
+      }} />;
   },
 });
 const RecordVoice = defineComponent({

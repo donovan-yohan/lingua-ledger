@@ -52,7 +52,7 @@ To set the pace in your lesson:
 3. Choose **Create 90-day key**. Store the key in the agent's secret manager while it is visible. Never put it in chat, command arguments, lesson files, or Git.
 4. Give the CLI process `LL_URL` set to your site's HTTPS origin and `LL_TOKEN` from the secret manager. Run `node cli/ll.ts access` to check permissions and expiry. Existing keys keep their original permissions. Revoke a key in **Manage access** if it is lost or no longer needed.
 
-If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher all three permissions for 90 days and requires your approval for each draft. The old key stops working. If the link expires or the site restarts, ask the teacher for a fresh link.
+If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher all three permissions for 90 days and requires your approval for each draft. The old key stops working. If the link expires or the site restarts, a teacher with a working lesson key can send a fresh link. If the key expired or you revoked it, create a new one in **Settings → Teaching agents → Manage access**.
 
 ## Send a draft for review
 
@@ -78,7 +78,7 @@ Every edit changes the revision. Rescheduling or withdrawing an earlier edition 
 
 ## Prepare a revision exercise
 
-Use a report the learner has shared. `node cli/ll.ts reports verbi | node cli/ll.ts review -` lists the skills to revisit in each edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. You can also pass a saved report file instead of `-`.
+Use a report the learner has shared. `node cli/ll.ts reports verbi | node cli/ll.ts review -` ranks up to eight pairs of items and skills per edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. A spoken attempt can appear on this list even if the learner made no mistakes. You can also pass a saved report file instead of `-`.
 
 For example, to practise questions from edition 1 of `verbi`, work in a private folder with the CLI available as `ll`:
 
@@ -89,7 +89,7 @@ ll validate review.json
 ll render review.json
 ```
 
-`revise` picks up to eight skills with a miss, hint or skip and no later unaided success. It keeps the original order and only uses questions the learner reached. It stops if there’s no matching report or nothing to revisit. The new lesson starts at version 1 with its own ID. It contains no attempts or scores. Change the examples to suit the learner, then send a draft for approval. Neither local command publishes or assigns anything.
+`revise` picks up to eight item and skill pairs with a miss, hint or skip and no later unaided success. It keeps the original order and only uses questions the learner reached. It stops if there’s no matching report or nothing to revisit. The new lesson starts at version 1 with its own ID. It contains no attempts or scores. Change the examples to suit the learner, then send a draft for approval. Neither local command publishes or assigns anything.
 
 ## Recordings
 

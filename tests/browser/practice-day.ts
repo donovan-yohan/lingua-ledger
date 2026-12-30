@@ -553,7 +553,22 @@ const day = async (): Promise<void> => {
   await browser(`await p.locator('.choice').first().waitFor();`);
   await click('跳过');
   await browser(`await p.locator('.waiting-choices').waitFor();`);
-  await click('暂停');
+  await click('跳过');
+  await click('跳过');
+  await click('跳过');
+  await fill('答案', '2');
+  await press('Tab');
+  await press('Tab');
+  check('the keyboard reaches Check', await browser<boolean>(`return await p.evaluate(() => document.activeElement?.getAttribute('aria-label') === '确认');`));
+  await press('Enter');
+  await browser(`await p.locator('.hint').waitFor();`);
+  check('a typed miss returns to the empty field instead of Skip', await browser<boolean>(`return await p.evaluate(() =>
+    document.activeElement?.matches('input.typed') && document.activeElement.value === '');`));
+  await fill('答案', '二');
+  await press('Enter');
+  check('Enter checks a typed answer and focuses Next', await browser<boolean>(`return await p.evaluate(() =>
+    document.activeElement?.getAttribute('aria-label') === '下一个' && !!document.querySelector('.right'));`));
+  await click('退出试学');
   await browser(`await p.locator('.book').first().waitFor();`);
   check('trying the picture sample does not put a lesson on the shelf', !(await text()).includes('苹果'));
   const orchard = join(work, 'orchard.json');
@@ -581,6 +596,8 @@ const day = async (): Promise<void> => {
   await click('确认');
   await browser(`await p.locator('.retry').waitFor();`);
   check('a miss does not give the word away', await question() === '');
+  const choiceFocused = () => browser<boolean>(`return await p.evaluate(() => document.activeElement?.matches('.choice[role="radio"]'));`);
+  check('a miss returns focus to a picture', await choiceFocused());
   await click('两个苹果', 'radio');
   await click('确认');
   await browser(`await p.locator('.reveal').waitFor();`);
@@ -603,6 +620,7 @@ const day = async (): Promise<void> => {
   await shot('11-words');
   await click('提示');
   await says('the learner can ask for a reading', 'yī');
+  check('asking for a reading returns focus to a word', await choiceFocused());
   await click('暂停');
   check('the practice clock and entries did not change', quoted(await stored()) === quoted(ledger));
   await size(1280, 800);

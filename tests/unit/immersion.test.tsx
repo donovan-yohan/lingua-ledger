@@ -13,7 +13,7 @@ const Page = ({ lesson, saved, start = begin(lesson) }: { lesson: Lesson; saved:
   const [progress, set] = useState(start);
   const [reading, toggle] = useState(false);
   const step = lesson.steps.find((s) => s.id === progress.current)!;
-  return <Question key={step.id} step={step} lesson={lesson} progress={progress} preview={false} close={vi.fn()}
+  return <Question key={step.id} step={step} lesson={lesson} progress={progress} mode="practice" close={vi.fn()}
     saving={false} change={async (p) => { saved(p); set(p); return true; }} reading={reading} toggleReading={() => toggle(!reading)} />;
 };
 const button = (name: string) => screen.getByRole('button', { name });
@@ -86,6 +86,27 @@ it('offers a picture first, then an automatic word hint only after a miss and re
   await waitFor(() => expect(button('确认')).toBeDisabled());
   pick('两个苹果'); click('确认');
   expect(report(lesson, saved.mock.calls[2][0]).skills[0]).toMatchObject({ wrong: 2, helped: 1, hints: 1, independent: 0 });
+});
+
+it('keeps keyboard retries on the answer without submitting a character still being composed', async () => {
+  const lesson = example();
+  const saved = vi.fn();
+  render(<Page lesson={lesson} saved={saved} start={begin(lesson, [], ['recall'])} />);
+  const field = await screen.findByRole('textbox');
+  field.focus();
+  fireEvent.change(field, { target: { value: '2' } });
+  fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+  fireEvent.keyDown(field, { key: 'Enter', repeat: true });
+  expect(saved).not.toHaveBeenCalled();
+  button('确认').focus();
+  click('确认');
+  await waitFor(() => expect(field).toHaveValue(''));
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: '二' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await waitFor(() => expect(button('下一个')).toHaveFocus());
+  expect(saved).toHaveBeenCalledTimes(2);
 });
 
 it('keeps an automatic hint and its first miss together across save, restore and sharing', () => {

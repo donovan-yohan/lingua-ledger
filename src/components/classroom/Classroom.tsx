@@ -55,7 +55,8 @@ const LessonPage = ({ initial, owner, close, review }: { initial: Session; owner
     <div className="page classroom">
       {error && <p role="alert">{error}</p>}
       {step && !notebook ? (
-        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} preview={initial.mode === 'preview'} step={step} saving={saving}
+        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} step={step} saving={saving}
+          mode={initial.mode === 'notebook' ? 'practice' : initial.mode}
           change={change} close={close} reading={reading} toggleReading={() => setReading((value) => !value)} />
       ) : temporary ? (
         <div className="sheet face"><Spot /><h1>{initial.mode === 'sample' ? 'End of sample' : 'Preview'}</h1>

@@ -17,7 +17,7 @@ interface Props {
   lesson: Lesson;
   progress: Progress;
   step: Step;
-  preview: boolean;
+  mode: 'preview' | 'sample' | 'practice';
   saving: boolean;
   change: (progress: Progress) => Promise<boolean>;
   close: () => void;
@@ -25,7 +25,8 @@ interface Props {
   toggleReading: () => void;
 }
 
-export const Question = ({ lesson, progress, step, preview, saving, change, close, reading, toggleReading }: Props) => {
+export const Question = ({ lesson, progress, step, mode, saving, change, close, reading, toggleReading }: Props) => {
+  const preview = mode === 'preview';
   const history = here(progress);
   const done = history.find(settled);
   const hinted = history.some((event) => event.result === 'hint');
@@ -39,6 +40,21 @@ export const Question = ({ lesson, progress, step, preview, saving, change, clos
   const sound = useSound();
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
+  const exercise = useRef<HTMLDivElement>(null);
+  const latest = history.at(-1)?.id;
+  const focused = useRef(latest);
+  useLayoutEffect(() => {
+    if (saving || focused.current === latest) return;
+    focused.current = latest;
+    const sheet = exercise.current;
+    if (!sheet) return;
+    const primary = sheet.querySelector<HTMLElement>('footer .primary');
+    const input = sheet.querySelector<HTMLElement>('.typed');
+    const active = document.activeElement;
+    if (active !== document.body && active !== primary && active !== input) return;
+    const choice = sheet.querySelector<HTMLElement>('.choice[aria-checked="true"]') ?? sheet.querySelector<HTMLElement>('.choice');
+    (done ? primary : input ?? choice)?.focus();
+  }, [latest, done, saving]);
   const index = progress.queue.indexOf(step.id);
   const next = (updated: Progress) => change({ ...updated, current: progress.queue[index + 1] ?? null });
   const item = lesson.cards.find((card) => card.id === step.item)!;
@@ -73,13 +89,13 @@ export const Question = ({ lesson, progress, step, preview, saving, change, clos
   return (
     <Desk.Provider value={{
       lesson, step, sound, heard, onHeard: () => setHeard(true), hinted, hint: () => void change(note(progress, step, 'hint')),
-      disabled: !heard || saving || !!done, correct: done?.result === 'correct', response, respond, ink, draw,
+      disabled: !heard || saving || !!done, correct: done?.result === 'correct', response, respond, confirm: () => void answer(), ink, draw,
       reading: immersive ? showReading : reading, toggleReading: immersive ? () => setShowReading(!showReading) : toggleReading,
     }}>
       <div className={`question${immersive ? ' immersive' : ''}`} data-listen-first={!heard || undefined}>
         <header className="lesson-head line">
           {preview ? <IconButton name="Close preview" icon="close" disabled={saving} onClick={close} /> :
-            <Action compact action="pause" icon="close" disabled={saving} onClick={close} />}
+            <Action compact action={mode === 'sample' ? 'exit' : 'pause'} icon="close" disabled={saving} onClick={close} />}
           {preview && <b className="live">Preview</b>}
           <Bar to={index / progress.queue.length} label={labels?.progress ?? 'Lesson progress'} />
           {preview ? (
@@ -88,7 +104,7 @@ export const Question = ({ lesson, progress, step, preview, saving, change, clos
             </select>
           ) : !immersive && <small>{index + 1} / {progress.queue.length}</small>}
         </header>
-        <div className={`sheet exercise ${step.skill}`}>
+        <div ref={exercise} className={`sheet exercise ${step.skill}`}>
           <h1 lang={step.prompt || labels?.question ? lesson.locale : 'en'} tabIndex={-1} ref={heading}
             className={step.prompt || step.sticker ? '' : 'silent'} aria-label={step.prompt ? undefined : `${labels?.question ?? 'Question'} ${index + 1}`}>
             {(!immersive || step.sticker) && <Spot activity={step.sticker ?? spots[step.skill]} />}{step.prompt}

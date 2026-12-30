@@ -12,7 +12,7 @@ export const immersionExample = (source: Lesson): Lesson => {
     immersion: { labels: {
       listen: '听', slow: '慢慢听', next: '下一个', check: '确认', hint: '提示', speak: '说好了',
       question: '问题', progress: '进度', correct: '对了', retry: '再试试',
-      pause: '暂停', previous: '上一个', skip: '跳过', answer: '答案', pronunciation: '读音',
+      pause: '暂停', exit: '退出试学', previous: '上一个', skip: '跳过', answer: '答案', pronunciation: '读音',
     } },
     cards, assets: source.assets.filter((file) => cards.some((card) => card.audio === file.id)),
     steps: [

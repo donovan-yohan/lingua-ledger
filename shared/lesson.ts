@@ -79,7 +79,7 @@ const immersion = z.strictObject({
   labels: z.strictObject({
     listen: label, slow: label, next: label, check: label, speak: label, hint: label, undo: label,
     record: label, retake: label, stop: label, cancel: label, playBack: label, deleteRecording: label,
-    previous: label, skip: label, pause: label, replay: label, clear: label, pronunciation: label, answer: label,
+    previous: label, skip: label, pause: label, exit: label, replay: label, clear: label, pronunciation: label, answer: label,
     question: label, progress: label, correct: label, retry: label,
   }).optional(),
 });
