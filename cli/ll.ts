@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { MAX_LESSON_BYTES, art, assetSchema, components, lessonId, lessonSchema, openUI, problems, skill, stickers } from '../shared/lesson.ts';
 
 const help = {
-  local: ['catalog', 'schema', 'prompt draft|design|review', 'example', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
-  lessons: ['lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
+  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt draft|design|review', 'example', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
+  lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
   review: ['reports [ID]'],
@@ -39,7 +39,7 @@ const origin = (): string => {
   }
   return address.origin;
 };
-const request = async <T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+const request = async (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
   const site = origin();
   const token = process.env.LL_TOKEN;
   if (!token || !/^ll_[\w-]{43}$/.test(token)) return fail('Set LL_TOKEN to an active teaching key.');
@@ -49,12 +49,13 @@ const request = async <T = unknown>(path: string, method = 'GET', body?: unknown
   }).catch(() => fail('No confirmed response. Read the current revision before retrying.'));
   const value = await response.json().catch(() => fail('Expected a JSON response.'));
   if (!response.ok) fail(value.error ?? 'Request failed.', { status: response.status, issues: value.issues });
-  return value as T;
+  return value;
 };
 
 const run = async () => {
+  const plan = process.argv[2] === 'plan';
   const { positionals: [command = 'help', ...args], values } = parseArgs({
-    allowPositionals: true, options: {
+    args: process.argv.slice(plan ? 3 : 2), allowPositionals: true, options: {
       rev: { type: 'string' }, day: { type: 'string' }, position: { type: 'string' }, reviewed: { type: 'boolean' },
       source: { type: 'string' }, license: { type: 'string' }, help: { type: 'boolean' },
     },
@@ -64,6 +65,22 @@ const run = async () => {
   };
   const revision = () => number(values.rev, '--rev');
   const [first, second] = args;
+  const send = async (path: string, method = 'GET', body?: unknown) => {
+    if (plan) return { method, path, body };
+    const reply = await request(path, method, body);
+    if (command === 'draft') {
+      const receipt = parse(z.looseObject({ preview: z.uuid() }), reply);
+      return { ...receipt, preview: `${origin()}/classroom/preview/${receipt.preview}` };
+    }
+    if (path !== 'lessons') return reply;
+    const rows = parse(z.array(z.looseObject({
+      id: lessonId, revision: z.int(), preview: z.uuid().nullable(), publisher: z.object({ approvalRequired: z.boolean() }),
+    })), reply);
+    if (command === 'lessons') return rows;
+    const row = rows.find(({ id }) => id === first);
+    if (!row?.preview) return fail('No current draft.');
+    return { id: first, revision: row.revision, preview: `${origin()}/classroom/preview/${row.preview}` };
+  };
   if (values.help || command === 'help') return help;
   switch (command) {
     case 'catalog': return { format: 'lingua-lesson/1', components, skills: skill.options, stickers, art,
@@ -87,39 +104,32 @@ const run = async () => {
       const lesson = parse(lessonSchema, json(file(first)));
       if (command === 'validate') return { valid: true, id: lesson.id, version: lesson.version, steps: lesson.steps.length, assets: lesson.assets.length };
       if (command === 'render') return lesson.steps.map((step) => ({ id: step.id, openUI: openUI(step) }));
-      const receipt = await request<{ preview: string }>(`lessons/${lesson.id}`, 'PUT', { lesson, revision: revision() });
-      return { ...receipt, preview: `${origin()}/classroom/preview/${receipt.preview}` };
+      return send(`lessons/${lesson.id}`, 'PUT', { lesson, revision: revision() });
     }
-    case 'lessons': case 'goals': check(0); return request(command);
-    case 'reports': check(0, 1); return request(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
+    case 'lessons': case 'goals': case 'access': check(0); return send(command);
+    case 'preview': check(1); parse(lessonId, first); return send('lessons');
+    case 'reports': check(0, 1); return send(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
     case 'get': {
       check(1, 2);
       const suffix = second === undefined ? '' : `?version=${second === 'draft' ? second : number(second, 'VERSION')}`;
-      return request(`lessons/${parse(lessonId, first)}${suffix}`);
-    }
-    case 'preview': {
-      check(1);
-      const rows = await request<{ id: string; preview: string | null; revision: number }[]>('lessons');
-      const row = rows.find(({ id }) => id === first);
-      if (!row?.preview) return fail('No current draft.');
-      return { id: first, revision: row.revision, preview: `${origin()}/classroom/preview/${row.preview}` };
+      return send(`lessons/${parse(lessonId, first)}${suffix}`);
     }
     case 'publish': case 'assign': {
       check(1, 1, command === 'publish' ? ['rev', 'day', 'position', 'reviewed'] : ['rev', 'day', 'position']);
       if (command === 'publish' && !values.reviewed) fail('Review this draft first, then pass --reviewed.');
-      return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
+      return send(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
         revision: revision(), reviewed: values.reviewed, startDay: values.day === undefined ? null : parse(z.iso.date(), values.day),
         position: number(values.position ?? '0', '--position'),
       });
     }
     case 'withdraw': case 'discard':
       check(1, 1, ['rev']);
-      return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', { revision: revision() });
+      return send(`lessons/${parse(lessonId, first)}/${command}`, 'POST', { revision: revision() });
     case 'goal': case 'pin': case 'unpin': case 'remove-goal': {
       const count = command === 'unpin' ? 0 : 1;
       check(count, count, ['rev']);
       const change = command === 'goal' ? { put: json(file(first)) } : command === 'remove-goal' ? { remove: first } : { pin: first ?? null };
-      return request('goals', 'PUT', { revision: revision(), ...change });
+      return send('goals', 'PUT', { revision: revision(), ...change });
     }
     default: return fail('Unknown command. Run ll help.');
   }

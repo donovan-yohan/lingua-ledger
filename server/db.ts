@@ -111,6 +111,10 @@ const MIGRATIONS = [
   ) STRICT;
   `,
   `ALTER TABLE editions ADD COLUMN report_revision INTEGER NOT NULL DEFAULT 0;`,
+  `
+  ALTER TABLE teaching_keys ADD COLUMN approval_required INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE lessons ADD COLUMN approved_revision INTEGER;
+  `,
 ];
 
 export type Db = DatabaseSync;

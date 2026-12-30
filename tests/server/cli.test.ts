@@ -32,6 +32,18 @@ it('rejects an explicitly empty assignment date before making either request', a
   await expect(ll('assign', 'verbi', '--rev', '4', '--day', '')).rejects.toHaveProperty('error', 'Validation failed.');
 });
 
+it('prepares exact authenticated operations offline without sending or asking for a key', async () => {
+  const ll = cli();
+  expect(await ll('plan', 'publish', 'verbi', '--reviewed', '--rev', '2', '--position', '3')).toEqual({
+    method: 'POST', path: 'lessons/verbi/publish', body: { revision: 2, reviewed: true, startDay: null, position: 3 },
+  });
+  await expect(ll('plan', 'publish', 'verbi', '--rev', '2')).rejects.toHaveProperty('error', expect.stringContaining('--reviewed'));
+  await expect(ll('plan', 'get', '../')).rejects.toHaveProperty('error');
+  expect(await ll('plan', 'draft', 'examples/verbi.json', '--rev', '0')).toMatchObject({
+    method: 'PUT', path: 'lessons/verbi', body: { revision: 0, lesson: { id: 'verbi' } },
+  });
+});
+
 it('provides offline, machine-readable authoring tools and prompts without credentials', async () => {
   const ll = cli();
   const catalog = await ll('catalog');
@@ -64,9 +76,11 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     const browser = (path: string, method = 'GET', body?: unknown) => fetch(`${origin}/api/${path}`, { method, headers, body: JSON.stringify(body) });
     const { id, token } = await (await browser('classroom/keys', 'POST', { name: 'Tutor', goals: true, reports: true })).json();
     const ll = cli(origin, token);
+    expect(await ll('access')).toMatchObject({ goals: true, reports: true, approvalRequired: false });
     const first = await ll('draft', 'examples/verbi.json', '--rev', '0');
     expect(first).toMatchObject({ id: 'verbi', revision: 1, preview: expect.stringContaining(`${origin}/classroom/preview/`) });
     expect((await ll('preview', 'verbi')).preview).toBe(first.preview);
+    expect(JSON.stringify(await ll('lessons'))).not.toContain('renewal');
     const exported = await output(origin, token, 'get', 'verbi', 'draft');
     const lesson = lessonSchema.parse(JSON.parse(exported));
     expect(exported).toBe(JSON.stringify(lesson));
@@ -80,7 +94,7 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     await expect(ll('draft', file, '--rev', '0')).rejects.toMatchObject({ status: 409 });
     const edit = await ll('draft', file, '--rev', '1');
     expect((await browser(new URL(first.preview).pathname.slice(1))).status).toBe(404);
-    expect(await (await browser(new URL(edit.preview).pathname.slice(1))).json()).toEqual({ revision: 2, lesson });
+    expect(await (await browser(new URL(edit.preview).pathname.slice(1))).json()).toEqual({ revision: 2, approved: false, lesson });
     expect(await (await browser('classroom/lessons')).json()).toEqual([]);
     expect(await ll('publish', 'verbi', '--reviewed', '--rev', '2', '--position', '3')).toEqual({ id: 'verbi', version: 1, revision: 3 });
     expect(await (await browser('classroom/lessons/verbi/1')).json()).toEqual(lesson);

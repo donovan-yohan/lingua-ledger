@@ -12,6 +12,7 @@ import { FloatingTimer, MiniTimer } from './components/MiniTimer';
 import { PracticePage } from './components/PracticePage';
 import { ReviewPage } from './components/ReviewPage';
 import { SettingsPage } from './components/SettingsPage';
+import { TeacherRequest } from './components/TeacherRequest';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome';
 import { WhatsNewPage } from './components/WhatsNewPage';
@@ -22,6 +23,9 @@ import { usePhoneWake } from './lib/phone';
 import { PracticeProvider, usePractice } from './lib/practice';
 
 const RETURN_TO = 'ledger:return-to';
+const teacherLink = /^\/teacher\/([0-9a-f-]{36})$/;
+const draftLink = /^\/classroom\/preview\/[0-9a-f-]{36}$/;
+const returnsAfterSignIn = (path: string) => path === '/desktop' || teacherLink.test(path) || draftLink.test(path);
 const Classroom = lazy(() => import('./components/classroom/Classroom'));
 
 const isNight = (theme: Settings['theme'], hour: number): boolean =>
@@ -113,14 +117,15 @@ const App = () => {
     if (/\b(cmn|zh)\b/.test(reads)) void import('@fontsource-variable/chiron-goround-tc/index.css');
   }, [reads]);
 
-  // Google brings everyone back to the front page, so remember a desktop request.
+  // Google brings everyone back to the front page. Return only to our own approval screens.
   useEffect(() => {
     if (!ready) return;
-    if (!user && location.pathname === '/desktop') sessionStorage.setItem(RETURN_TO, location.pathname + location.search);
+    const destination = returnsAfterSignIn(location.pathname);
+    if (!user && destination) sessionStorage.setItem(RETURN_TO, location.pathname + location.search);
     if (user) {
       const target = sessionStorage.getItem(RETURN_TO);
       sessionStorage.removeItem(RETURN_TO);
-      if (target && location.pathname !== '/desktop') window.location.replace(target);
+      if (target && !destination && returnsAfterSignIn(target.split('?')[0])) window.location.replace(target);
     }
   }, [ready, user, location]);
 
@@ -144,7 +149,7 @@ const App = () => {
       <Classroom key={user?.id ?? 'guest'} owner={user?.id ?? 'guest'} night={night} />
     </Suspense>
   );
-  if (!user && /^\/classroom(\/|$)/.test(location.pathname)) return (
+  if (!user && /^\/classroom(\/|$)/.test(location.pathname) && !draftLink.test(location.pathname)) return (
     <>
       <header className="bar spread">
         <NavLink to="/" className="brand" aria-label="Lingua Ledger"><Spot /><span>Lingua Ledger</span></NavLink>
@@ -164,6 +169,8 @@ const App = () => {
   // Whoever signs in next starts at the front page, not in the last person's settings.
   if (!user && location.pathname === '/settings') return <Navigate to="/" replace />;
   if (!user) return <SignInPage night={night} session={state.session} onSignedIn={() => void reload()} />;
+  const request = teacherLink.exec(location.pathname);
+  if (request) return <TeacherRequest key={`${user.id}:${request[1]}`} user={user} night={night} id={request[1]} />;
   if (location.pathname === '/desktop') return <ConnectDesktopPage night={night} name={user.name} />;
   if (!settings) {
     return (
