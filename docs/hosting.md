@@ -62,4 +62,4 @@ npm run backup -- /data/backup-2026-12-23.db
 
 Copy the result somewhere else. The server also keeps a copy beside the database, such as `ledger.db.v1`, before an update changes how data is stored. To restore, stop the server, delete any `-wal` and `-shm` files beside the database, put the backup at `DATABASE_PATH`, and start it again.
 
-Each person can also download and restore their own data from Settings.
+Each person can download and restore practice time and settings from Settings. This file excludes teaching keys, assignments, drafts and shared reports. The server database contains those records, so protect its backups. Lesson progress stays in the browser. Use [Classroom backups](classroom.md#keep-your-progress) to move it.

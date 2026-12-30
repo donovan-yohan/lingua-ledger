@@ -54,14 +54,14 @@ const inTurn = <Result>(userId: string, work: () => Promise<Result>): Promise<Re
 
 /**
  * Send what is waiting. Resolves with what the server now has, or null if there was nothing to send or it has to
- * wait. Throws only when the server will never accept it, and forgets it.
+ * wait. Keep edits on sign-out, but forget changes the server will never accept.
  */
 export const sendUnsent = (userId: string): Promise<SavedSettings | null> => inTurn(userId, async () => {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const sent = readUnsent(userId);
     if (!sent) return null;
     try {
-      const saved = await api<SavedSettings>('/api/settings', 'PUT', { revision: sent.revision, settings: sent.settings }, PATIENCE);
+      const saved = await api<SavedSettings>('/api/settings', 'PUT', { revision: sent.revision, settings: sent.settings }, PATIENCE, userId);
       const latest = readUnsent(userId);
       if (!latest || JSON.stringify(latest) === JSON.stringify(sent)) {
         writeUnsent(userId, null);
@@ -75,8 +75,9 @@ export const sendUnsent = (userId: string): Promise<SavedSettings | null> => inT
         writeUnsent(userId, null);
         throw error;
       }
+      if (error.status === 401) throw error;
       if (error.status !== 409) return null;
-      const theirs = await api<SavedSettings>('/api/settings').catch(() => null);
+      const theirs = await api<SavedSettings>('/api/settings', 'GET', undefined, PATIENCE, userId).catch(() => null);
       const latest = readUnsent(userId);
       if (!theirs || !latest) return null;
       writeUnsent(userId, { revision: theirs.revision, base: theirs.settings, settings: mergeSettings(latest.base, latest.settings, theirs.settings) });

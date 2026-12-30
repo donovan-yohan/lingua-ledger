@@ -1,0 +1,101 @@
+.classroom { overflow-wrap: anywhere; }
+.classroom :is(:lang(zh), :lang(cmn)) { font-family: 'Quicksand Variable', 'Yuanti SC', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif; }
+.classroom :is(button, summary) { -webkit-tap-highlight-color: transparent; }
+.classroom summary { min-height: 44px; padding-block: 10px; color: var(--key); cursor: pointer; }
+.classroom [role='alert'] { color: var(--out); }
+.book { overflow: hidden; }
+.nook { display: block; width: 100%; height: clamp(152px, 26vw, 222px); }
+.cover { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; padding: 24px 26px 27px; }
+.book-name { display: grid; flex: 1; gap: 4px; min-width: min(140px, 100%); }
+.book-name h2 { font-size: clamp(26px, 5vw, 36px); line-height: 1.25; }
+.book-name .track { max-width: 240px; margin-top: 10px; height: 7px; }
+.cover > .line { margin-left: auto; }
+.question { display: grid; gap: 14px; }
+.lesson-head { gap: 14px; }
+.lesson-head small { font-weight: 700; white-space: nowrap; }
+.lesson-head .track { flex: 1; }
+.lesson-head select { width: min(38vw, 180px); }
+.exercise { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: clamp(18px, 4vw, 30px); text-align: center; }
+.exercise h1 { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 30px; letter-spacing: .025em; outline: none; }
+.exercise h1 .spot { width: 44px; height: 44px; }
+.lesson-blocks { min-height: 305px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding-top: 6px; }
+.flash-art { display: block; width: 100%; object-fit: contain; height: 120px; }
+.flash-art .spot { width: 100%; height: 100%; }
+.lesson-blocks > .flash-art { width: min(100%, 390px); height: clamp(92px, 17vh, 160px); }
+.lesson-blocks .listen { position: relative; justify-content: center; }
+.lesson-blocks .listen .button:first-child { min-height: 52px; padding: 0 22px; font-size: 18px; border-radius: 26px; color: var(--key); }
+.lesson-blocks .listen .icon { width: 27px; height: 27px; }
+.lesson-blocks .listen .button.playing:first-child { background: var(--key); color: var(--on-key); }
+.word { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 72px; line-height: 1.15; min-height: 84px; max-width: 100%; }
+.word .reading { font-size: 20px; min-width: 44px; padding: 0 12px; white-space: normal; color: var(--key); }
+.word.waiting { color: var(--edge); }
+.waiting .icon { width: 42px; height: 42px; }
+.word .phrase, .choice .phrase { font-size: 24px; }
+.answers { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(9px, 2vw, 18px); padding-block: 10px; }
+.answers.count-2, .answers.count-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choice { position: relative; align-content: center; min-width: 0; min-height: clamp(110px, 20vw, 158px); background: var(--bg); padding: 10px; font-size: clamp(40px, 7vw, 62px); line-height: 1.25; }
+.choice[aria-disabled='true'] { cursor: default; }
+.choice .flash-art { height: clamp(86px, 18vw, 130px); }
+.choice[aria-checked='true'] { background: var(--wash); box-shadow: 0 4px var(--key), inset 0 0 0 3px var(--key); }
+.chosen { position: absolute; display: grid; place-items: center; width: 28px; height: 28px; top: -8px; right: -4px; border-radius: 100%; color: var(--on-key); background: var(--key); }
+.chosen .icon { width: 19px; height: 19px; }
+.exercise .typed { max-width: 350px; font-size: 22px; text-align: center; }
+.hint-button { color: var(--soft); }
+.hint { display: flex; align-items: center; min-height: 44px; color: var(--key); gap: 10px; font-size: 26px; }
+.hint .flash-art { width: 110px; height: 44px; }
+.feedback { min-height: 26px; display: grid; justify-content: center; font-size: 18px; font-weight: 700; }
+.retry, .recording { color: var(--out); }
+.right { color: var(--in); }
+.exercise footer { border-top: 1px solid var(--edge); padding-top: 19px; }
+.exercise footer .primary { min-width: 140px; }
+.exercise footer .round { color: var(--soft); }
+.recorder { justify-content: center; }
+.writing { display: grid; gap: 4px; justify-items: center; }
+.writing-grid { display: block; width: min(280px, 55vw, 33dvh); aspect-ratio: 1; background: var(--bg); border-radius: 16px; touch-action: none; user-select: none; cursor: crosshair; }
+.stroke-model { stroke-dasharray: 1; animation: trace .55s ease-in-out calc(var(--order) * .7s) backwards; opacity: .65; }
+@keyframes trace { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; } }
+.notebook, .records { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.records { width: 100%; padding: 22px; }
+.skill-row { display: grid; grid-template-columns: minmax(6em, 25%) minmax(0, 1fr) auto; gap: 18px; border-top: 1px solid var(--edge); padding-top: 12px; }
+.skill-row .sample { font-size: 24px; }
+.due { justify-self: end; white-space: nowrap; }
+.skill-row > div { min-width: 0; }
+.word-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); gap: 16px; }
+.word-card { display: grid; justify-items: center; align-content: center; gap: 12px; padding: 18px; font-size: 32px; text-align: center; }
+.word-card .flash-art { height: 72px; }
+.word-card .line { font-size: 16px; }
+.print { justify-self: start; }
+.records details p { margin-top: 12px; }
+.classroom .dialog .writing-grid { margin: auto; max-width: 100%; }
+.print-grids { display: none; }
+@media (max-width: 550px) {
+  .cover { gap: 10px; padding: 16px 18px 21px; }
+  .cover .button.primary { padding-inline: 16px; }
+  .cover .line { gap: 2px; }
+  .book-name { min-width: 110px; }
+  .exercise { padding: 18px 13px; gap: 9px; }
+  .lesson-head { gap: 8px; }
+  .exercise h1 { font-size: 25px; }
+  .lesson-blocks { gap: 12px; min-height: 275px; }
+  .choice { padding: 5px; border-radius: 16px; }
+  .choice .phrase { font-size: 18px; }
+  .skill-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .skill-row > div { grid-column: 1 / -1; }
+  .skill-row .due { grid-area: 1 / 2; }
+  .word-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .word-card { padding: 12px; }
+  .due { font-size: 12px; }
+  .recorder .button { padding-inline: 9px; gap: 5px; }
+  .recorder .round { padding: 0; }
+  .records { padding: 16px; }
+  .notebook .tabs button { padding-inline: 12px; }
+}
+@media print {
+  body:has(.print-grids) { background: white; color: black; --edge: #bbb; --out: #777; }
+  body:has(.print-grids) :is(.bar, .mini, .notices), .notebook > :not(.print-grids) { display: none; }
+  .print-grids { display: grid; gap: 20px; }
+  .print-grids > div { break-inside: avoid; }
+  .print-grids b { width: 12%; font-size: 28px; }
+  .print-grids .writing-grid { width: 13%; background: white; border: 1px solid #888; border-radius: 0; }
+  .print-grids .stroke-model { animation: none; }
+}

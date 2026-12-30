@@ -13,13 +13,13 @@ export const learnerHeader = (id: string | null = learnerId): Record<string, str
 export const backupUrl = (): string => `/api/backup?user=${encodeURIComponent(learnerId ?? '')}`;
 
 /** A connection that is there but silent counts as none after `patience` milliseconds. */
-export const api = async <Result>(path: string, method = 'GET', body?: unknown, patience = 30_000): Promise<Result> => {
+export const api = async <Result>(path: string, method = 'GET', body?: unknown, patience = 30_000, owner = learnerId): Promise<Result> => {
   let response: Response;
   let value: unknown;
   try {
     response = await fetch(path, {
       method,
-      headers: { ...learnerHeader(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { ...learnerHeader(owner), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(patience),
     });

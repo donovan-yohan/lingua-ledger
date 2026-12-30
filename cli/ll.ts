@@ -1,0 +1,135 @@
+import { readFileSync, statSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { z } from 'zod';
+import { MAX_LESSON_BYTES, art, assetSchema, components, lessonId, lessonSchema, openUI, problems, skill, stickers } from '../shared/lesson.ts';
+
+const help = {
+  local: ['catalog', 'schema', 'prompt draft|design|review', 'example', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
+  lessons: ['lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
+    'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
+  goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
+  review: ['reports [ID]'],
+  connection: 'LL_URL and LL_TOKEN. Use --rev 0 for a new draft. Read the current revision before editing.',
+};
+
+const fail = (error: string, details: object = {}): never => {
+  throw Object.assign(new Error(error), { details });
+};
+const file = (path: string) => {
+  const info = statSync(path);
+  if (!info.isFile() || info.size > MAX_LESSON_BYTES) fail('Choose a file up to 8 MiB.');
+  return readFileSync(path);
+};
+const json = (bytes: Buffer): unknown => {
+  try { return JSON.parse(bytes.toString('utf8')); } catch { return fail('Invalid JSON.'); }
+};
+const parse = <T>(schema: z.ZodType<T>, data: unknown): T => {
+  const result = schema.safeParse(data);
+  return result.success ? result.data : fail('Validation failed.', { issues: problems(result.error) });
+};
+const number = (value: string | undefined, flag: string) => {
+  if (!value || !/^\d{1,10}$/.test(value)) return fail(`Use ${flag} with a nonnegative integer.`);
+  return Number(value);
+};
+const origin = (): string => {
+  const address = URL.parse(process.env.LL_URL ?? '');
+  if (!address || address.username || address.password || address.pathname !== '/' || address.search || address.hash ||
+     (address.protocol !== 'https:' && !(address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)))) {
+    return fail('Set LL_URL to the HTTPS site origin or a loopback test server.');
+  }
+  return address.origin;
+};
+const request = async <T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+  const site = origin();
+  const token = process.env.LL_TOKEN;
+  if (!token || !/^ll_[\w-]{43}$/.test(token)) return fail('Set LL_TOKEN to an active teaching key.');
+  const response = await fetch(`${site}/api/agent/${path}`, {
+    method, redirect: 'error', signal: AbortSignal.timeout(30_000),
+    headers: { Authorization: `Bearer ${token}`, Origin: site, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).catch(() => fail('No confirmed response. Read the current revision before retrying.'));
+  const value = await response.json().catch(() => fail('Expected a JSON response.'));
+  if (!response.ok) fail(value.error ?? 'Request failed.', { status: response.status, issues: value.issues });
+  return value as T;
+};
+
+const run = async () => {
+  const { positionals: [command = 'help', ...args], values } = parseArgs({
+    allowPositionals: true, options: {
+      rev: { type: 'string' }, day: { type: 'string' }, position: { type: 'string' }, reviewed: { type: 'boolean' },
+      source: { type: 'string' }, license: { type: 'string' }, help: { type: 'boolean' },
+    },
+  });
+  const check = (min: number, max = min, flags: string[] = []) => {
+    if (args.length < min || args.length > max || Object.keys(values).some((key) => !flags.includes(key))) fail('Check arguments with ll help.');
+  };
+  const revision = () => number(values.rev, '--rev');
+  const [first, second] = args;
+  if (values.help || command === 'help') return help;
+  switch (command) {
+    case 'catalog': return { format: 'lingua-lesson/1', components, skills: skill.options, stickers, art,
+      pictures: [{ sticker: 'reading', alt: 'An open book' }, { art: 'apple', count: 2, alt: 'Two apples' }, { asset: 'garden', alt: 'A garden' }],
+      style: 'One cue, one action. Short prompts, no explanations. See ll prompt design.' };
+    case 'prompt': {
+      check(1);
+      const task = parse(z.enum(['draft', 'design', 'review']), first);
+      const folder = task === 'design' ? 'lingua-ledger-design' : 'lingua-ledger-teacher';
+      const file = new URL(`../skills/${folder}/templates/${task}.md`, import.meta.url);
+      return { task, prompt: readFileSync(file, 'utf8').trim() };
+    }
+    case 'schema': return z.toJSONSchema(lessonSchema);
+    case 'example': return parse(lessonSchema, json(readFileSync(new URL('../examples/xiaoxuetang-day-1.json', import.meta.url))));
+    case 'asset': {
+      check(3, 3, ['source', 'license']);
+      return parse(assetSchema, { id: first, mime: args[2], data: file(second).toString('base64'), source: values.source, license: values.license });
+    }
+    case 'validate': case 'render': case 'draft': {
+      check(1, 1, command === 'draft' ? ['rev'] : []);
+      const lesson = parse(lessonSchema, json(file(first)));
+      if (command === 'validate') return { valid: true, id: lesson.id, version: lesson.version, steps: lesson.steps.length, assets: lesson.assets.length };
+      if (command === 'render') return lesson.steps.map((step) => ({ id: step.id, openUI: openUI(step) }));
+      const receipt = await request<{ preview: string }>(`lessons/${lesson.id}`, 'PUT', { lesson, revision: revision() });
+      return { ...receipt, preview: `${origin()}/classroom/preview/${receipt.preview}` };
+    }
+    case 'lessons': case 'goals': check(0); return request(command);
+    case 'reports': check(0, 1); return request(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
+    case 'get': {
+      check(1, 2);
+      const suffix = second === undefined ? '' : `?version=${second === 'draft' ? second : number(second, 'VERSION')}`;
+      return request(`lessons/${parse(lessonId, first)}${suffix}`);
+    }
+    case 'preview': {
+      check(1);
+      const rows = await request<{ id: string; preview: string | null; revision: number }[]>('lessons');
+      const row = rows.find(({ id }) => id === first);
+      if (!row?.preview) return fail('No current draft.');
+      return { id: first, revision: row.revision, preview: `${origin()}/classroom/preview/${row.preview}` };
+    }
+    case 'publish': case 'assign': {
+      check(1, 1, command === 'publish' ? ['rev', 'day', 'position', 'reviewed'] : ['rev', 'day', 'position']);
+      if (command === 'publish' && !values.reviewed) fail('Review this draft first, then pass --reviewed.');
+      return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', {
+        revision: revision(), reviewed: values.reviewed, startDay: values.day ? parse(z.iso.date(), values.day) : null,
+        position: number(values.position ?? '0', '--position'),
+      });
+    }
+    case 'withdraw': case 'discard':
+      check(1, 1, ['rev']);
+      return request(`lessons/${parse(lessonId, first)}/${command}`, 'POST', { revision: revision() });
+    case 'goal': case 'pin': case 'unpin': case 'remove-goal': {
+      const count = command === 'unpin' ? 0 : 1;
+      check(count, count, ['rev']);
+      const change = command === 'goal' ? { put: json(file(first)) } : command === 'remove-goal' ? { remove: first } : { pin: first ?? null };
+      return request('goals', 'PUT', { revision: revision(), ...change });
+    }
+    default: return fail('Unknown command. Run ll help.');
+  }
+};
+
+try {
+  console.log(JSON.stringify(await run(), null, 2));
+} catch (error) {
+  const problem = error instanceof Error && 'details' in error && typeof error.details === 'object'
+    ? { error: error.message, ...error.details } : { error: 'Check the arguments and file path. Run ll help.' };
+  console.error(JSON.stringify(problem));
+  process.exitCode = 1;
+}

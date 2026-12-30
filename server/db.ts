@@ -66,6 +66,51 @@ const MIGRATIONS = [
   UPDATE entries SET chosen_at = json_remove(json_set(chosen_at, '$.tags', json_extract(chosen_at, '$.focuses')), '$.focuses')
     WHERE json_type(chosen_at, '$.focuses') IS NOT NULL;
   `,
+  `
+  CREATE TABLE IF NOT EXISTS teaching_keys (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires INTEGER NOT NULL,
+    goals INTEGER NOT NULL,
+    reports INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS lessons (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    draft TEXT CHECK (draft IS NULL OR json_valid(draft)),
+    preview_id TEXT,
+    published INTEGER,
+    visible INTEGER NOT NULL DEFAULT 0,
+    start_day TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, id)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS editions (
+    user_id TEXT NOT NULL,
+    lesson_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    content TEXT NOT NULL CHECK (json_valid(content)),
+    PRIMARY KEY (user_id, lesson_id, version),
+    FOREIGN KEY (user_id, lesson_id) REFERENCES lessons(user_id, id) ON DELETE CASCADE
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS shared_reports (
+    user_id TEXT NOT NULL,
+    lesson_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    shared_at INTEGER NOT NULL,
+    value TEXT NOT NULL CHECK (json_valid(value)),
+    PRIMARY KEY (user_id, lesson_id, version),
+    FOREIGN KEY (user_id, lesson_id, version) REFERENCES editions(user_id, lesson_id, version) ON DELETE CASCADE
+  ) STRICT;
+  `,
+  `ALTER TABLE editions ADD COLUMN report_revision INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export type Db = DatabaseSync;

@@ -3,6 +3,16 @@ import type { Activity } from '../../shared/docket.ts';
 
 /** Solid shapes, no outlines, to match the illustrations. */
 const ICONS = {
+  reading: <path fillRule="evenodd" d="M6 3h12q4 0 4 4v8q0 4-4 4h-6l-5 3q-1 0-1-1v-2q-4 0-4-4V7q0-4 4-4M5 11a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0m5.4 0a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0m5.4 0a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0" />,
+  school: <path fillRule="evenodd" d="M10 2.7q2-1.5 4 0l8 6.1q2.2 2-1 3v6.7Q21 21 18.5 21H14v-5a2 2 0 0 0-4 0v5H5.5Q3 21 3 18.5v-6.7q-3.2-1-1-3zM12 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5" />,
+  sound: <><path d="M2 9q0-1 2-1h2l5-4q2-1.6 2 1v14q0 2.6-2 1l-5-4H4q-2 0-2-1z" /><path d="M15 9q-1-2 1.5-2Q21 12 16.5 17q-2.5 0-1.5-2 2-3 0-6M18.5 5q-1.1-2.5 1.6-2 7 9 0 18-2.7.5-1.6-2 5-7 0-14" /></>,
+  turtle: <><path d="M2 14C3 4 15 3 17 14zM1 15h15q1 0 1-2v-1a3.4 3.4 0 1 1 3.4 3.4q-2 0-2 1.6H15l1 2q-1 2-3 1l-2-3H7l-2 3q-3 1-3-1l1-2H2q-3-1-1-2" /></>,
+  mic: <path d="M8 5a4 4 0 1 1 8 0v6a4 4 0 1 1-8 0zM4 11a1.4 1.4 0 0 1 2.8 0 5.2 5.2 0 0 0 10.4 0 1.4 1.4 0 0 1 2.8 0q0 6-6.5 8v2a1.5 1.5 0 0 1-3 0v-2Q4 17 4 11" />,
+  stop: <rect x="4" y="4" width="16" height="16" rx="4" />,
+  bulb: <path d="M4 9a8 8 0 1 1 16 0q0 3-3 6l-1 2H8l-1-2q-3-3-3-6m4 10h8q0 4-4 4t-4-4" />,
+  folder: <path d="M2 7q0-3 3-3h4l3 3h7q3 0 3 3v1H7q-2 0-3 2l-2 5zm2 13 2.6-7H23l-2.4 6q-.4 1-2 1z" />,
+  dots: <><circle cx="5" cy="12" r="2.4" /><circle cx="12" cy="12" r="2.4" /><circle cx="19" cy="12" r="2.4" /></>,
+  skip: <><path d="M4 5q0-3 3-1l9 6q2 2 0 4l-9 6q-3 2-3-1z" /><rect x="18" y="4" width="3" height="16" rx="1.5" /></>,
   pause: <><rect x="5" y="4" width="5" height="16" rx="2.5" /><rect x="14" y="4" width="5" height="16" rx="2.5" /></>,
   play: <path d="M7 5.2c0-1.9 2-3 3.6-2l9 5.9c1.5 1 1.5 3.1 0 4.1l-9 5.9c-1.6 1-3.6-.1-3.6-2z" transform="translate(-1 1)" />,
   plus: <><rect x="10" y="4" width="4" height="16" rx="2" /><rect x="4" y="10" width="16" height="4" rx="2" /></>,

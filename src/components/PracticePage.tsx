@@ -6,7 +6,7 @@ import { BELT, duration, entryName, longDay, timeOfDay, VERBS } from '../lib/for
 import { entryTravels, travels, useSmoothState } from '../lib/motion';
 import { usePractice } from '../lib/practice';
 import { Scene, Spot } from './art';
-import { Button, Clock, EntryLabel, IconButton, Transport } from './controls';
+import { Button, Clock, EntryLabel, IconButton, Tile, Transport } from './controls';
 import { EntryDialog } from './EntryDialog';
 import { PinnedGoal } from './goals';
 
@@ -32,10 +32,10 @@ const Belt = () => {
       )}
       <div className="tools">
         {BELT.map((activity) => (
-          <button key={activity} type="button" className="tool" aria-label={`${VERBS[activity]}, ${language.name}`} onClick={() => start(activity, language.id)}>
+          <Tile key={activity} aria-label={`${VERBS[activity]}, ${language.name}`} onClick={() => start(activity, language.id)}>
             <Spot activity={activity} />
             {VERBS[activity]}
-          </button>
+          </Tile>
         ))}
       </div>
     </section>

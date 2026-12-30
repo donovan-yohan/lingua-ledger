@@ -8,10 +8,11 @@ import {
   type GoogleConfig, type OAuthAttempt, type User,
 } from './auth.ts';
 import {
-  BackupError, exportBackup, previewBackup, readBackup, readSettings, restoreBackup, settingsSchema,
+  BackupError, exportBackup, previewBackup, readBackup, readSettings, restoreBackup, settingsSchema, writeSettings,
 } from './backup.ts';
 import type { Settings } from '../shared/settings.ts';
 import { aboutLink } from './about.ts';
+import { classroomRoutes, teacherRoutes, type LearnerEnv } from './classroom.ts';
 import type { Db } from './db.ts';
 import { applyOps, docketVersion, readDocket } from './docket.ts';
 import { listInstallers, readDownload } from './downloads.ts';
@@ -55,12 +56,14 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
     return user && mayEnter(user) ? user : null;
   };
 
-  const app = new Hono<{ Variables: { user: User } }>();
+  const app = new Hono<LearnerEnv>();
   app.use(
     secureHeaders({
       strictTransportSecurity: secure ? 'max-age=31536000' : false,
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
+        imgSrc: ["'self'", 'blob:'],
+        mediaSrc: ["'self'", 'blob:'],
         styleSrc: ["'self'", "'unsafe-inline'"],
         objectSrc: ["'none'"],
         baseUri: ["'none'"],
@@ -103,6 +106,9 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
   });
   app.delete('/api/session', (c) => {
     const token = getCookie(c, sessionCookie);
+    const expected = c.req.header('X-Ledger-User');
+    const user = visitor(token);
+    if (expected && user && user.id !== expected) return c.json({ error: 'The account changed. Reload the page.' }, 401);
     if (token) signOut(db, token);
     deleteCookie(c, sessionCookie, cookie);
     return c.body(null, 204);
@@ -150,15 +156,21 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
     }
   });
 
+  app.route('/api/agent', teacherRoutes(db, mayEnter));
+
   // Everything registered below requires a signed-in learner.
   app.use('/api/*', async (c, next) => {
-    const user = visitor(getCookie(c, sessionCookie));
+    const token = getCookie(c, sessionCookie);
+    const user = visitor(token);
     // A tab left open says who it belongs to, so it cannot act for whoever signed in after.
     const expected = c.req.header('X-Ledger-User') ?? c.req.query('user') ?? user?.id;
-    if (!user || user.id !== expected) return c.json({ error: 'Please sign in again.' }, 401);
+    if (!user || user.id !== expected || c.req.header('Authorization')) return c.json({ error: 'Please sign in again.' }, 401);
     c.set('user', user);
+    c.set('stillSignedIn', () => visitor(token)?.id === user.id);
     return next();
   });
+
+  app.route('/api/classroom', classroomRoutes(db));
 
   app.get('/api/docket', (c) => {
     const { id } = c.get('user');
@@ -195,15 +207,7 @@ export const createApp = ({ db, origin, google, allowedEmails, devLogin = false,
       ? body.data.settings
       // A page opened before goals existed does not know it is leaving them out.
       : { ...body.data.settings, ...goalsOf(readSettings(db, id).settings) };
-    // The revision check is part of the write, so a stale tab cannot erase a newer save.
-    const saved = db
-      .prepare(
-        `INSERT INTO settings (user_id, revision, value) SELECT ?, 1, ?
-         WHERE ? = 0 OR EXISTS (SELECT 1 FROM settings WHERE user_id = ?)
-         ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, value = excluded.value
-         WHERE settings.revision = ? RETURNING revision`,
-      )
-      .get(id, JSON.stringify(settings), revision, id, revision) as { revision: number } | undefined;
+    const saved = writeSettings(db, id, revision, settings);
     return saved ? c.json({ ...saved, settings }) : c.json({ error: 'This changed somewhere else first.' }, 409);
   });
 

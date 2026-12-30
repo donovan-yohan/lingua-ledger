@@ -53,6 +53,68 @@ const signIn = async (...languages: string[]) => {
 };
 const split = (label: string) => screen.getAllByText(new RegExp(`^${label}`))[0].textContent;
 
+it('closes private controls on sign-out elsewhere, even if a settings response is still on the way', async () => {
+  await signIn();
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  await press('Manage access');
+  expect(await screen.findByRole('button', { name: 'Create 90-day key' })).toBeVisible();
+  const send = fetch;
+  const reading = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    const response = await send(path, init);
+    if (path === '/api/settings') {
+      reading.resolve();
+      await finish.promise;
+    }
+    return response;
+  });
+  window.dispatchEvent(new Event('online'));
+  await reading.promise;
+  await send('/api/session', { method: 'DELETE' });
+  network = 'down';
+  localStorage.removeItem('ledger:account');
+  await act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'ledger:account' })); });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => { finish.resolve(); await vi.advanceTimersByTimeAsync(100); });
+  expect(screen.queryByText(/Mika/)).toBeNull();
+  expect(localStorage.getItem('ledger:account')).toBeNull();
+});
+
+it('retires a private panel on account replacement and sends new requests only for the next learner', async () => {
+  await signIn();
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  await press('Shared reports');
+  expect(await screen.findByText('No reports shared.')).toBeVisible();
+  await fetch('/api/session/dev', { method: 'POST', body: JSON.stringify({ name: 'Bo' }) });
+  const session = await (await fetch('/api/session')).json();
+  const headers = { 'X-Ledger-User': session.user.id };
+  const saved = await (await fetch('/api/settings', { headers })).json();
+  localStorage.setItem('ledger:account', JSON.stringify({ session, ...saved }));
+  await act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'ledger:account' })); });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(await screen.findByRole('button', { name: 'Italian' }));
+  await press('Start');
+  expect(await screen.findByText(/bo@localhost/)).toBeVisible();
+  expect(screen.queryByText(/Mika/)).toBeNull();
+  await press('Manage access');
+  expect(await screen.findByRole('button', { name: 'Create 90-day key' })).toBeVisible();
+});
+
+it('does not reopen an offline account after the server confirms sign-out', async () => {
+  await signIn();
+  await user.click(screen.getByRole('link', { name: 'Settings' }));
+  const send = fetch;
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    const response = await send(path, init);
+    if (path === '/api/session' && init.method === 'DELETE') network = 'down';
+    return response;
+  });
+  await press('Sign out');
+  expect(await screen.findByPlaceholderText('Any name')).toBeVisible();
+  expect(localStorage.getItem('ledger:account')).toBeNull();
+});
+
 it('turns an interrupted day into one correct save', async () => {
   const view = await signIn();
   await press('Listen, Japanese');

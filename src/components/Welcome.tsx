@@ -4,7 +4,7 @@ import type { Language, Settings } from '../../shared/settings.ts';
 import type { Session } from '../lib/account';
 import { api } from '../lib/api';
 import { smoothly, useSmoothState } from '../lib/motion';
-import { Scene, Spot } from './art';
+import { Icon, Scene, Spot } from './art';
 import { Button } from './controls';
 import { LanguagePicker } from './LanguagePicker';
 import { Restore } from './Restore';
@@ -82,6 +82,7 @@ export const SignInPage = ({ night, session, onSignedIn }: { night: boolean; ses
         </form>
       )}
       {!google && !dev && <p role="alert">{PROBLEMS.unavailable}</p>}
+      <Link className="button soft" to="/classroom"><Icon name="school" />Classroom</Link>
       {!window.ledgerDesktop && <Link className="button" to="/download">Get the app</Link>}
     </Front>
   );

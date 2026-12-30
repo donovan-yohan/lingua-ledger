@@ -337,7 +337,10 @@ const day = async (): Promise<void> => {
   await click('Save day');
   await says('one press saves everything and shows it', 'Input 1 h 47 min');
   await says('with the output beside it', 'Output 50 min');
-  check('nothing is left waiting', (await stored()).every((entry) => entry.status === 'filed'));
+  const filed = await stored();
+  check('nothing is left waiting', filed.every((entry) => entry.status === 'filed'));
+  const tagged = filed.find((entry) => entry.title === LONG);
+  if (!tagged) throw new Error('Missing tagged listening entry.');
   await shot('09-look-back');
   await fits('Look back');
   for (const view of ['Week', 'Month']) {
@@ -363,7 +366,11 @@ const day = async (): Promise<void> => {
   const chip = (name: string) => browser(`await p.locator('.filters .chip').filter({ hasText: ${quoted(name)} }).first().click();`);
   /** Hold the fold halfway, where a jump or a leftover would show. */
   const midway = `await p.evaluate(() => { for (const move of document.getAnimations()) { move.pause(); move.currentTime = 110; } });`;
-  const blocks = () => browser<string[]>(`await new Promise((done) => setTimeout(done, 500)); return await p.evaluate(() => [...document.querySelectorAll('.calendar .slip, .month .slip')].filter((one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((one) => one.querySelector('.name').textContent));`);
+  const blocks = () => browser<string[]>(`${landed}
+    await p.waitForFunction(() => !document.getAnimations().some(({ effect }) => effect.target?.matches('.untimed, .slip')));
+    return await p.evaluate(() => [...document.querySelectorAll('.calendar .slip, .month .slip')]
+      .filter((one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      .map((one) => one.querySelector('.name').textContent));`);
   for (const view of ['Day', 'Week', 'Month']) {
     await click(view);
     const whole = await blocks();
@@ -466,9 +473,13 @@ const day = async (): Promise<void> => {
     await fits(`${name} on a phone`);
     await shot(`11-phone-${name.toLowerCase().replaceAll(' ', '-')}`);
   }
-  await go('/look-back');
-  await browser(`await p.locator('.filters .chip').filter({ hasText: 'Genki' }).first().click();`);
+  // The next morning can be in a different week. Open the week with the renamed tag.
+  await go(`/look-back/${tagged.day}?view=week`);
+  await chip('Genki');
   await browser(`await p.getByRole('button', { name: 'Show all', exact: true }).waitFor();`);
+  await says('the renamed tag finds the saved entry', 'Input 35 min');
+  const filtered = await blocks();
+  check('only the entry tagged Genki stays on the phone', filtered.length > 0 && filtered.every((name) => name === LONG), filtered);
   await shot('11-phone-filtered');
   await fits('Filtered on a phone');
   await go('/look-back?view=day');
@@ -482,12 +493,56 @@ const day = async (): Promise<void> => {
   await fits('Add time on a phone');
   await shot('11-phone-add-time');
   await click('Close');
+
+  part('Practice and preview in Classroom');
+  const ledger = await stored();
+  await click('Classroom', 'link');
+  await browser(`await p.locator('.book').first().waitFor();`);
+  await fits('Classroom on a phone');
+  await shot('11-classroom');
+  await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(join(process.cwd(), 'examples/verbi.json'))}]);`);
+  await click('Preview');
+  await pick('Preview step', 'from-memory');
+  await fill('Answer', 'scrivere');
+  await click('Check');
+  await says('preview checks the typed answer', 'Esatto!');
+  await click('Close preview');
+  await browser(`await p.locator('.book').first().waitFor();`);
+  await click('Start');
+  await says('practice starts at the first question', '1 / 24');
+  check('the character waits for the recording', await browser<boolean>(`return await p.evaluate(() =>
+    document.querySelector('.lesson-blocks .word')?.textContent === '' && !!document.querySelector('.exercise footer .primary:disabled'));`));
+  await click('Listen');
+  await browser(`await p.waitForFunction(() => document.querySelector('.exercise footer .primary:enabled') !== null);`);
+  check('the recording reveals the character', await browser<boolean>(`return await p.evaluate(() =>
+    document.querySelector('.lesson-blocks .word b')?.innerText === '一');`));
+  await click('Next');
+  await says('the learner moves on', '2 / 24');
+  await browser('await p.reload();');
+  await click('Continue');
+  await says('a reload keeps the question', '2 / 24');
+  await fits('Listening on a phone');
+  await shot('11-classroom-listening');
+  await click('Skip');
+  await says('skipping moves forward', '3 / 24');
+  await click('Previous');
+  await says('Previous reopens the skipped question', '2 / 24');
+  await click('Listen');
+  await browser(`await p.waitForFunction(() => document.querySelector('.exercise footer .primary:enabled') !== null);`);
+  await click('Next');
+  await says('the skipped question can be completed', '3 / 24');
+  await click('Previous');
+  await click('Previous');
+  await says('earlier answers stay available without a second attempt', '1 / 24');
+  await click('Pause lesson');
+  check('the preview left no lesson behind', !(await text()).includes('Leggere e scrivere'));
+  check('the practice clock and entries did not change', quoted(await stored()) === quoted(ledger));
   await size(1280, 800);
 
   part("What's new");
   await go('/settings');
   await click('See what changed', 'link');
-  await says('it says what changed', 'December 25, 2026');
+  await says('it says what changed', 'Open Classroom');
   await fits("What's new");
   await shot('12-whats-new');
   await size(390, 844);
@@ -526,6 +581,9 @@ const day = async (): Promise<void> => {
   check('then it lands on practice', (await path()) === '/', await path());
   const after = await stored();
   check('every entry and second came across', after.length === before.length && sum(after) === sum(before), [before.length, sum(before), after.length, sum(after)]);
+  await click('Classroom', 'link');
+  await click('Start');
+  await says('a ledger backup does not transfer classroom progress', '1 / 24');
 
   part('Leaving');
   await go('/settings');
@@ -552,10 +610,11 @@ try {
 } finally {
   // Leave nothing of this in the person's browser. Never use Ardia's `cookies clear` here: it empties the whole browser, not this site.
   await browser(`await p.evaluate(async () => { await fetch('/api/session', { method: 'DELETE' }); for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister(); for (const name of await caches.keys()) await caches.delete(name); localStorage.clear(); sessionStorage.clear(); });`).catch(() => undefined);
+  await go('/healthz').then(() => browser(`await p.evaluate(() => { indexedDB.deleteDatabase('ledger-classroom'); });`)).catch(() => undefined);
   await browser('await closeTabs();').catch(() => undefined);
   await run('ardia', ['browse', '--session', session, 'close']).catch(() => undefined);
   rmSync(work, { recursive: true, force: true });
 }
-console.log(`\n${checks - problems.length} of ${checks} checks passed. Screenshots are in ${evidence}.`);
+console.log(`\n${failed ? 'Run stopped early. ' : ''}${checks - problems.length} of ${checks} checks passed. Screenshots are in ${evidence}.`);
 if (problems.length > 0) console.log(`Failed:\n- ${problems.join('\n- ')}`);
 process.exit(failed || problems.length > 0 ? 1 : 0);

@@ -111,9 +111,9 @@ label.check { display: flex; align-items: center; gap: 12px; min-height: 44px; c
 .goal.pinned:hover { background: var(--wash); }
 .goal.pinned:hover .track { background: var(--sheet); }
 .track { display: block; height: 10px; overflow: hidden; border-radius: 5px; background: var(--wash); }
-.fill { display: block; height: 100%; border-radius: 5px; background: var(--key); transform: translateX(calc((var(--to) - 1) * 100%)); transition: transform 0.4s; }
+.fill { display: block; height: 100%; border-radius: 5px; background: var(--key); transition: width 0.4s; }
 .fill.grows { animation: grow 1.1s 0.45s cubic-bezier(0.3, 0.8, 0.3, 1) backwards; }
-@keyframes grow { from { transform: translateX(calc((var(--from) - 1) * 100%)); } }
+@keyframes grow { from { width: calc(var(--from) * 100%); } }
 .gain, .button.live { color: var(--key); }
 .belt { display: grid; gap: 10px; }
 .tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
@@ -349,11 +349,20 @@ body:has(.notices p) .page { margin-bottom: 88px; }
   .button:active, .tool:active, .tool:hover .spot { transform: none; }
 }
 
+@media (max-width: 810px) {
+  .brand span { display: none; }
+  .bar nav { margin: auto; }
+  .bar nav .button { padding: 0 10px; }
+}
+@media (max-width: 550px) {
+  .bar nav .button { flex-direction: column; font-size: 12px; padding: 5px 8px; gap: 2px; border-radius: 15px; }
+}
+@media (max-width: 365px) {
+  .bar nav span { display: none; }
+}
 @media (max-width: 640px) {
   h1 { font-size: 30px; }
   .bar { padding: 8px 0; }
-  .brand span, .bar nav .icon { display: none; }
-  .bar nav { margin: auto; }
   .page { gap: 14px; margin: 14px auto 32px; }
   .page.sheet { padding: 4px 0; border: 0; box-shadow: none; background: none; }
   .scene { height: 128px; }

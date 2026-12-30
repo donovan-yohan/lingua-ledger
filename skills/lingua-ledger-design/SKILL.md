@@ -1,0 +1,40 @@
+---
+name: lingua-ledger-design
+description: "Use when designing Lingua Ledger exercises or UI."
+version: 0.1.0
+author: "Donovan Yohan, Hermes Agent"
+license: MIT
+platforms: [linux, macos, windows]
+metadata:
+  hermes:
+    tags: [lingua-ledger, openui, design, classroom]
+    related_skills: [lingua-ledger-teacher]
+---
+
+# Lingua Ledger design
+
+## When to use
+
+Use for lesson layout, artwork, prompts, or changes to the shared controls. For a design pass, start with [the design prompt](templates/design.md).
+
+## Procedure
+
+1. From the Lingua Ledger checkout, run `node cli/ll.ts catalog` and `node cli/ll.ts schema`. Choose a cue and one response. Put them in `view` in reading order. A `Hint` comes last. Omit empty blocks.
+2. Write the shortest natural prompt in the teaching language. Prefer a single action, such as `听一听` or `Quale immagine?`. Use `correct` and `retry` for brief feedback. Remove the preamble, mechanics, and praise paragraphs. Keep teacher notes out of the prompt.
+3. Use `step.sticker` only to change the default activity illustration. Use `card.picture.sticker` for an illustrated cue or option. The catalog also lists small countable objects. Give each picture a distinct `alt` describing what a sighted learner sees, never the answer key. Use real selectable text for words.
+4. Use similar weight, size, and contrast across choices. A different count should be the clue, not a different color. Keep optional readings off the answer faces. Put help behind a deliberate tap.
+5. Validate and render the document with `node cli/ll.ts validate FILE` and `node cli/ll.ts render FILE`. Check **Classroom → Open file → Preview** at narrow and desktop widths in both themes. Run the question once wrong, once with help, and once fresh. Check the order after shuffling.
+
+## When changing the app
+
+- Use the warm lakeside colors from `src/styles.css`. Paper, cocoa, and one primary action. Use the rounded sans and the right `lang`. Draw original solid shapes with one shadow and one highlight, no outlines. Match `src/components/art.tsx` and `src/components/classroom/illustrations.tsx`.
+- Reuse `Button`, `IconButton`, `Tile`, `Bar`, and `Dialog` from `src/components/controls.tsx`. Use the UI SDK primitives for behavior. Keep icon-only targets named and at least 44 px. Check keyboard focus, reduced motion, and long text.
+- Add new agent-facing blocks in `shared/lesson.ts` and `src/components/classroom/catalog.tsx` together. Use a **new Zod props object for each OpenUI component**, even when two have identical fields. The parser uses schema identity. Cover the compiled block in `tests/unit/catalog.test.tsx` and drive it with Ardia in `./scripts/practice-day`.
+
+## Pitfalls
+
+Do not send JSX, HTML, CSS, arbitrary OpenUI, tool calls, network URLs, or a new theme in a lesson. A heading sticker must not give away a choice. Do not hide necessary information in English explanations or in color alone.
+
+## Verification
+
+The first screen shows the cue and the action without a tutorial. No clipping, unexplained icons, baked-in words, or leaked answers. The same lesson renders in preview and practice. Report missing media and any untested viewport instead of claiming a visual check.
