@@ -57,14 +57,14 @@ const lesson = lessonSchema.parse(JSON.parse(readFileSync('examples/xiaoxuetang-
 const path = `agent/lessons/${lesson.id}`;
 const publish = { revision: 1, reviewed: true, startDay: null, position: 2 };
 
-it('only lets the owner move an active connection, once, to a full teacher with draft approval', async () => {
+it('only lets the owner move an active connection, once, to a teacher who can publish directly', async () => {
   const a = await learner('Alice');
   const b = await learner('Ben');
   await a.agent(path, 'PUT', { revision: 0, lesson });
   const modern = (await a.agent('agent/access?renew=1')).body.renewal;
   const publisher = (await a.agent('agent/lessons')).body[0].publisher;
-  expect(publisher).toEqual({ renewal: expect.any(String), approvalRequired: false });
-  const request = { replace: a.key.id };
+  expect(publisher).toEqual({ renewal: expect.any(String), approvalRequired: false, directPublishing: true });
+  const request = { replace: a.key.id, directPublishing: true };
   const ticket = { renewal: publisher.renewal };
   const sibling = await client({})('teacher-requests', 'POST', { renewal: modern });
   expect(sibling.status).toBe(201);
@@ -85,11 +85,14 @@ it('only lets the owner move an active connection, once, to a full teacher with 
   expect((await b.browser(route, 'POST', request)).status).toBe(404);
   const info = await a.browser(route);
   expect(info.body).toEqual({ name: 'Tutor', replace: a.key.id, expires: pending.body.expires });
-  expect((await a.browser(route, 'POST', { replace: b.key.id })).status).toBe(409);
-  expect((await a.agent('agent/access')).body).toMatchObject({ goals: false, reports: false, approvalRequired: false });
+  expect((await a.browser(route, 'POST', { ...request, replace: b.key.id })).status).toBe(409);
+  expect((await a.agent('agent/access')).body).toMatchObject({ goals: false, reports: false, approvalRequired: false, directPublishing: true });
+  expect((await a.browser(route, 'POST', { replace: a.key.id })).status).toBe(409);
+  expect((await a.browser(route, 'POST', { ...request, directPublishing: false })).status).toBe(409);
+  expect((await teacher('agent/access')).status).toBe(401);
   const accepted = await a.browser(route, 'POST', request);
   expect(accepted.status).toBe(200);
-  expect(accepted.body).toMatchObject({ name: 'Tutor', goals: true, reports: true, approvalRequired: true });
+  expect(accepted.body).toMatchObject({ name: 'Tutor', goals: true, reports: true, approvalRequired: false, directPublishing: true });
   expect(accepted.body).not.toHaveProperty('token');
   expect(accepted.body.id).not.toBe(a.key.id);
   expect((await a.browser('classroom/keys')).body).toEqual([accepted.body]);
@@ -99,11 +102,11 @@ it('only lets the owner move an active connection, once, to a full teacher with 
   expect((await teacher('agent/access')).body).toEqual(accepted.body);
   expect((await a.browser(`classroom/requests/${sibling.body.id}`)).status).toBe(404);
   expect((await teacher(check)).status).toBe(404);
-  expect((await teacher('agent/lessons')).body).toMatchObject([{ id: lesson.id, revision: 1, visible: 0, approved: false }]);
+  expect((await teacher('agent/lessons')).body).toMatchObject([{ id: lesson.id, revision: 1, visible: 0 }]);
   expect((await teacher('agent/goals')).status).toBe(200);
   expect((await teacher('agent/reports')).status).toBe(200);
   expect((await teacher('docket')).status).toBe(401);
-  expect((await teacher(`${path}/publish`, 'POST', publish)).status).toBe(409);
+  expect((await teacher(`${path}/publish`, 'POST', publish)).status).toBe(200);
   expect((await a.browser(`classroom/keys/${accepted.body.id}`, 'DELETE')).status).toBe(204);
   expect((await teacher('agent/access')).status).toBe(401);
 });
@@ -120,13 +123,13 @@ it('lets an empty classroom request a replacement without leaking it on ordinary
   expect(pending.status).toBe(201);
   expect((await client({})('teacher-requests', 'POST', { renewal })).status).toBe(404);
   const route = `classroom/requests/${pending.body.id}`;
-  expect((await b.browser(route, 'POST', { replace: a.key.id })).status).toBe(404);
-  expect((await a.browser(route, 'POST', { replace: a.key.id })).status).toBe(200);
+  expect((await b.browser(route, 'POST', { replace: a.key.id, directPublishing: true })).status).toBe(404);
+  expect((await a.browser(route, 'POST', { replace: a.key.id, directPublishing: true })).status).toBe(200);
   expect((await a.agent('agent/access?renew=1')).status).toBe(401);
   expect((await b.agent('agent/access')).body.id).toBe(b.key.id);
   const teacher = client({ Authorization: `Bearer ${pending.body.token}` });
   expect((await teacher('agent/lessons')).body).toEqual([]);
-  expect((await teacher('agent/access')).body).toMatchObject({ goals: true, reports: true, approvalRequired: true });
+  expect((await teacher('agent/access')).body).toMatchObject({ goals: true, reports: true, approvalRequired: false, directPublishing: true });
 });
 
 it('expires both the short handoff and the approval link without changing the current key', async () => {
@@ -140,7 +143,7 @@ it('expires both the short handoff and the approval link without changing the cu
     expect((await client({})('teacher-requests', 'POST', expired)).status).toBe(404);
     const { id, token, expires } = (await client({})('teacher-requests', 'POST', await ticket())).body;
     clock.mockReturnValue(expires);
-    expect((await a.browser(`classroom/requests/${id}`, 'POST', { replace: a.key.id })).status).toBe(404);
+    expect((await a.browser(`classroom/requests/${id}`, 'POST', { replace: a.key.id, directPublishing: true })).status).toBe(404);
     expect((await client({ Authorization: `Bearer ${token}` })(`teacher-requests/${id}`)).status).toBe(404);
     expect((await a.agent('agent/access')).status).toBe(200);
   } finally { clock.mockRestore(); }
@@ -148,7 +151,7 @@ it('expires both the short handoff and the approval link without changing the cu
 
 it('cannot renew a revoked key, or replace one after sign-out with an earlier open request', async () => {
   const a = await learner('Ada');
-  const request = { replace: a.key.id };
+  const request = { replace: a.key.id, directPublishing: true };
   await a.agent(path, 'PUT', { revision: 0, lesson });
   const { renewal } = (await a.agent('agent/lessons')).body[0].publisher;
   const pending = (await client({})('teacher-requests', 'POST', { renewal })).body;
@@ -165,37 +168,61 @@ it('cannot renew a revoked key, or replace one after sign-out with an earlier op
   expect((await client({ Authorization: `Bearer ${pending.token}` })('agent/lessons')).status).toBe(401);
 });
 
-it('requires learner approval and teacher review of the same draft, not the same title or edition', async () => {
+const direct = { directPublishing: true };
+const restricted = { name: 'Coach', goals: false, reports: true, approvalRequired: true };
+
+it('ignores old draft approvals until the owner enables publishing for that key alone', async () => {
   const a = await learner('Ada');
-  const b = await learner('Bea');
-  const key = await a.browser('classroom/keys', 'POST', { name: 'Coach', goals: false, reports: true, approvalRequired: true });
-  expect(key.status).toBe(201);
-  const teacher = client({ Authorization: `Bearer ${key.body.token}` });
-  const first = (await teacher(path, 'PUT', { lesson, revision: 0 })).body;
-  const preview = `classroom/preview/${first.preview}`;
-  const approve = { revision: 1, approved: true };
-  expect((await b.browser('classroom/drafts')).body).toEqual([]);
-  expect((await a.browser('classroom/drafts')).body).toMatchObject([{ id: lesson.id, preview: first.preview, approved: false, revision: 1 }]);
-  expect((await teacher(`${path}/publish`, 'POST', publish)).status).toBe(409);
-  expect((await b.browser(preview, 'PUT', approve)).status).toBe(404);
-  expect((await teacher(preview, 'PUT', approve)).status).toBe(401);
-  expect((await a.browser(preview, 'PUT', approve)).body).toEqual(approve);
-  expect((await teacher('agent/lessons')).body[0].approved).toBe(true);
-  expect((await teacher(`${path}/publish`, 'POST', { ...publish, reviewed: false })).status).toBe(422);
-  expect((await a.browser(preview, 'PUT', { ...approve, approved: false })).body).toEqual({ revision: 2, approved: false });
-  expect((await a.browser(preview, 'PUT', approve)).status).toBe(409);
-  expect((await teacher(`${path}/publish`, 'POST', { ...publish, revision: 2 })).status).toBe(409);
-  await a.browser(preview, 'PUT', { ...approve, revision: 2 });
-  const edit = (await teacher(path, 'PUT', { lesson, revision: 2 })).body;
-  expect((await a.browser(preview, 'PUT', { ...approve, revision: 3 })).status).toBe(404);
-  expect((await teacher(`${path}/publish`, 'POST', { ...publish, revision: 3 })).status).toBe(409);
-  const current = `classroom/preview/${edit.preview}`;
-  await a.browser(current, 'PUT', { ...approve, revision: 3 });
-  expect((await teacher(`${path}/publish`, 'POST', { ...publish, revision: 3 })).status).toBe(200);
-  expect((await a.browser('classroom/drafts')).body).toEqual([]);
-  expect((await a.browser(current, 'PUT', { revision: 3, approved: false })).status).toBe(404);
-  expect((await teacher(`${path}/assign`, 'POST', { revision: 4, startDay: '2027-01-01', position: 4 })).status).toBe(200);
-  expect((await a.browser('classroom/lessons')).body).toMatchObject([{ id: lesson.id, startDay: '2027-01-01', position: 4 }]);
+  const b = await learner('Ben');
+  const key = (await a.browser('classroom/keys', 'POST', restricted)).body;
+  const other = (await a.browser('classroom/keys', 'POST', restricted)).body;
+  const teacher = client({ Authorization: `Bearer ${key.token}` });
+  const route = `classroom/keys/${key.id}`;
+  const first = (await teacher(path, 'PUT', { revision: 0, lesson })).body;
+  const { user } = (await a.browser('session')).body;
+  expect(db.prepare('UPDATE lessons SET approved_revision=revision WHERE user_id=? AND id=?').run(user.id, lesson.id).changes).toBe(1);
+  const row = (await teacher('agent/lessons')).body[0];
+  expect(row).not.toHaveProperty('approved');
+  expect(row.publisher).toMatchObject({ approvalRequired: true, directPublishing: false });
+  expect((await a.browser('classroom/drafts')).status).toBe(404);
+  expect((await a.browser(`classroom/preview/${first.preview}`, 'PUT', { revision: 1, approved: true })).status).toBe(404);
+  expect((await b.browser(route, 'PUT', direct)).status).toBe(404);
+  expect((await teacher(route, 'PUT', direct)).status).toBe(401);
+  for (const invalid of [{}, { directPublishing: false }, { directPublishing: 1 }, { ...direct, goals: true }]) {
+    expect((await a.browser(route, 'PUT', invalid)).status).toBe(400);
+  }
+  expect((await teacher('agent/access')).body).toMatchObject({ ...restricted, directPublishing: false });
+  const denied = await teacher(`${path}/publish`, 'POST', publish);
+  expect(denied.status).toBe(403);
+  expect(denied.body.error).toContain('Settings > Teaching agents > Manage access');
+  expect((await a.browser('classroom/lessons')).body).toEqual([]);
+  const expected = { ...restricted, id: key.id, expires: key.expires, approvalRequired: false, directPublishing: true };
+  expect(await a.browser(route, 'PUT', direct)).toEqual({ status: 200, body: expected });
+  expect(await a.browser(route, 'PUT', direct)).toEqual({ status: 200, body: expected });
+  expect((await teacher('agent/access')).body).toEqual(expected);
+  expect((await a.browser('classroom/keys')).body).toContainEqual(expect.objectContaining({ id: other.id, directPublishing: false }));
+  expect((await a.browser('classroom/lessons')).body).toEqual([]);
+  expect((await teacher(`${path}/publish`, 'POST', publish)).status).toBe(200);
+  expect((await a.browser('classroom/lessons')).body).toMatchObject([{ id: lesson.id, version: 1, startDay: null, position: 2 }]);
+});
+
+it('rechecks the session and live key after reading the publishing grant', async () => {
+  const a = await learner('Ada');
+  const key = (await a.browser('classroom/keys', 'POST', restricted)).body;
+  const route = `keys/${key.id}`;
+  const finish = await uploading(a.cookie, route, direct, 'PUT');
+  await a.browser('session', 'DELETE');
+  expect(await finish()).toBe(401);
+  const second = await learner('Ada');
+  expect((await second.browser('classroom/keys')).body).toContainEqual(expect.objectContaining({ id: key.id, directPublishing: false }));
+  const revoked = await uploading(second.cookie, route, direct, 'PUT');
+  expect((await second.browser(`classroom/${route}`, 'DELETE')).status).toBe(204);
+  expect(await revoked()).toBe(404);
+  const expired = (await second.browser('classroom/keys', 'POST', restricted)).body;
+  const { user } = (await second.browser('session')).body;
+  db.prepare('UPDATE teaching_keys SET expires=? WHERE user_id=? AND id=?').run(Date.now(), user.id, expired.id);
+  expect((await second.browser(`classroom/keys/${expired.id}`, 'PUT', direct)).status).toBe(404);
+  expect((await client({ Authorization: `Bearer ${expired.token}` })('agent/access')).status).toBe(401);
 });
 
 it('keeps previews private, pins reviewed revisions, and never changes time or an old edition', async () => {
@@ -210,7 +237,7 @@ it('keeps previews private, pins reviewed revisions, and never changes time or a
   const first = await a.agent(path, 'PUT', { revision: 0, lesson });
   expect(first.status).toBe(200);
   const preview = `classroom/preview/${first.body.preview}`;
-  expect((await a.browser(preview)).body).toEqual({ lesson, revision: 1, approved: false });
+  expect((await a.browser(preview)).body).toEqual({ lesson, revision: 1 });
   expect((await b.browser(preview)).status).toBe(404);
   expect((await b.agent(path)).status).toBe(404);
   expect((await b.agent(`${path}/publish`, 'POST', publish)).status).toBe(404);
@@ -230,7 +257,10 @@ it('keeps previews private, pins reviewed revisions, and never changes time or a
   const v2 = { ...lesson, version: 2 };
   expect((await a.agent(path, 'PUT', { revision: 3, lesson: v2 })).status).toBe(200);
   expect((await a.browser(live)).body).toEqual(edited);
-  expect((await a.agent(`${path}/publish`, 'POST', { ...publish, revision: 4 })).status).toBe(200);
+  expect((await a.browser('classroom/lessons')).body).toMatchObject([{ title: 'Edited', version: 1, startDay: null, position: 2 }]);
+  const scheduled = { ...publish, revision: 4, startDay: '2027-02-01', position: 9 };
+  expect((await a.agent(`${path}/publish`, 'POST', scheduled)).status).toBe(200);
+  expect((await a.browser('classroom/lessons')).body).toMatchObject([{ title: lesson.title, version: 2, startDay: '2027-02-01', position: 9 }]);
   expect((await a.agent(`${path}?version=1`)).body).toEqual(edited);
   expect((await a.agent(path)).body).toEqual(v2);
   expect((await a.agent(`${path}/withdraw`, 'POST', { revision: 5 })).status).toBe(200);
@@ -278,7 +308,7 @@ it('accepts only learner-shared evidence for their edition; an agent cannot subm
   expect((await a.agent('agent/reports')).body).toEqual([]);
 });
 
-const uploading = async (cookie: string, route: string, value: unknown) => {
+const uploading = async (cookie: string, route: string, value: unknown, method = 'POST') => {
   const reading = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -290,7 +320,7 @@ const uploading = async (cookie: string, route: string, value: unknown) => {
       controller.close();
     },
   }, { highWaterMark: 0 });
-  const options = { method: 'POST', headers: { Origin: origin, Cookie: cookie }, body, duplex: 'half' };
+  const options = { method, headers: { Origin: origin, Cookie: cookie }, body, duplex: 'half' };
   const response = server.request(`/api/classroom/${route}`, options);
   await reading.promise;
   return async () => { finish.resolve(); return (await response).status; };
