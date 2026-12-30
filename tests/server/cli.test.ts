@@ -70,7 +70,8 @@ it('provides offline, machine-readable authoring tools and prompts without crede
   const path = 'examples/xiaoxuetang-day-1.json';
   expect(await ll('validate', path)).toMatchObject({ valid: true, id: example.id, steps: example.steps.length });
   expect((await ll('render', path))[3].openUI).toContain('Listen("er")');
-  for (const task of ['draft', 'design', 'review']) expect((await ll('prompt', task)).prompt).toContain('lingua-lesson/1');
+  for (const task of ['teach', 'draft', 'design', 'review']) expect((await ll('prompt', task)).prompt).toContain('lingua-lesson/1');
+  expect((await ll('prompt', 'teach')).prompt).toContain('ll publish ID --reviewed --rev N');
   await expect(ll('prompt', '../')).rejects.toHaveProperty('error');
   await expect(ll('publish', 'verbi', '--rev', '1')).rejects.toHaveProperty('error', expect.stringContaining('--reviewed'));
   await expect(cli('http://not-local.invalid')('lessons')).rejects.toHaveProperty('error', expect.stringContaining('HTTPS'));
@@ -103,14 +104,15 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     expect(link).toEqual({ approval: `${origin}/teacher/${saved[0].id}`, expires: saved[0].expires });
     const reader = cli(origin, saved[0].token);
     await expect(reader('access')).rejects.toMatchObject({ status: 401 });
-    expect((await browser(`classroom/requests/${saved[0].id}`, 'POST', { replace: extra.id })).status).toBe(200);
-    expect(await reader('access')).toMatchObject({ goals: true, reports: true, approvalRequired: true });
+    expect((await browser(`classroom/requests/${saved[0].id}`, 'POST', { replace: extra.id, directPublishing: true })).status).toBe(200);
+    expect(await reader('access')).toMatchObject({ goals: true, reports: true, directPublishing: true, approvalRequired: false });
     expect(await reader('lessons')).toEqual([]);
     await expect(requestReplacement(origin, extra.token, async () => {})).rejects.toThrow('current teaching key');
     const first = await ll('draft', 'examples/verbi.json', '--rev', '0');
     expect(first).toMatchObject({ id: 'verbi', revision: 1, preview: expect.stringContaining(`${origin}/classroom/preview/`) });
     expect((await ll('preview', 'verbi')).preview).toBe(first.preview);
     expect(JSON.stringify(await ll('lessons'))).not.toContain('renewal');
+    expect(await ll('lessons')).toMatchObject([{ publisher: { directPublishing: true } }]);
     const exported = await output(origin, token, 'get', 'verbi', 'draft');
     const lesson = lessonSchema.parse(JSON.parse(exported));
     expect(exported).toBe(JSON.stringify(lesson));
@@ -124,7 +126,7 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     await expect(ll('draft', file, '--rev', '0')).rejects.toMatchObject({ status: 409 });
     const edit = await ll('draft', file, '--rev', '1');
     expect((await browser(new URL(first.preview).pathname.slice(1))).status).toBe(404);
-    expect(await (await browser(new URL(edit.preview).pathname.slice(1))).json()).toEqual({ revision: 2, approved: false, lesson });
+    expect(await (await browser(new URL(edit.preview).pathname.slice(1))).json()).toEqual({ revision: 2, lesson });
     expect(await (await browser('classroom/lessons')).json()).toEqual([]);
     expect(await ll('publish', 'verbi', '--reviewed', '--rev', '2', '--position', '3')).toEqual({ id: 'verbi', version: 1, revision: 3 });
     expect(await (await browser('classroom/lessons/verbi/1')).json()).toEqual(lesson);

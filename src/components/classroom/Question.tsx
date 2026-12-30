@@ -17,7 +17,7 @@ interface Props {
   lesson: Lesson;
   progress: Progress;
   step: Step;
-  mode: 'preview' | 'sample' | 'practice';
+  mode: 'preview' | 'practice';
   saving: boolean;
   change: (progress: Progress) => Promise<boolean>;
   close: () => void;
@@ -95,7 +95,7 @@ export const Question = ({ lesson, progress, step, mode, saving, change, close, 
       <div className={`question${immersive ? ' immersive' : ''}`} data-listen-first={!heard || undefined}>
         <header className="lesson-head line">
           {preview ? <IconButton name="Close preview" icon="close" disabled={saving} onClick={close} /> :
-            <Action compact action={mode === 'sample' ? 'exit' : 'pause'} icon="close" disabled={saving} onClick={close} />}
+            <Action compact action="pause" icon="close" disabled={saving} onClick={close} />}
           {preview && <b className="live">Preview</b>}
           <Bar to={index / progress.queue.length} label={labels?.progress ?? 'Lesson progress'} />
           {preview ? (

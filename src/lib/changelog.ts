@@ -9,6 +9,15 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.8.0',
+    date: '2026-12-30',
+    added: [
+      'Open Classroom to connect a teaching agent or learn how to make a lesson. You’ll only see lessons you added or your teacher sent.',
+      'Your teacher can send lessons straight to Classroom or schedule them for later. Drafts stay with your teacher. If publishing is off for an existing agent, choose Allow direct publishing in Settings under Teaching agents.',
+    ],
+    fixed: [],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-30',
     added: [

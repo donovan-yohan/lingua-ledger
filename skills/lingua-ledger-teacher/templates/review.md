@@ -4,4 +4,4 @@ Pick one next skill and explain why using counts. Separate first misses from rep
 
 Propose one change to the next lesson and a short revision sequence: a fresh example, optional help, then a later unaided check informed by the reported due date. Keep learner evidence out of lesson content.
 
-For a starting exercise, save the matching published `ll get ID VERSION` privately as SOURCE. Save the output of `ll reports ID | ll revise SOURCE - NEW_ID TITLE` as a private `lingua-lesson/1` file. This keeps up to eight previously attempted cues that still need practice, in lesson order. Vary the examples before previewing. Do not publish or change goals.
+For a starting exercise, save the matching published `ll get ID VERSION` privately as SOURCE. Save the output of `ll reports ID | ll revise SOURCE - NEW_ID TITLE` as a private `lingua-lesson/1` file. This keeps up to eight previously attempted cues that still need practice, in lesson order. Vary the examples and check the lesson. For a report-only request, stop here. When teaching, use `ll prompt teach` to queue the revision exercise once it’s ready.

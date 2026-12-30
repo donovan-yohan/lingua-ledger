@@ -30,10 +30,11 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 
 ## Classroom
 
+- Classroom is the learner’s view of what the teacher sends. Start with no built-in lesson or assumed language. Offer agent setup and a way to make or open a lesson file.
 - The teacher chooses the questions, answers, feedback, review intervals and order. The teacher can start with pictures and sound, choose when to show words and readings, and offer help after a miss. The app checks lesson files and shows the same exercises in preview and practice.
 - A preview leaves no attempts. A lesson never starts, stops or adds to the practice clock. Trying again, using a hint, tracing and speaking after a model are different from remembering unaided.
 - Each edition keeps its own progress in this browser. Open an assigned lesson while online to keep it for offline practice. A classroom backup moves a copy to another device.
-- A teaching key works for one learner's lessons. The learner can require approval for each draft. Approval covers one revision and does not publish it. Changing goals and reading reports require separate permissions. The learner chooses which reports to share. Recordings and handwriting stay out of reports.
+- A teaching key works for one learner's lessons. Drafts are the teacher’s workspace. The learner grants publishing access once. The teacher checks a saved revision and publishes it straight to the queue, now or for a later study day. A new draft leaves the published edition alone. Changing goals and reading reports require separate permissions. The learner chooses which reports to share. Recordings and handwriting stay out of reports.
 
 ## Left out of version 1
 
