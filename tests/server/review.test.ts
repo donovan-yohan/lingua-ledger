@@ -18,6 +18,18 @@ function snapshot(...runs: [string, ...[Attempt['result'], string?][]][]) {
   return report(lesson, progress);
 }
 
+test('keeps pictures used only by a breakdown without pulling in untaught layers', () => {
+  const example = new URL('../../examples/parts.json', import.meta.url);
+  const source = lessonSchema.parse(JSON.parse(readFileSync(example, 'utf8')));
+  const step = source.steps.find((step) => step.id === 'find-volcano')!;
+  const missed = note(begin(source, [], [step.id]), step, 'wrong', 'hillside');
+  const drill = lessonSchema.parse(revisionLesson(source, report(source, missed), 'retry', '试一试'));
+  assert.deepEqual(drill.steps, [step]);
+  assert.deepEqual(drill.cards.map(({ id }) => id), ['fire', 'mountain', 'volcano', 'hillside']);
+  assert.deepEqual(drill.assets.map(({ id }) => id), ['fire', 'mountain', 'volcano', 'hillside']);
+  assert.deepEqual(drill.cards.filter((card) => card.composition).map((card) => card.id), ['volcano']);
+});
+
 test('keeps retries, help and repeated wrong choices distinct from unaided answers', () => {
   const data = snapshot(['say-er', ['spoken']], ['trace-er', ['correct']], ['see-er', ['skipped']],
     ['hear-er', ['wrong', 'yi'], ['wrong', 'yi'], ['correct', 'er']],

@@ -2,7 +2,7 @@ import { Renderer } from '@openuidev/react-lang';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Activity } from '../../../shared/docket.ts';
 import { here, note, settled, strokeProblem, type Progress } from '../../../shared/learning.ts';
-import { openUI, type Lesson, type Step, type Strokes } from '../../../shared/lesson.ts';
+import { comparableText, openUI, typingTarget, type Lesson, type Step, type Strokes } from '../../../shared/lesson.ts';
 import { Icon, Spot } from '../art';
 import { Bar, IconButton } from '../controls';
 import { Action } from './Actions';
@@ -73,7 +73,7 @@ export const Question = ({ lesson, progress, step, mode, round, saving, change, 
     const choice = step.skill === 'listen' || step.skill === 'recognize' ? response : undefined;
     const stroke = step.skill === 'write' ? strokeProblem(item.strokes!, ink) : null;
     const right = step.skill === 'write' ? !stroke : step.skill === 'type'
-      ? response.trim().normalize() === lesson.cards.find((card) => card.id === step.answer)?.text?.normalize()
+      ? comparableText(response) === typingTarget(lesson, step).text
       : choice === step.answer;
     const attempt = note(progress, step, right ? 'correct' : 'wrong', stroke ? { stroke } : choice);
     const saved = await change(attempt);
@@ -111,7 +111,7 @@ export const Question = ({ lesson, progress, step, mode, round, saving, change, 
             className={step.prompt || step.sticker ? '' : 'silent'} aria-label={step.prompt ? undefined : `${labels?.question ?? 'Question'} ${position.index + 1}`}>
             {(!immersive || step.sticker) && <Spot activity={step.sticker ?? spots[step.skill]} />}{step.prompt}
           </h1>
-          <Renderer response={openUI(step)} library={library} isStreaming={false} publishObservability={false} />
+          <Renderer response={openUI(step, done?.result === 'correct')} library={library} isStreaming={false} publishObservability={false} />
           <div className="feedback" role="status">
             {sound.error || (last?.result === 'wrong' ? (
               <span className="line retry" lang={retry || labels?.retry ? lesson.locale : 'en'} role={retry || !immersive ? undefined : 'img'}

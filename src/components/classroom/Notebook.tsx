@@ -4,6 +4,7 @@ import { copyOf, download, type Volume } from '../../lib/classroom';
 import { Spot } from '../art';
 import { Bar, Button, Dialog, IconButton } from '../controls';
 import { Grid } from './Writing';
+import { Composition } from './Composition';
 import { Picture } from './illustrations';
 import { useStudyDay } from './useStudyDay';
 import { fileBlob, useSound } from '../../lib/sound';
@@ -15,7 +16,7 @@ export const Notebook = ({ volume, close, resume, review }: {
   volume: Volume; close: () => void; resume: () => void; review: (queue?: string[]) => void;
 }) => {
   const [tab, setTab] = useState<typeof tabs[number]>('Progress');
-  const [demo, setDemo] = useState('');
+  const [demo, setDemo] = useState<{ id: string; kind: 'strokes' | 'parts' } | null>(null);
   const sound = useSound();
   const { lesson, progress, source } = volume;
   const { skills, completed, total } = report(lesson, progress);
@@ -23,6 +24,7 @@ export const Notebook = ({ volume, close, resume, review }: {
   const due = dueSteps(lesson, progress.events, today);
   const cards = notebookCards(lesson, progress.events);
   const words = cards.filter((card) => card.text);
+  const selected = words.find((card) => card.id === demo?.id);
   const cardName = (id: string) => {
     const card = cards.find((one) => one.id === id);
     if (lesson.immersion && !card?.text) return card?.picture ? <Picture picture={card.picture} assets={lesson.assets} grouped /> : card?.reading ?? '•';
@@ -74,18 +76,21 @@ export const Notebook = ({ volume, close, resume, review }: {
               <div className="sheet word-card" key={card.id}>
                 {card.picture && <Picture picture={card.picture} assets={lesson.assets} />}
                 <div lang={lesson.locale}><b>{card.text}</b><p className="sub">{card.reading}</p></div>
-                <div className="line">
+                <div className="line wrap">
                   {card.audio && <IconButton name={`Hear ${card.text}`} icon="sound" look="soft" onClick={() => {
                     const audio = lesson.assets.find((one) => one.id === card.audio)!;
                     sound.play(fileBlob(audio), 1);
                   }} />}
-                  {card.strokes && <IconButton name={`Show strokes for ${card.text}`} icon="edit" look="soft" onClick={() => setDemo(card.id)} />}
+                  {card.strokes && <IconButton name={`Show strokes for ${card.text}`} icon="edit" look="soft" onClick={() => setDemo({ id: card.id, kind: 'strokes' })} />}
+                  {card.breakdown && <Button aria-label={`Show parts for ${card.text}`} look="soft" onClick={() => setDemo({ id: card.id, kind: 'parts' })}>Parts</Button>}
                 </div>
               </div>
             ))}
           </div>
           {sound.error && <p role="alert">{sound.error}</p>}
-          {demo && <Dialog title={words.find((card) => card.id === demo)!.text!} onClose={() => setDemo('')}><Grid model={words.find((card) => card.id === demo)?.strokes} /></Dialog>}
+          {selected && <Dialog title={selected.text!} onClose={() => setDemo(null)}>
+            {demo?.kind === 'parts' && selected.breakdown ? <Composition lesson={lesson} {...selected.breakdown} /> : <Grid model={selected.strokes} />}
+          </Dialog>}
           {words.some((card) => card.strokes) && <>
             {!window.LedgerPhone && <Button className="print" look="outline" onClick={() => window.print()}>Print grids</Button>}
             <div className="print-grids">

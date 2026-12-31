@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { shiftDay, studyDay } from './docket.ts';
-import { fields, isGuided, lessonId, readingFor, skill, type Card, type Lesson, type Step, type Strokes } from './lesson.ts';
+import { fields, isGuided, lessonId, partsFor, readingFor, skill, type Card, type Lesson, type PartsBlock, type Step, type Strokes } from './lesson.ts';
 
 const attempt = z.strictObject({
   id: z.uuid(), run: z.uuid(), step: lessonId, item: lessonId, version: z.int().positive(), skill,
@@ -194,9 +194,16 @@ export const assess = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[]) =>
 
 export const summarize = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[]) => assess(lesson, events).skills;
 
+const mergeBreakdown = (previous: PartsBlock | undefined, next: PartsBlock): PartsBlock => {
+  if (!previous || previous.mode === 'word' || previous.mode === next.mode) return next;
+  if (next.mode === 'word') return previous;
+  // Two distinct faces beyond the word have shown both its picture and its reading.
+  return { ...next, mode: 'picture-word-reading' };
+};
+
 /** A notebook may repeat an introduced cue, but should never introduce a later spelling or reading. */
-export const notebookCards = (lesson: Lesson, events: Attempt[]): Card[] => {
-  if (!lesson.immersion) return lesson.cards;
+export const notebookCards = (lesson: Lesson, events: Attempt[]): (Card & { breakdown?: PartsBlock })[] => {
+  const breakdowns = new Map<string, PartsBlock>();
   const visible = new Map<string, Set<keyof Card>>();
   const add = (id: string, ...parts: (keyof Card)[]) => {
     const card = visible.get(id) ?? new Set<keyof Card>();
@@ -221,6 +228,14 @@ export const notebookCards = (lesson: Lesson, events: Attempt[]): Card[] => {
           if (readingFor(lesson, part) === 'shown') add(part.card, 'reading');
           break;
         case 'Picture': add(part.card, 'picture'); break;
+        case 'Parts': {
+          if (step.skill !== 'observe' && !right.has(step.id)) break;
+          const { parts } = partsFor(lesson, part.card, part.mode);
+          breakdowns.set(part.card, mergeBreakdown(breakdowns.get(part.card), part));
+          add(part.card, ...fields[part.mode]);
+          for (const piece of parts) add(piece.card.id, ...fields[piece.mode]);
+          break;
+        }
         case 'Choose': for (const id of part.cards) add(id, ...fields[part.mode]); break;
         case 'Reveal': if (right.has(step.id)) add(part.card, ...fields[part.mode]); break;
         case 'Hint': if (helped.has(step.id)) add(part.card, ...fields[part.mode]); break;
@@ -228,10 +243,13 @@ export const notebookCards = (lesson: Lesson, events: Attempt[]): Card[] => {
       }
     }
   }
-  return lesson.cards.map(({ id, text, reading, audio, picture, strokes }) => {
+  return lesson.cards.map((card) => {
+    const { id, text, reading, audio, picture, strokes } = card;
+    const breakdown = breakdowns.get(id);
+    if (!lesson.immersion) return breakdown ? { ...card, breakdown } : card;
     const show = visible.get(id);
     return {
-      id, text: show?.has('text') ? text : undefined, reading: show?.has('reading') ? reading : undefined,
+      id, breakdown, text: show?.has('text') ? text : undefined, reading: show?.has('reading') ? reading : undefined,
       audio: show?.has('audio') ? audio : undefined, picture: show?.has('picture') ? picture : undefined,
       strokes: show?.has('strokes') ? strokes : undefined,
     };

@@ -1,7 +1,7 @@
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { MAX_LESSON_BYTES, art, assetSchema, components, fields, lessonId, lessonSchema, problems, skill, stickers } from '../shared/lesson.ts';
+import { MAX_LESSON_BYTES, art, assetSchema, components, fields, lessonId, lessonSchema, problems, skill, stickers, wholeMode } from '../shared/lesson.ts';
 
 import { immersionExample } from '../examples/immersion.ts';
 import { MAX_PROGRESS_BYTES, reportCursor } from '../shared/learning.ts';
@@ -10,7 +10,7 @@ import { presentation } from './presentation.ts';
 import { ReviewError, reviewPlan, revisionLesson } from './review.ts';
 
 const help = {
-  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt teach|draft|design|review', 'example [immersion]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
+  local: ['plan COMMAND [ARGS]', 'catalog', 'schema', 'prompt teach|draft|design|review', 'example [immersion|parts]', 'asset ID FILE MIME --source TEXT --license TEXT', 'validate FILE', 'render FILE'],
   lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
@@ -114,6 +114,12 @@ const run = async () => {
         timing: 'Choose.when: start or heard. Hint.when: asked or missed. Reveal: after a correct answer. Word.reading: hidden, toggle or shown.',
         example: 'll example immersion',
       },
+      parts: {
+        example: 'll example parts', modes: wholeMode.options,
+        start: 'Give the whole card a composition with 2–6 parts. Each names a card, face mode and optional label. Use Parts only when teaching or confirming the whole.',
+        text: 'Join each part’s form (default: card text) to spell the whole exactly. Keep spaces and whole graphemes. Optional readings give one run per part and must join to the whole reading.',
+        strokes: 'For parts inside a glyph, assign every numbered stroke of the whole to one part. Start at 1.',
+      },
       pictures: [{ sticker: 'reading', alt: 'An open book' }, { art: 'apple', count: 2, alt: 'Two apples' }, { asset: 'garden', alt: 'A garden' }],
       style: 'One cue, one action. Short prompts, no explanations. See ll prompt design.' };
     case 'prompt': {
@@ -126,6 +132,7 @@ const run = async () => {
     case 'schema': return z.toJSONSchema(lessonSchema);
     case 'example': {
       check(0, 1);
+      if (first === 'parts') return parse(lessonSchema, json(readFileSync(new URL('../examples/parts.json', import.meta.url))));
       const example = parse(lessonSchema, json(readFileSync(new URL('../examples/xiaoxuetang-day-1.json', import.meta.url))));
       if (!args.length) return example;
       parse(z.literal('immersion'), first);

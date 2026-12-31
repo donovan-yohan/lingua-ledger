@@ -9,6 +9,16 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.11.0',
+    date: '2026-12-31',
+    added: [
+      'In Classroom, tap a picture or word to highlight its part in a new word or character. You can revisit the parts under Words in your notebook.',
+    ],
+    fixed: [
+      'Classroom now accepts answers that need more than one line. Press Enter for a new line, then choose Check.',
+    ],
+  },
+  {
     version: '0.10.0',
     date: '2026-12-31',
     added: [

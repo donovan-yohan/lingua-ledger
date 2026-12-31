@@ -71,18 +71,21 @@ const download = async (url: string): Promise<string> => {
   return whole;
 };
 const quoted = (value: unknown): string => JSON.stringify(value);
-const click = (name: string, role = 'button') => browser(`await p.getByRole(${quoted(role)}, { name: ${quoted(name)}, exact: true }).first().click();`);
-const fill = (label: string, value: string) => browser(`await p.getByLabel(${quoted(label)}, { exact: true }).first().fill(${quoted(value)});`);
+const landed = `await p.waitForFunction(() => !document.activeViewTransition && !document.getAnimations().some(({ effect }) => effect.pseudoElement?.startsWith('::view-transition')));`;
+// A click can return before the browser has even run the view transition's update.
+const act = (code: string) => browser(`${code} ${landed}`);
+const click = (name: string, role = 'button') => act(`await p.getByRole(${quoted(role)}, { name: ${quoted(name)}, exact: true }).first().click();`);
+const fill = (label: string, value: string) => act(`await p.getByLabel(${quoted(label)}, { exact: true }).first().fill(${quoted(value)});`);
 // Ardia counts a wrapped select's options as part of its label, so match on how the label begins.
-const pick = (label: string, value: string) => browser(`await p.locator(${quoted(`xpath=//select[@aria-label="${label}" or ancestor::label[starts-with(normalize-space(.), "${label}")]]`)}).first().selectOption(${quoted(value)});`);
+const pick = (label: string, value: string) => act(`await p.locator(${quoted(`xpath=//select[@aria-label="${label}" or ancestor::label[starts-with(normalize-space(.), "${label}")]]`)}).first().selectOption(${quoted(value)});`);
 /** A block on the calendar says its times after its name. */
-const clickBlock = (name: string) => browser(`await p.locator(${quoted(`button[aria-label^="Edit ${name}, "]`)}).first().click();`);
-const press = (key: string) => browser(`await p.press(${quoted(key)});`);
-const landed = `await p.waitForFunction(() => !document.getAnimations().some(({ effect }) => effect.pseudoElement?.startsWith('::view-transition')));`;
+const clickBlock = (name: string) => act(`await p.locator(${quoted(`button[aria-label^="Edit ${name}, "]`)}).first().click();`);
+const press = (key: string) => act(`await p.press(${quoted(key)});`);
 const text = () => browser<string>(`${landed} return await p.evaluate(() => document.body.innerText);`);
-/** Real presses in quick succession, each at where the thing is by then, moving or not. */
+/** Measure the new layout as soon as it exists, without waiting for the move to finish. */
 const hurry = (names: string[]) => browser(`for (const name of ${quoted(names)}) {
-  const [x, y] = await p.evaluate((name) => {
+  const [x, y] = await p.evaluate(async (name) => {
+    await document.activeViewTransition?.ready;
     const box = [...document.querySelectorAll('button, a')].find((element) => (element.getAttribute('aria-label') || element.textContent.trim()) === name).getBoundingClientRect();
     return [box.x + box.width / 2, box.y + box.height / 2];
   }, name);
@@ -96,10 +99,10 @@ const shot = async (name: string): Promise<void> => {
   const { path: file } = await browser<{ path: string }>(`${landed} return await p.screenshot({ format: 'png' });`);
   cpSync(file, join(evidence, `${name}.png`));
 };
-/** Time passes, then the learner comes back to the page. */
+/** Time passes, then the learner comes back to a running or paused task. */
 const later = async (minutes: number): Promise<void> => {
   shift += minutes * 60_000;
-  await browser('await p.reload();');
+  await browser(`await p.reload(); await p.locator('.transport').first().waitFor(); ${landed}`);
 };
 
 // ---- Checking ----
@@ -186,6 +189,43 @@ const day = async (): Promise<void> => {
   check('guests get no default lesson', (await path()) === '/classroom' &&
     await browser<number>(`return await p.locator('.book, .question').count();`) === 0);
   await shot('00-guest-classroom');
+  await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(join(process.cwd(), 'examples/parts.json'))}]);`);
+  await click('Preview');
+  await size(390, 844);
+  const picturesReady = `await p.waitForFunction(() => document.querySelectorAll('.composition img').length === 3 &&
+    [...document.querySelectorAll('.composition img')].every(image => image.naturalWidth > 0));`;
+  await browser(picturesReady);
+  await browser(`await p.locator('.piece').nth(0).click();`);
+  await press('Tab');
+  await press('Space');
+  check('the keyboard links the second picture to its spelling and sound', await browser<boolean>(`return await p.evaluate(() =>
+    document.activeElement.matches('.piece[aria-pressed=true]') && document.querySelector('.joined [data-active]')?.textContent === '山' &&
+    document.querySelector('.whole .phonetic [data-active]')?.textContent === 'shān');`));
+  await fits('An illustrated word on a phone');
+  await shot('00-word-parts');
+  await click('Next');
+  await browser(picturesReady);
+  await browser(`await p.locator('.piece').nth(1).click();`);
+  check('two identical trees can highlight different strokes', await browser<boolean>(`return await p.evaluate(() => {
+    const strokes = document.querySelectorAll('.whole [data-active] polyline');
+    return strokes.length === 4 && strokes[0].getAttribute('points') === '48,31 92,31';
+  });`));
+  await fits('A character on a phone');
+  await shot('00-character-parts');
+  await pick('Preview step', 'find-volcano');
+  await click('山林', 'radio');
+  await click('Check');
+  await says('a mistake offers another try', '再试试');
+  check('a mistake does not give away the parts', await browser<number>(`return await p.locator('.composition').count();`) === 0);
+  await click('火山', 'radio');
+  await click('Check');
+  await browser(picturesReady);
+  await says('success brings the illustrated word back', 'huǒshān');
+  check('the parts replace the choices and leave Next in reach', await browser<boolean>(`return await p.evaluate(() =>
+    !document.querySelector('.choice') && document.querySelector('.question footer .primary').getBoundingClientRect().bottom <= innerHeight);`));
+  await click('Close preview');
+  await size(1280, 800);
+  await says('closing the example leaves the classroom empty', 'Your lessons go here');
   await click('Connect an agent', 'link');
   await says('connecting as a guest first asks for sign-in', 'Test sign-in');
   await go('/');
@@ -249,6 +289,7 @@ const day = async (): Promise<void> => {
   await fits('Focus');
   await shot('04-focus');
   await later(10);
+  await browser(`await p.getByRole('button', { name: 'Exit focus', exact: true }).waitFor();`);
   check('focus survives a reload', (await path()) === '/focus', await path());
   await press('Escape');
   check('Escape leaves focus', (await path()) === '/', await path());
@@ -320,7 +361,9 @@ const day = async (): Promise<void> => {
 
   part('One task, two languages');
   await click('Edit Watching');
-  await browser(`await p.locator('dialog label.check').filter({ hasText: 'Mandarin' }).locator('input').check();`);
+  await click('Mandarin', 'checkbox');
+  check('Mandarin is selected', await browser<boolean>(`return await p.evaluate(() =>
+    [...document.querySelectorAll('dialog label.check')].some(label => label.textContent.trim() === 'Mandarin' && label.querySelector('input').checked));`));
   await fill('Minutes in Japanese', '30');
   await fill('Minutes in Mandarin', '15');
   await shot('07-two-languages');
@@ -387,7 +430,7 @@ const day = async (): Promise<void> => {
   part('Looking at one kind of practice');
   const chip = (name: string) => browser(`await p.locator('.filters .chip').filter({ hasText: ${quoted(name)} }).first().click();`);
   /** Hold the fold halfway, where a jump or a leftover would show. */
-  const midway = `await p.evaluate(() => { for (const move of document.getAnimations()) { move.pause(); move.currentTime = 110; } });`;
+  const midway = `await p.evaluate(async () => { await document.activeViewTransition?.ready; for (const move of document.getAnimations()) { move.pause(); move.currentTime = 110; } });`;
   const blocks = () => browser<string[]>(`${landed}
     await p.waitForFunction(() => !document.getAnimations().some(({ effect }) => effect.target?.matches('.untimed, .slip')));
     return await p.evaluate(() => [...document.querySelectorAll('.calendar .slip, .month .slip')]
@@ -422,6 +465,7 @@ const day = async (): Promise<void> => {
   await later(8);
   await click('Pause Listening');
   await later(14 * 60);
+  await browser(`await p.getByRole('button', { name: 'Resume Listening', exact: true }).first().waitFor();`);
   check('last night is still there to review', (await browser<number>(`return await p.getByRole('button', { name: 'Review', exact: true }).count();`)) === 1);
   const morningText = await text();
   check('today starts empty', !/\d min today/.test(morningText), morningText);
@@ -570,6 +614,7 @@ const day = async (): Promise<void> => {
   await click('Next');
   await says('the skipped question can be completed', '3 / 24');
   await click('Previous');
+  await says('Previous returns to the completed question', '2 / 24');
   await click('Previous');
   await says('earlier answers stay available without a second attempt', '1 / 24');
   await click('Pause lesson');
@@ -719,7 +764,9 @@ const day = async (): Promise<void> => {
   const before = await stored();
   const sum = (list: Entry[]): number => Math.round(list.reduce((total, entry) => total + entrySeconds(entry, Date.now()), 0));
   await go('/settings');
-  const link = await browser<string>(`return await p.evaluate(() => document.querySelector('a[download]').getAttribute('href'));`);
+  const link = await browser<string>(`
+    await p.getByRole('link', { name: 'Download a backup', exact: true }).waitFor();
+    return await p.evaluate(() => document.querySelector('a[download]').getAttribute('href'));`);
   const file = join(work, 'backup.json');
   writeFileSync(file, await download(link));
   await click('Sign out');

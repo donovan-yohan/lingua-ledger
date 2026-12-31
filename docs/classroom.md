@@ -55,6 +55,20 @@ To set the pace in your lesson:
 4. Use `Hint` for help on request (`asked`) or on the first miss (`missed`). Use `Reveal` for feedback after a correct answer. Both use the same modes as `Choose`. A retry with a hint counts as helped, even after a reload.
 5. Check `node cli/ll.ts render orchard.json` for what appears at each point. To practise it, open the file again and choose **Add lesson**.
 
+### Show how parts fit together
+
+Open [the illustrated example](../examples/parts.json) with **Classroom → Open file → Preview**, or save it with `node cli/ll.ts example parts > parts.json`. Tap the mountain in 火山 to highlight 山 and its reading. On the next step, try each tree in 林. Tap the same picture again to see both parts together. In a saved lesson, you can come back to a breakdown you’ve seen under **Words → Parts** in the notebook.
+
+Use the same tools in any language. The lesson supplies the cards, pictures and connections. Classroom doesn’t look them up.
+
+1. Give the whole its own card and picture. Reuse existing cards for the pieces. For new art, run `node cli/ll.ts asset ID FILE MIME --source TEXT --license TEXT` and put the result in `assets`. Reference the `asset` ID and describe the picture in `alt`.
+2. Give the whole card a `composition` with a `kind` and 2–6 ordered `parts`. Each part names a `card` and a `mode` from `Choose`. You can add a short `label` to each part and a `meaning` to the composition. Distinguish a sound clue from a meaning or a memory aid.
+3. For `kind: "text"`, each part uses its card’s text unless you give it a `form`. The pieces must spell the whole exactly, including spaces. If the sounds line up too, set `readings` to one string per piece. Japanese 火山 can use `["か", "ざん"]` even though 火 and 山 can be read ひ and やま on their own. Leave `readings` out when the pronunciation doesn’t divide neatly.
+4. For `kind: "strokes"`, supply the whole card’s stroke model in the usual 0–100 coordinates. Give each part its `strokes` by number, starting at 1. Use each stroke exactly once. The two 木 in 林 can use the same card with different stroke numbers. The same method can show where ㅎ, ㅏ and ㄴ fit in the Korean syllable 한.
+5. Put `{"type":"Parts","card":"volcano","mode":"picture-word-reading"}` in the `view` of an `observe` step, replacing `volcano` with your whole card ID. The whole’s mode must include `word`. If there’s a `Listen` block, the breakdown waits for the recording to finish. On a graded question it replaces the response only after success. A tap never submits an answer.
+
+Check the highlights in **Preview**. Reuse a familiar part in another combination, then ask for the new word without showing the parts. `node cli/ll.ts render FILE` lists the visible faces and when they appear, without the embedded files.
+
 ## Connect a teaching agent
 
 1. In an empty Classroom, choose **Connect an agent** and sign in. You can also use **Settings → Teaching agents → Manage access**.

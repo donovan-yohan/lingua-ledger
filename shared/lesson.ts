@@ -40,6 +40,22 @@ const picture = z.union([
   z.strictObject({ sticker: z.enum(stickers), alt: line(100) }),
   z.strictObject({ asset: lessonId, alt: line(100) }),
 ]);
+export const faceMode = z.enum(['picture', 'word', 'reading', 'picture-word', 'picture-reading', 'word-reading', 'picture-word-reading']);
+export const wholeMode = faceMode.extract(['word', 'picture-word', 'word-reading', 'picture-word-reading']);
+const piece = z.strictObject({ card: lessonId, mode: faceMode, label: line(64).optional() });
+// A space between words belongs to a run. Don't trim it off.
+const run = z.string().min(1).max(150).regex(/\S/);
+const composition = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('text'), meaning: line(80).optional(),
+    readings: z.array(run).min(2).max(6).optional(),
+    parts: z.array(piece.extend({ form: run.optional() })).min(2).max(6),
+  }),
+  z.strictObject({
+    kind: z.literal('strokes'), meaning: line(80).optional(),
+    parts: z.array(piece.extend({ strokes: z.array(z.int().min(1).max(32)).min(1).max(32) })).min(2).max(6),
+  }),
+]);
 const card = z.strictObject({
   id: lessonId,
   text: line(120).optional(),
@@ -47,6 +63,7 @@ const card = z.strictObject({
   audio: lessonId.optional(),
   picture: picture.optional(),
   strokes: strokes.optional(),
+  composition: composition.optional(),
 });
 export type Card = z.infer<typeof card>;
 
@@ -55,14 +72,14 @@ export const components = {
   Picture: 'Show a ledger sticker, a group of objects or embedded art. No text in pictures.',
   Listen: 'Play one recorded model, with replay and slow playback.',
   Word: 'Show text once heard. Set reading to hidden, shown or toggle. Immersion hides it by default.',
+  Parts: 'Match pictures and labels to a word or stroke model. Show on observation (after audio), or replace a question after a correct answer.',
   Choose: 'Shuffle two to six faces once. Show at start or when heard. Grade by card ID, not position.',
   Write: 'Trace the model or write from memory. Coordinates run from 0 to 100, top left first.',
-  Type: 'Type the answer. Compare with the answer card’s text.',
+  Type: 'Match the answer card’s text. For multiline answers, Enter starts a new line and Check submits.',
   Record: 'Record and play back locally. No pronunciation grade.',
   Hint: 'Show one face when asked or after the first miss. Marks the try as helped.',
   Reveal: 'Show one face only after a correct answer, never on a miss or skip.',
 };
-export const faceMode = z.enum(['picture', 'word', 'reading', 'picture-word', 'picture-reading', 'word-reading', 'picture-word-reading']);
 export type Face = z.infer<typeof faceMode>;
 export const fields = {
   picture: ['picture'], word: ['text'], reading: ['reading'],
@@ -71,6 +88,7 @@ export const fields = {
 } as const satisfies Record<Face, (keyof Card)[]>;
 export type FaceField = typeof fields[Face][number];
 export const shows = (mode: Face, field: FaceField) => fields[mode].some((part) => part === field);
+export const faceName = (mode: Face, card: Card) => fields[mode].map((field) => field === 'picture' ? card.picture!.alt : card[field]).join(' ');
 export const pronunciation = z.enum(['hidden', 'shown', 'toggle']);
 export const hintTime = z.enum(['asked', 'missed']);
 export const choiceTime = z.enum(['start', 'heard']);
@@ -87,6 +105,7 @@ const block = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('Picture'), card: lessonId }),
   z.strictObject({ type: z.literal('Listen'), card: lessonId }),
   z.strictObject({ type: z.literal('Word'), card: lessonId, reading: pronunciation.optional() }),
+  z.strictObject({ type: z.literal('Parts'), card: lessonId, mode: wholeMode }),
   z.strictObject({ type: z.literal('Choose'), mode: faceMode, cards: z.array(lessonId).min(2).max(6), when: choiceTime.optional() }),
   z.strictObject({ type: z.literal('Write'), guided: z.boolean() }),
   z.strictObject({ type: z.literal('Type') }),
@@ -95,6 +114,7 @@ const block = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('Reveal'), card: lessonId, mode: faceMode }),
 ]);
 export type Block = z.infer<typeof block>;
+export type PartsBlock = Extract<Block, { type: 'Parts' }>;
 export const skill = z.enum(['observe', 'listen', 'recognize', 'speak', 'write', 'type']);
 const step = z.strictObject({
   id: lessonId,
@@ -133,6 +153,39 @@ export type Lesson = z.infer<typeof document>;
 export const readingFor = (lesson: Lesson, block: Extract<Block, { type: 'Word' }>) =>
   block.reading ?? (lesson.immersion ? 'hidden' : 'toggle');
 
+/** Compare cues and typed answers as the textarea returns them, without changing the teacher’s spelling. */
+export const comparableText = (text: string) => text.trim().replace(/\r\n?/g, '\n').normalize();
+
+export const typingTarget = (lesson: Lesson, step: Step) => {
+  const text = comparableText(lesson.cards.find((card) => card.id === step.answer)!.text!);
+  return { text, multiline: text.includes('\n') };
+};
+
+/** Resolve just one layer. Each occurrence has its own place, even if the same card occurs twice. */
+export const partsFor = (lesson: Lesson, id: string, mode: PartsBlock['mode']) => {
+  const whole = lesson.cards.find((card) => card.id === id)!;
+  const composition = whole.composition!;
+  const readings = composition.kind === 'text' && shows(mode, 'reading') ? composition.readings : undefined;
+  const parts = composition.parts.map((part) => {
+    const card = lesson.cards.find((card) => card.id === part.card)!;
+    const place = 'strokes' in part ? { strokes: part.strokes } : { form: part.form ?? card.text! };
+    return { card, mode: part.mode, label: part.label, ...place };
+  });
+  return { whole, kind: composition.kind, meaning: composition.meaning, parts, readings };
+};
+
+const spells = (text: string, runs: (string | undefined)[]) => {
+  if (runs.join('') !== text) return false;
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const starts = new Set(Array.from(graphemes.segment(text), ({ index }) => index));
+  let offset = 0;
+  return runs.every((run) => {
+    if (!run || !starts.has(offset)) return false;
+    offset += run.length;
+    return true;
+  });
+};
+
 export const lessonSchema = document.superRefine((lesson, ctx) => {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
   if (new TextEncoder().encode(JSON.stringify(lesson)).length > MAX_LESSON_BYTES) issue([], 'Lessons can be up to 8 MiB.');
@@ -147,17 +200,41 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
   const cards = new Map(lesson.cards.map((entry) => [entry.id, entry]));
   const face = (id: string, field: FaceField) => {
     const card = cards.get(id);
-    if (field !== 'picture') return card?.[field]?.normalize();
+    if (field !== 'picture') return card?.[field] && comparableText(card[field]);
     const image = card?.picture;
     if (!image) return;
     if ('art' in image) return `${image.art}:${image.count}`;
     return 'sticker' in image ? `sticker:${image.sticker}` : `asset:${image.asset}`;
   };
-  lesson.cards.forEach(({ audio, picture, text }, i) => {
+  lesson.cards.forEach(({ id, audio, picture, text, reading, strokes, composition }, i) => {
     if (!text && !picture && !audio) issue(['cards', i], 'Give this card text, a picture or a recording.');
     if (audio && !assets.get(audio)?.startsWith('audio/')) issue(['cards', i, 'audio'], `Missing recording “${audio}”.`);
     if (picture && 'asset' in picture && !assets.get(picture.asset)?.startsWith('image/')) {
       issue(['cards', i, 'picture', 'asset'], `Missing picture “${picture.asset}”.`);
+    }
+    if (!composition) return;
+    const path = ['cards', i, 'composition', 'parts'];
+    if (!text) issue(['cards', i, 'text'], 'Give the whole its written form.');
+    composition.parts.forEach((part, j) => {
+      const source = cards.get(part.card);
+      if (!source || part.card === id) issue([...path, j, 'card'], 'Name a different card for this part.');
+      else for (const field of fields[part.mode]) {
+        if (!source[field]) issue([...path, j, 'mode'], `Card “${part.card}” needs ${field}.`);
+      }
+    });
+    if (composition.kind === 'strokes') {
+      const used = composition.parts.flatMap((part) => part.strokes);
+      if (!strokes || used.length !== strokes.length || new Set(used).size !== used.length || used.some((n) => n > strokes.length)) {
+        issue(path, 'Assign every stroke of the whole exactly once, starting at 1.');
+      }
+    } else if (text) {
+      const { parts, readings } = composition;
+      if (!spells(text, parts.map((part) => part.form ?? cards.get(part.card)?.text))) {
+        issue(path, 'Join the parts in order to spell the whole without splitting a character. Use form for spelling changes.');
+      }
+      if (readings && (!reading || readings.length !== parts.length || !spells(reading, readings))) {
+        issue(['cards', i, 'composition', 'readings'], 'Give one reading per part that together match the whole reading, or omit readings.');
+      }
     }
   });
   lesson.steps.forEach((activity, i) => {
@@ -189,16 +266,20 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
         case 'Word': {
           needs(part.card, 'text');
           if (part.reading === 'shown' || part.reading === 'toggle') needs(part.card, 'reading');
-          const cue = cards.get(part.card);
-          const visible = [cue?.text];
-          if ((lesson.immersion || part.reading) && readingFor(lesson, part) !== 'hidden') visible.push(cue?.reading);
+          const visible = [face(part.card, 'text')];
+          if ((lesson.immersion || part.reading) && readingFor(lesson, part) !== 'hidden') visible.push(face(part.card, 'reading'));
           const targets: (string | undefined)[] = [];
           if (skill === 'write' || skill === 'listen') targets.push(face(item, 'text'));
           if (answer && (skill === 'type' || (choices && shows(choices.mode, 'text')))) targets.push(face(answer, 'text'));
           if (answer && choices && shows(choices.mode, 'reading')) targets.push(face(answer, 'reading'));
-          if (visible.some((word) => word && targets.includes(word.normalize()))) bad('Move the target word to a Hint.');
+          if (visible.some((word) => word && targets.includes(word))) bad('Move the target word to a Hint.');
           break;
         }
+        case 'Parts':
+          for (const field of fields[part.mode]) needs(part.card, field);
+          if (!cards.get(part.card)?.composition) bad(`Card “${part.card}” needs a composition.`);
+          if (skill === 'speak') bad('Use Parts on an observation or a graded question.');
+          break;
         case 'Hint': case 'Reveal':
           for (const field of fields[part.mode]) needs(part.card, field);
           if (skill === 'observe' || skill === 'speak') bad(`Use a ${part.type} only on a question.`);
@@ -233,15 +314,18 @@ export const problems = (error: z.ZodError) => error.issues.slice(0, 16).map(({ 
 }));
 
 /** Emit only catalog calls and validated identifiers. Prose, files and grading never enter the program. */
-export const openUI = (step: Step): string => {
-  const calls = step.view.map((part) => {
+export const openUI = (step: Step, correct = false): string => {
+  const view = correct && step.skill !== 'observe' && step.view.some((part) => part.type === 'Parts')
+    ? step.view.filter((part) => part.type === 'Listen' || part.type === 'Parts' || part.type === 'Reveal')
+    : step.view;
+  const calls = view.map((part) => {
     switch (part.type) {
       case 'Listen': case 'Picture': return `${part.type}("${part.card}")`;
       case 'Word': return `Word("${part.card}"${part.reading ? `, "${part.reading}"` : ''})`;
       case 'Choose': return `Choose("${part.mode}", ${JSON.stringify(part.cards)}${part.when ? `, "${part.when}"` : ''})`;
       case 'Write': return `Write(${part.guided})`;
       case 'Hint': return `Hint("${part.card}", "${part.mode}"${part.when ? `, "${part.when}"` : ''})`;
-      case 'Reveal': return `Reveal("${part.card}", "${part.mode}")`;
+      case 'Parts': case 'Reveal': return `${part.type}("${part.card}", "${part.mode}")`;
       case 'Record': case 'Type': return `${part.type}()`;
     }
   });

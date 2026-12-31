@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import verbi from '../../examples/verbi.json';
+import parts from '../../examples/parts.json';
 import { begin, fits, note, report } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 import Classroom from '../../src/components/classroom/Classroom';
@@ -87,6 +88,56 @@ it('puts unfinished lessons first in the teacher’s order, then files, without 
   expect(within(finished).getByRole('button', { name: /Leggere e scrivere/ })).toBeVisible();
   fireEvent.click(screen.getByText('Earlier lessons'));
   expect(screen.getByText('Old edition · v1')).toBeVisible();
+});
+
+it('reopens only an encountered breakdown in Words without advancing the lesson or showing a later reading', async () => {
+  vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:test'; } static revokeObjectURL() {} });
+  const book = lessonSchema.parse({ ...parts, immersion: {} });
+  const step = book.steps[0];
+  step.view = [{ type: 'Parts', card: 'volcano', mode: 'word' }];
+  const progress = note(begin(book), step, 'seen');
+  const resume = vi.fn();
+  const review = vi.fn();
+  render(<Notebook volume={{ lesson: book, progress, source: 'file', revision: 0 }}
+    close={vi.fn()} resume={resume} review={review} />);
+  fireEvent.click(screen.getByText('Words'));
+  expect(screen.queryByText('林')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show parts for 火山' }));
+  const panel = screen.getByRole('dialog', { name: '火山' });
+  const dialog = within(panel);
+  expect(panel).not.toHaveTextContent('huǒshān');
+  expect(dialog.queryByRole('img', { name: '山顶喷出红色的岩浆' })).toBeNull();
+  const mountain = dialog.getByRole('button', { name: /shān/ });
+  fireEvent.click(mountain);
+  expect(mountain).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+  expect(resume).not.toHaveBeenCalled();
+  expect(review).not.toHaveBeenCalled();
+  expect(progress.events).toHaveLength(1);
+});
+
+it.each([
+  ['picture-word-reading', 'word'],
+  ['picture-word', 'word-reading'],
+  ['word-reading', 'picture-word'],
+])('keeps both the picture and the linked reading in Words after %s then %s', (first, last) => {
+  vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:test'; } static revokeObjectURL() {} });
+  const [meet, , , quiz] = parts.steps;
+  const block = (mode: string) => ({ type: 'Parts', card: 'volcano', mode });
+  const book = lessonSchema.parse({ ...parts, immersion: {}, steps: [
+    { ...meet, view: [block(first)] }, { ...quiz, view: [...quiz.view.slice(0, -1), block(last)] },
+  ] });
+  const seen = note(begin(book), book.steps[0], 'seen');
+  const progress = note({ ...seen, current: quiz.id }, book.steps[1], 'correct', 'volcano');
+  expect(fits(book, progress)).toBe(true);
+  render(<Notebook volume={{ lesson: book, progress, source: 'file', revision: 0 }}
+    close={vi.fn()} resume={vi.fn()} review={vi.fn()} />);
+  fireEvent.click(screen.getByText('Words'));
+  fireEvent.click(screen.getByRole('button', { name: 'Show parts for 火山' }));
+  const panel = screen.getByRole('dialog', { name: '火山' });
+  fireEvent.click(within(panel).getByRole('button', { name: /shān/ }));
+  expect(panel.querySelector('.whole .phonetic [data-active]')).toHaveTextContent('shān');
+  expect(within(panel).getByRole('img', { name: '山顶喷出红色的岩浆' })).toBeVisible();
 });
 
 it('keeps a finished lesson available for review without treating a skip as a correct answer', async () => {
