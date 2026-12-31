@@ -153,9 +153,11 @@ export type Lesson = z.infer<typeof document>;
 export const readingFor = (lesson: Lesson, block: Extract<Block, { type: 'Word' }>) =>
   block.reading ?? (lesson.immersion ? 'hidden' : 'toggle');
 
-/** Textareas return LF even if the teacher's file used CR or CRLF. Keep the original card intact. */
+/** Compare cues and typed answers as the textarea returns them, without changing the teacher’s spelling. */
+export const comparableText = (text: string) => text.trim().replace(/\r\n?/g, '\n').normalize();
+
 export const typingTarget = (lesson: Lesson, step: Step) => {
-  const text = lesson.cards.find((card) => card.id === step.answer)!.text!.replace(/\r\n?/g, '\n');
+  const text = comparableText(lesson.cards.find((card) => card.id === step.answer)!.text!);
   return { text, multiline: text.includes('\n') };
 };
 
@@ -198,7 +200,7 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
   const cards = new Map(lesson.cards.map((entry) => [entry.id, entry]));
   const face = (id: string, field: FaceField) => {
     const card = cards.get(id);
-    if (field !== 'picture') return card?.[field]?.normalize();
+    if (field !== 'picture') return card?.[field] && comparableText(card[field]);
     const image = card?.picture;
     if (!image) return;
     if ('art' in image) return `${image.art}:${image.count}`;
@@ -264,14 +266,13 @@ export const lessonSchema = document.superRefine((lesson, ctx) => {
         case 'Word': {
           needs(part.card, 'text');
           if (part.reading === 'shown' || part.reading === 'toggle') needs(part.card, 'reading');
-          const cue = cards.get(part.card);
-          const visible = [cue?.text];
-          if ((lesson.immersion || part.reading) && readingFor(lesson, part) !== 'hidden') visible.push(cue?.reading);
+          const visible = [face(part.card, 'text')];
+          if ((lesson.immersion || part.reading) && readingFor(lesson, part) !== 'hidden') visible.push(face(part.card, 'reading'));
           const targets: (string | undefined)[] = [];
           if (skill === 'write' || skill === 'listen') targets.push(face(item, 'text'));
           if (answer && (skill === 'type' || (choices && shows(choices.mode, 'text')))) targets.push(face(answer, 'text'));
           if (answer && choices && shows(choices.mode, 'reading')) targets.push(face(answer, 'reading'));
-          if (visible.some((word) => word && targets.includes(word.normalize()))) bad('Move the target word to a Hint.');
+          if (visible.some((word) => word && targets.includes(word))) bad('Move the target word to a Hint.');
           break;
         }
         case 'Parts':

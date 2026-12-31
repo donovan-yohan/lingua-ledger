@@ -84,6 +84,21 @@ it('shows a multiline typing field in the teaching plan without disclosing the a
   expect(JSON.stringify(plan)).not.toContain('화산');
 });
 
+it('catches a multiline answer in a cue or repeated choice even with different line endings', () => {
+  const draft = word('산\r\n화산', '산', '화산', { kind: 'text', parts: [{ ...one, form: '산\r\n' }, two] }, 'ko');
+  const cards = [...draft.cards, { id: 'cue', text: '⛰️ 🌋', reading: '산\r화산' }, { id: 'copy', text: '산\n화산' }];
+  const check = (view: unknown[], skill = 'type') => lessonSchema.safeParse({ ...draft, cards,
+    steps: [{ id: 'recall', item: 'whole', skill, answer: 'whole', view }] });
+  const cue = { type: 'Word', card: 'cue' };
+  const type = { type: 'Type' };
+  expect(check([cue, type, parts]).success).toBe(true);
+  for (const visible of [{ ...cue, card: 'copy' }, { ...cue, reading: 'shown' }]) {
+    expect(check([visible, type, parts]).error?.issues[0].message).toBe('Move the target word to a Hint.');
+  }
+  const choices = { type: 'Choose', mode: 'word', cards: ['whole', 'copy'] };
+  expect(check([cue, choices], 'recognize').error?.issues[0].message).toBe('Use different choices.');
+});
+
 it('keeps the breakdown out of recall cues and the notebook until the answer is correct', () => {
   const draft = word('火山', '火', '山', { kind: 'text', parts: [one, two] });
   const step = { ...draft.steps[0], skill: 'type', answer: 'whole', view: [{ type: 'Type' }, parts] };
