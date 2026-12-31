@@ -4,7 +4,7 @@ Open **Classroom** and choose **Connect an agent** to have a teacher send you le
 
 You can also use **Open file** without signing in. Choose a lesson or backup. **Preview** lets you try any question without saving progress. **Add lesson** keeps a copy on this device.
 
-Use Classroom in a browser if you need to open or save files, print practice grids or record your voice. Recording needs microphone access and a browser that supports it. The Android app keeps its own progress. You can’t move it to a browser.
+Use Classroom in a browser if you need to open or save files, print practice grids or record your voice. Recording needs microphone access and a browser that supports it. The Android app keeps its own bookmark. You can’t move it to a browser.
 
 ## Keep your progress
 
@@ -16,13 +16,15 @@ When you’re signed in, starting an exercise pauses your other timer. Your dail
 
 Time stops when you finish, leave, hide the page or go five minutes without interacting. Returning to the exercise resumes timing unless another task took over. A session belongs to the day it started, with a new day at 4 am. If you save the day or change the entry’s date, language, activity or tags, further practice goes into a separate entry. Previews, the lesson list and notebooks don’t count.
 
-The lesson notebook keeps attempts in this browser, separately for guests, each account, and each edition. Before you clear site data or change devices:
+When you’re signed in, teachers with practice history access can see when you studied, how much you did and each attempt, including mistakes, hints, retries and reviews. You don’t need to send anything. Older attempts and offline work sync the next time you open Lingua Ledger online on the device you used. Teachers who could read reports already have this access. You can revoke a key in **Settings → Teaching agents → Manage access**.
+
+Your bookmark and notebook stay on each device, separately for guests, each account and each edition. Only attempts on assignments sync, not attempts on file copies or previews. Before you clear site data or change devices:
 
 1. Open the notebook beside the lesson and choose **Files**.
 2. Pick **Save backup** for the lesson and your progress. **Save lesson** leaves out your attempts.
 3. On the other device, choose **Open file** in Classroom, select the backup, then choose **Restore**. It restores a file copy, not a teacher assignment. A backup from Settings does not include classroom progress.
 
-Under **Progress**, check which answers you recalled unaided and where you used hints or tried again. **Save report** downloads a snapshot. For assigned lessons, **Share report** lets agents with report access read that snapshot. Share again to update it. **Unshare** removes the server copy, not copies someone has already saved. To remove a report from another device or an earlier edition, go to **Settings → Teaching agents → Shared reports** and choose **Unshare**.
+Under **Progress**, check which answers you recalled unaided and where you used hints or tried again. **Save report** downloads a copy of this device’s results for you.
 
 Voice playback is for comparison. The app does not score pronunciation. Neither voice clips nor handwriting go into reports or backups. For cards with text and stroke models, use **Words** to replay them or print practice grids.
 
@@ -56,11 +58,11 @@ To set the pace in your lesson:
 ## Connect a teaching agent
 
 1. In an empty Classroom, choose **Connect an agent** and sign in. You can also use **Settings → Teaching agents → Manage access**.
-2. Name your agent. Only connect an agent you trust to read, edit, publish, schedule and withdraw lessons for this account. It can send lessons to your queue without asking each time. **Manage goals** and **Read shared reports** are separate choices. Goal access includes language names and active tags.
+2. Name your agent. Only connect an agent you trust to read, edit, publish, schedule and withdraw lessons for this account. It can send lessons to your queue without asking each time. **Manage goals** and **See practice history** are separate choices. Goal access includes language names and active tags. Practice history includes past and future results.
 3. Choose **Create 90-day key**. Store the key in the agent's secret manager while it is visible. Never put it in chat, command arguments, lesson files, or Git.
 4. Give the CLI process `LL_URL` set to your site's HTTPS origin and `LL_TOKEN` from the secret manager. Run `node cli/ll.ts access` to check permissions and expiry. If an older key says **Publishing is off**, choose **Allow direct publishing** once in **Manage access**. This doesn’t send any drafts or change other permissions. Revoke a key in **Manage access** if it is lost or no longer needed.
 
-If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher direct publishing, goal management and access to shared reports for 90 days. The old key stops working. If the link expires or the site restarts, a teacher with a working lesson key can send a fresh link. If the key expired or you revoked it, create a new one in **Settings → Teaching agents → Manage access**.
+If a connected teacher sends you a replacement link, open it on your phone or computer. Sign in with the same learner account. Check the teacher’s name and permissions before choosing **Replace key**. This gives that teacher direct publishing, goal management and access to practice history for 90 days. The old key stops working. If the link expires or the site restarts, a teacher with a working lesson key can send a fresh link. If the key expired or you revoked it, create a new one in **Settings → Teaching agents → Manage access**.
 
 A teacher’s key manager can import `requestReplacement` from `cli/connection.ts` and call it with the site origin, current key and an async function that saves the pending key securely. Keep the current key separate until the replacement works. The function returns the learner’s approval link and expiry only after the save succeeds. It works even before the first draft. The link expires after 24 hours or when the old key expires, whichever comes first.
 
@@ -84,11 +86,15 @@ After review, `node cli/ll.ts publish verbi --reviewed --rev 1 --position 2` pub
 
 Every edit changes the revision. For recurring lessons, use a stable ID for each planned lesson. Check the published version, date and position before creating another assignment. If a request times out or the revision has changed, read `lessons` and inspect the saved content before retrying. To revise a published lesson, increase its version. Learners keep their earlier progress. Run `node cli/ll.ts help` for all commands, including goals and reports.
 
-`reports [ID]` returns up to 20 of the most recently shared matching reports, newest first, within a 24 MiB data limit. Sharing replaces the previous snapshot for that edition. An older report may still be shared even if it isn’t in the list.
+`reports` reads the learner’s synced history. `reports ID` narrows it to one lesson across editions. Each edition includes progress and the ordered attempts, not just the most recent answer. Use each attempt’s `at` (milliseconds since the Unix epoch) for the time and `day` for the learner’s study day. `sharedAt` is the last sync, not the lesson time. If the last result has a `next` value, pass it to `reports --next CURSOR` and continue until there’s no `next`.
+
+Each page holds up to 100 editions or 24 MiB. If one edition needs several pages, each has a `part` with the attempt offset, total and revision. Save the pages in order and run `ll review FIRST --more SECOND` or `ll revise SOURCE FIRST NEW_ID TITLE --more SECOND`. Repeat `--more PAGE` for each further part of that edition. If practice changes while you read, fetch the edition again rather than mixing revisions.
+
+`reports --time` reads the Classroom time recorded in the ledger. Use `seconds` for the credited duration, including learner corrections. `intervals` are the original timed stretches. A vocabulary review can mix lessons, so count its time once per entry, not once per lesson. Older attempts can predate automatic timing. Don’t turn a missing duration into zero or guess it from the gaps between answers.
 
 ## Prepare a revision exercise
 
-Use a report the learner has shared. For reports that include **Review due** answers, use the CLI from version 0.9.0 or later. `node cli/ll.ts reports verbi | node cli/ll.ts review -` ranks up to eight pairs of items and skills per edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. A spoken attempt can appear on this list even if the learner made no mistakes. You can also pass a saved report file instead of `-`.
+Use the CLI from version 0.10.0 or later. `node cli/ll.ts reports verbi | node cli/ll.ts review -` counts attempts by study day and ranks up to eight pairs of items and skills per edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. A spoken attempt can appear on this list even if the learner made no mistakes. You can also pass a saved report file instead of `-`.
 
 For example, to practise questions from edition 1 of `verbi`, work in a private folder with the CLI available as `ll`:
 

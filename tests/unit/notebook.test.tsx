@@ -234,6 +234,8 @@ it('keeps a downloaded edition available after withdrawal even before the first 
   fireEvent.click(await screen.findByText('Earlier lessons'));
   fireEvent.click(screen.getByText(`${lesson.title} · v1`));
   expect(await screen.findByRole('heading', { name: lesson.title })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /share/i })).toBeNull();
+  expect(screen.getByText(/results automatically/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Start' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   expect(screen.getByRole('button', { name: 'Save lesson' })).toBeVisible();
@@ -244,7 +246,7 @@ it.each(['timer', 'visibility'])('updates due items across 4 am without reopenin
   const step = lesson.steps[2];
   const progress = note(begin(lesson, [], [step.id]), step, 'correct', 'read');
   const review = vi.fn();
-  render(<Notebook owner="guest" volume={{ source: 'file', lesson, progress: { ...progress, current: null }, revision: 1 }}
+  render(<Notebook volume={{ source: 'file', lesson, progress: { ...progress, current: null }, revision: 1 }}
     close={vi.fn()} resume={vi.fn()} review={review} />);
   expect(screen.getByRole('button', { name: 'Again' })).toBeVisible();
   act(() => {

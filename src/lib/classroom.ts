@@ -1,10 +1,10 @@
-import { createStore, get, getMany, keys, promisifyRequest } from 'idb-keyval';
+import { get, getMany, keys, promisifyRequest } from 'idb-keyval';
 import { z } from 'zod';
 import { begin, fits, MAX_ATTEMPTS, MAX_PROGRESS_BYTES, progressSchema, type Progress } from '../../shared/learning.ts';
 import { lessonSchema, MAX_LESSON_BYTES, problems, type Lesson } from '../../shared/lesson.ts';
 import { api } from './api';
+import { classroomStore as store, pageSaved } from './classroomSync';
 
-const store = createStore('ledger-classroom', 'books');
 export type Source = 'example' | 'file' | 'assigned';
 export interface Cover {
   id: string;
@@ -122,6 +122,7 @@ export const savePage = async (owner: string, volume: Volume, progress: Progress
     if ((old?.revision ?? 0) !== revision) throw new Error('Progress changed in another tab. Reopen the lesson.');
     books.put({ ...next, reviewDays: lesson.reviewDays }, id);
   });
+  if (source === 'assigned') pageSaved(id);
   return { source, lesson, ...next };
 };
 

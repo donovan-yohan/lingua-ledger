@@ -38,15 +38,18 @@ it('switches just the selected older connection to direct publishing once', asyn
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ directPublishing: true });
 });
 
-it('creates a direct publisher without silently opting into reports or goals', async () => {
+it.each([true, false])('includes practice history by default and respects the choice: %s', async (reports) => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(Response.json({ token: 'test-only' }));
   vi.stubGlobal('fetch', fetch);
   render(<Access owner="b" close={vi.fn()} />);
   await userEvent.type(await screen.findByLabelText('Agent name'), 'Tutor');
+  const history = screen.getByLabelText('See practice history');
+  expect(history).toBeChecked();
+  if (!reports) await userEvent.click(history);
   await userEvent.click(screen.getByRole('button', { name: 'Create 90-day key' }));
   expect(await screen.findByRole('button', { name: 'Copy key' })).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls[1][0]).toBe('/api/classroom/keys');
   expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'POST', headers: { 'X-Ledger-User': 'b' } });
-  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ name: 'Tutor', goals: false, reports: false, approvalRequired: false });
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ name: 'Tutor', goals: false, reports, approvalRequired: false });
 });

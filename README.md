@@ -5,7 +5,7 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 ![The practice screen at night](docs/practice.png)
 
 - **One clock, many tasks.** Starting or resuming something pauses whatever was running. Unfinished tasks wait for you.
-- **Classroom.** Listen, pick a picture, practise writing or review vocabulary from your lessons. In a supported browser, record and play back your voice. Progress stays on this device. When you’re signed in, practice time goes into your ledger automatically.
+- **Classroom.** Listen, pick a picture, practise writing or review vocabulary from your lessons. In a supported browser, record and play back your voice. When you’re signed in, practice time goes into your ledger. Teachers with history access see your assigned lesson results and review attempts automatically.
 - **Focus.** One task and its time. Escape or **Exit focus** brings everything back, and the clock never notices.
 - **Tags.** Mark any task with your own tags, a separate list for each language. Start from kanji, vocab, pitch accent and others, or make one for your textbook.
 - **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.
@@ -33,7 +33,7 @@ While changing the code, run `npm run dev:server` and `npm run dev` in two termi
 
 Open **Classroom** to connect a teaching agent. The agent prepares lessons privately and sends them straight to your queue, now or on a study day it chooses. You can also open a lesson file without an account. Choose **Preview** to try any question or **Add lesson** to keep it on this device.
 
-See [Classroom and teaching agents](docs/classroom.md) for authoring, picture-first exercises, scheduling and shared results. The files in [examples](examples/) are optional references.
+See [Classroom and teaching agents](docs/classroom.md) for authoring, picture-first exercises, scheduling and practice history. The files in [examples](examples/) are optional references.
 
 ## Host your own
 

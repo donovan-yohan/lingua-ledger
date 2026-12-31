@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { begin, note } from '../../shared/learning.ts';
+import { reviewPlan } from '../../cli/review.ts';
+import { begin, MAX_ATTEMPTS, MAX_PROGRESS_BYTES, note } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 import { createApp } from '../../server/app.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
@@ -270,7 +272,167 @@ it('keeps previews private, pins reviewed revisions, and never changes time or a
   expect((await a.browser('docket')).body).toMatchObject({ entries: docket.entries, version: docket.version });
 });
 
-it('accepts only learner-shared evidence for their edition; an agent cannot submit attempts or get recordings', async () => {
+it('combines saved attempts across devices, old reports and late retries without losing earlier answers', async () => {
+  const a = await learner('Amy', false, true);
+  const b = await learner('Bo', false, true);
+  const step = lesson.steps[3];
+  const wrong = note(begin(lesson, [], [step.id]), step, 'wrong', 'yi', 3000);
+  const retry = note(wrong, step, 'correct', 'er', 4000);
+  const earlier = note(begin(lesson, [], [step.id]), step, 'correct', 'er', 2000);
+  const send = async (progress: typeof retry) => (await a.browser('classroom/progress', 'POST', { progress })).status;
+  await a.agent(path, 'PUT', { revision: 0, lesson });
+  expect(await send(wrong)).toBe(404);
+  await a.agent(`${path}/publish`, 'POST', publish);
+  expect((await b.browser('classroom/progress', 'POST', { progress: wrong })).status).toBe(404);
+  expect((await a.agent('classroom/progress', 'POST', { progress: wrong })).status).toBe(401);
+  expect(await send({ ...wrong, version: 2 })).toBe(404);
+  expect(await send({ ...wrong, current: 'missing' })).toBe(422);
+  expect((await a.browser('classroom/reports', 'POST', { progress: wrong, revision: 0 })).status).toBe(204);
+  expect(await send(retry)).toBe(204);
+  expect(await send({ ...retry, current: null })).toBe(204);
+  expect(await send(earlier)).toBe(204);
+  const result = (await a.agent('agent/reports')).body;
+  expect(result).toMatchObject([{
+    attempts: [...earlier.events, ...retry.events], current: null, skills: [{ independent: 1, wrong: 1, retries: 1 }],
+  }]);
+  expect(await send(wrong)).toBe(204);
+  expect(await send(retry)).toBe(204);
+  expect(await send({ ...wrong, events: [{ ...wrong.events[0], at: 5000 }] })).toBe(409);
+  expect((await a.browser(`classroom/reports/${lesson.id}/1`, 'DELETE')).status).toBe(409);
+  expect((await a.agent('agent/reports')).body).toEqual(result);
+  expect((await b.agent('agent/reports')).body).toEqual([]);
+  expect((await a.agent(`${path}/withdraw`, 'POST', { revision: 2 })).status).toBe(200);
+  const later = note(begin(lesson), lesson.steps[0], 'seen');
+  expect(await send(later)).toBe(204);
+  expect((await a.agent(`agent/reports?id=${lesson.id}`)).body[0].attempts).toHaveLength(4);
+  expect((await a.browser(`classroom/keys/${a.key.id}`, 'DELETE')).status).toBe(204);
+  expect((await a.agent('agent/reports')).status).toBe(401);
+});
+
+it('shows Previous without letting a delayed copy undo a newer bookmark', async () => {
+  const a = await learner('Amy', false, true);
+  await a.agent(path, 'PUT', { revision: 0, lesson });
+  await a.agent(`${path}/publish`, 'POST', publish);
+  const [one, two, three] = lesson.steps;
+  const first = note(begin(lesson), one, 'seen');
+  const second = note({ ...first, current: two.id }, two, 'seen');
+  const send = async (current: string, pageRevision: number) => {
+    const progress = { ...second, current };
+    expect((await a.browser('classroom/progress', 'POST', { progress, pageRevision })).status).toBe(204);
+    return (await a.agent('agent/reports')).body[0];
+  };
+  const next = await send(three.id, 3);
+  expect(next.current).toBe(three.id);
+  expect(next).not.toHaveProperty('pageRevision');
+  const previous = await send(two.id, 4);
+  expect(previous).toMatchObject({ current: two.id, attempts: second.events });
+  expect(await send(three.id, 3)).toEqual(previous);
+  expect((await send(three.id, 5)).current).toBe(three.id);
+});
+
+it('accepts two full notebooks and pages a single large edition without repeating or omitting answers', async () => {
+  const a = await learner('Amy', false, true);
+  const b = await learner('Bo', false, true);
+  const step = { ...lesson.steps[3], id: 'hear-er-'.padEnd(64, 'x') };
+  const edition = { ...lesson, steps: [step] };
+  expect((await a.agent(path, 'PUT', { revision: 0, lesson: edition })).status).toBe(200);
+  expect((await a.agent(`${path}/publish`, 'POST', publish)).status).toBe(200);
+  const notebook = (at: number) => {
+    const start = note(begin(edition), step, 'wrong', 'yi', at);
+    const events = Array.from({ length: MAX_ATTEMPTS - 1 }, () => ({ ...start.events[0], id: crypto.randomUUID() }));
+    return note({ ...start, events }, step, 'correct', 'er', at + 1);
+  };
+  const one = notebook(1000);
+  const two = notebook(2000);
+  expect(Buffer.byteLength(JSON.stringify(one.events)) + Buffer.byteLength(JSON.stringify(two.events))).toBeGreaterThan(MAX_PROGRESS_BYTES);
+  const upload = async (progress: typeof one) => (await a.browser('classroom/progress', 'POST', { progress })).status;
+  expect(await upload(one)).toBe(204);
+  expect(await upload(two)).toBe(204);
+  const first = (await a.agent('agent/reports')).body;
+  const page = first[0];
+  expect(page.part).toMatchObject({ offset: 0, total: MAX_ATTEMPTS * 2 });
+  expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(MAX_PROGRESS_BYTES);
+  const route = `agent/reports?id=${page.next}`;
+  expect((await b.agent(route)).body).toEqual([]);
+  const last = (await a.agent(route)).body[0];
+  expect(last.part).toEqual({ ...page.part, offset: page.attempts.length });
+  expect(last.next).toBeUndefined();
+  expect([...page.attempts, ...last.attempts].map((event) => event.id)).toEqual([...one.events, ...two.events].map((event) => event.id));
+  expect(page.skills[0]).toMatchObject({ wrong: 2 * (MAX_ATTEMPTS - 1), retries: 2, independent: 0 });
+  expect(reviewPlan([page, last]).editions[0].days).toEqual([
+    { day: one.events[0].day, steps: 1, correct: 2, wrong: 2 * (MAX_ATTEMPTS - 1) },
+  ]);
+  expect(await upload(note(begin(edition), step, 'correct', 'er', 500))).toBe(204);
+  expect((await a.agent(route)).status).toBe(409);
+}, 30_000);
+
+it('shows only the learner’s recorded lesson and review time, even before any answers arrive', async () => {
+  const a = await learner('Amy', false, true);
+  const b = await learner('Bo', false, true);
+  const restricted = await learner('Cal');
+  await a.agent(path, 'PUT', { revision: 0, lesson });
+  await a.agent(`${path}/publish`, 'POST', publish);
+  const route = 'agent/reports?id=_time';
+  const start = 1_789_000_000_000;
+  const measure = (scope: string, offset: number) => ({
+    type: 'measure', entryId: `class:${createHash('sha256').update(scope).digest('hex').slice(0, 32)}:${crypto.randomUUID()}`, intervalId: crypto.randomUUID(),
+    startedAt: start + offset, at: start + offset + 6000,
+    details: {
+      title: 'Private title', note: 'Private notes', link: '', day: '2026-09-02', languages: [{ id: 'zh', weight: 1 }],
+      activity: scope === 'review' ? 'vocabulary' : 'lesson', tags: ['private-tag'],
+    },
+  });
+  const assigned = measure(`assigned:${lesson.id}:1`, 0);
+  const review = measure('review', 10000);
+  const file = measure(`file:${lesson.id}:1`, 20000);
+  const other = measure(`assigned:${lesson.id}:2`, 30000);
+  const response = await a.browser('docket', 'POST', { ops: [assigned, review, file, other] });
+  expect(response.body.results).toEqual(Array(4).fill({ ok: true }));
+  const time = (await a.agent(route)).body;
+  expect(time).toEqual([
+    { kind: 'lesson', lesson: lesson.id, version: 1, language: 'zh', day: '2026-09-02', seconds: 6,
+      adjusted: false, intervals: [{ startedAt: start, endedAt: start + 6000 }] },
+    { kind: 'review', language: 'zh', day: '2026-09-02', seconds: 6,
+      adjusted: false, intervals: [{ startedAt: start + 10000, endedAt: start + 16000 }] },
+  ]);
+  expect((await a.agent('agent/reports')).body).toEqual([]);
+  expect((await b.agent(route)).body).toEqual([]);
+  expect((await restricted.agent(route)).status).toBe(403);
+  expect((await a.browser('docket', 'POST', { ops: [
+    { type: 'edit', at: start + 40000, entryId: assigned.entryId, patch: { correction: { seconds: 11, taps: [assigned.intervalId] } } },
+    { type: 'remove', at: start + 50000, entryId: review.entryId, stops: [] },
+  ] })).body.results).toEqual([{ ok: true }, { ok: true }]);
+  expect((await a.agent(route)).body).toEqual([{ ...time[0], seconds: 11, adjusted: true }]);
+  await a.browser(`classroom/keys/${a.key.id}`, 'DELETE');
+  expect((await a.agent(route)).status).toBe(401);
+});
+
+it('reaches every earlier edition beyond the first page, with the same permission check on every read', async () => {
+  const a = await learner('Amy', false, true);
+  const b = await learner('Bo', false, true);
+  const denied = await learner('Cal');
+  for (let version = 1; version <= 101; version++) {
+    const book = { ...lesson, version };
+    const revision = (version - 1) * 2;
+    await a.agent(path, 'PUT', { revision, lesson: book });
+    await a.agent(`${path}/publish`, 'POST', { ...publish, revision: revision + 1 });
+    const progress = note(begin(book), book.steps[0], 'seen');
+    expect((await a.browser('classroom/progress', 'POST', { progress })).status).toBe(204);
+  }
+  for (const selector of ['', `?id=${lesson.id}`]) {
+    const first = (await a.agent(`agent/reports${selector}`)).body;
+    expect(first).toHaveLength(100);
+    const route = `agent/reports?id=${first.at(-1).next}`;
+    expect((await b.agent(route)).body).toEqual([]);
+    expect((await denied.agent(route)).status).toBe(403);
+    const last = (await a.agent(route)).body;
+    expect(last).toMatchObject([{ lesson: lesson.id, version: 1 }]);
+    expect(last[0]).not.toHaveProperty('next');
+    expect([...first, ...last].map((r) => r.version)).toEqual(Array.from({ length: 101 }, (_, i) => 101 - i));
+  }
+});
+
+it('keeps older clients’ report revisions scoped to the learner and edition', async () => {
   const a = await learner('Amy', false, true);
   const b = await learner('Bo', false, true);
   const step = lesson.steps[3];
@@ -344,6 +506,9 @@ it('unsharing wins even while the first report is still uploading in another tab
   expect((await a.browser(`classroom/reports/${lesson.id}/1`, 'DELETE')).status).toBe(204);
   expect(await finish()).toBe(409);
   expect((await a.agent('agent/reports')).body).toEqual([]);
+  // An old snapshot revision must not permanently disable the new notebook sync.
+  expect((await a.browser('classroom/progress', 'POST', { progress })).status).toBe(204);
+  expect((await a.agent('agent/reports')).body).toMatchObject([{ attempts: progress.events }]);
 });
 
 it('signing out during an upload prevents issuing a key or sharing a report', async () => {
@@ -353,9 +518,11 @@ it('signing out during an upload prevents issuing a key or sharing a report', as
   const progress = note(begin(lesson), lesson.steps[0], 'seen');
   const issue = await uploading(a.cookie, 'keys', { name: 'Late', goals: false, reports: false });
   const share = await uploading(a.cookie, 'reports', { revision: 0, progress });
+  const automatic = await uploading(a.cookie, 'progress', { progress });
   expect((await a.browser('session', 'DELETE')).status).toBe(204);
   expect(await issue()).toBe(401);
   expect(await share()).toBe(401);
+  expect(await automatic()).toBe(401);
   expect((await a.agent('agent/reports')).body).toEqual([]);
 });
 

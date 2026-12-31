@@ -14,6 +14,7 @@ export type Attempt = z.infer<typeof attempt>;
 export const MAX_ATTEMPTS = 50_000;
 // Covers 50,000 attempts with full-length IDs, the queue and the upload envelope.
 export const MAX_PROGRESS_BYTES = 24 * 1024 * 1024;
+export const reportCursor = /^_(all|lesson)-(\d{1,16})(?:-(\d{1,10})-(\d{1,16}))?$/;
 export const progressSchema = z.strictObject({
   lesson: lessonId, version: z.int().positive(), run: z.uuid(), queue: z.array(lessonId).min(1).max(160),
   current: lessonId.nullable(), events: z.array(attempt).max(MAX_ATTEMPTS),
