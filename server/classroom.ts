@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { fits, MAX_PROGRESS_BYTES, progressSchema, report } from '../shared/learning.ts';
+import { MAX_PROGRESS_BYTES, progressSchema } from '../shared/learning.ts';
 import { MAX_LESSON_BYTES, lessonId, lessonSchema, problems, type Lesson } from '../shared/lesson.ts';
 import { deleteGoal, putGoal } from '../shared/settings.ts';
 import { randomToken, sha256, type User } from './auth.ts';
 import { goal, readSettings, settingsSchema, writeSettings } from './backup.ts';
+import { history, practiceTime, saveProgress } from './classroomHistory.ts';
 import { transaction, type Db } from './db.ts';
 import { day, id } from './docket.ts';
 import { keyLifetime, type teacherConnections } from './teacherConnections.ts';
@@ -18,7 +19,8 @@ const keyOptions = z.strictObject({
 });
 const revision = z.int().nonnegative();
 const enablePublishing = z.strictObject({ directPublishing: z.literal(true) });
-const share = z.strictObject({ revision, progress: progressSchema });
+const checkpoint = z.strictObject({ progress: progressSchema });
+const share = checkpoint.extend({ revision });
 const draft = z.strictObject({ revision, lesson: lessonSchema });
 const schedule = z.strictObject({ revision, startDay: day.nullable(), position: z.int().min(0).max(100_000) });
 const publish = schedule.extend({ reviewed: z.literal(true) });
@@ -109,37 +111,30 @@ export const classroomRoutes = (db: Db) => {
       .get(c.get('user').id, c.req.param('id'), c.req.param('version'));
     return row ? c.json({ revision: row.revision, shared: row.shared_at !== null }) : c.json(missing, 404);
   });
-  app.post('/reports', bodyLimit({ maxSize: MAX_PROGRESS_BYTES }), async (c) => {
-    const body = share.safeParse(await c.req.json().catch(() => null));
+  app.post('/:action{reports|progress}', bodyLimit({ maxSize: MAX_PROGRESS_BYTES }), async (c) => {
+    const data = await c.req.json().catch(() => null);
     if (!c.get('stillSignedIn')()) return c.json({ error: 'Please sign in again.' }, 401);
-    if (!body.success) return c.json({ error: 'Invalid report.' }, 400);
-    const owner = c.get('user').id;
-    const { progress, revision } = body.data;
-    const { lesson, version } = progress;
-    const content = edition(db, owner, lesson, version);
-    if (!content) return c.json(missing, 404);
-    if (!fits(content, progress)) return c.json({ error: 'This report belongs to another lesson.' }, 422);
-    const value = JSON.stringify(report(content, progress));
-    const saved = transaction(db, () => {
-      const result = db.prepare(`UPDATE editions SET report_revision = report_revision + 1
-        WHERE user_id = ? AND lesson_id = ? AND version = ? AND report_revision = ?`).run(owner, lesson, version, revision);
-      if (!result.changes) return false;
-      db.prepare(`INSERT INTO shared_reports (user_id, lesson_id, version, shared_at, value) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(user_id, lesson_id, version) DO UPDATE SET shared_at=excluded.shared_at, value=excluded.value`)
-        .run(owner, lesson, version, Date.now(), value);
-      return true;
-    });
-    return saved ? c.body(null, 204) : c.json({ error: 'Sharing changed. Choose Share report again to send this copy.' }, 409);
+    const body = (c.req.param('action') === 'progress' ? checkpoint : share).safeParse(data);
+    if (!body.success) return c.json({ error: 'Invalid progress.' }, 400);
+    const expected = 'revision' in body.data && typeof body.data.revision === 'number' ? body.data.revision : undefined;
+    const status = saveProgress(db, c.get('user').id, body.data.progress, expected);
+    if (status === 204) return c.body(null, 204);
+    if (status === 404) return c.json(missing, 404);
+    if (status === 409) return c.json(conflict, 409);
+    return c.json({ error: 'Check the lesson edition and notebook size.' }, status);
   });
   app.delete('/reports/:id/:version', (c) => {
     const target = [c.get('user').id, c.req.param('id'), c.req.param('version')];
-    transaction(db, () => {
+    const removed = transaction(db, () => {
+      if (db.prepare(`SELECT 1 FROM shared_reports WHERE user_id = ? AND lesson_id = ? AND version = ?
+        AND json_type(value, '$.finished') IS NOT NULL`).get(...target)) return false;
       // Cancel outstanding approvals even if the first upload hasn't arrived yet.
       db.prepare('UPDATE editions SET report_revision = report_revision + 1 WHERE user_id = ? AND lesson_id = ? AND version = ?')
         .run(...target);
       db.prepare('DELETE FROM shared_reports WHERE user_id = ? AND lesson_id = ? AND version = ?').run(...target);
+      return true;
     });
-    return c.body(null, 204);
+    return removed ? c.body(null, 204) : c.json({ error: 'Results sync automatically. Manage teaching access in Settings.' }, 409);
   });
   return app;
 };
@@ -248,14 +243,8 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
   app.get('/reports', (c) => {
     const { owner, reports } = c.get('grant');
     if (!reports) return c.json({ error: 'Reports are not enabled for this key.' }, 403);
-    const id = c.req.query('id') ?? null;
-    const rows = db.prepare(`WITH recent AS (
-      SELECT rowid, shared_at, octet_length(value) AS bytes FROM shared_reports
-      WHERE user_id = ? AND (? IS NULL OR lesson_id = ?) ORDER BY shared_at DESC, rowid DESC LIMIT 20
-    ) SELECT shared_at, value FROM shared_reports WHERE user_id = ? AND rowid IN (
-      SELECT rowid FROM (SELECT rowid, sum(bytes) OVER (ORDER BY shared_at DESC, rowid DESC) AS total FROM recent) WHERE total <= ?
-    ) ORDER BY shared_at DESC, rowid DESC`).all(owner, id, id, owner, MAX_PROGRESS_BYTES);
-    return c.json(rows.map(({ shared_at, value }) => ({ sharedAt: shared_at, ...JSON.parse(String(value)) })));
+    const selector = c.req.query('id');
+    return c.json(selector === '_time' ? practiceTime(db, owner) : history(db, owner, selector));
   });
   app.get('/goals', (c) => {
     const { owner, goals } = c.get('grant');

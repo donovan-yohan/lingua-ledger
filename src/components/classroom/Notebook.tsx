@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { dueSteps, notebookCards, report } from '../../../shared/learning.ts';
-import { api } from '../../lib/api';
 import { copyOf, download, type Volume } from '../../lib/classroom';
 import { Spot } from '../art';
 import { Bar, Button, Dialog, IconButton } from '../controls';
@@ -12,12 +11,10 @@ import { fileBlob, useSound } from '../../lib/sound';
 const labels = { observe: 'Seen', listen: 'Listening', recognize: 'Reading', write: 'Writing', speak: 'Speaking', type: 'Typing' };
 const tabs = ['Progress', 'Words', 'Files'] as const;
 
-export const Notebook = ({ owner, volume, close, resume, review }: {
-  owner: string; volume: Volume; close: () => void; resume: () => void; review: (queue?: string[]) => void;
+export const Notebook = ({ volume, close, resume, review }: {
+  volume: Volume; close: () => void; resume: () => void; review: (queue?: string[]) => void;
 }) => {
   const [tab, setTab] = useState<typeof tabs[number]>('Progress');
-  const [sharing, setSharing] = useState<'idle' | 'busy' | { revision: number; shared: boolean }>('idle');
-  const [message, setMessage] = useState('');
   const [demo, setDemo] = useState('');
   const sound = useSound();
   const { lesson, progress, source } = volume;
@@ -30,22 +27,6 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
     const card = cards.find((one) => one.id === id);
     if (lesson.immersion && !card?.text) return card?.picture ? <Picture picture={card.picture} assets={lesson.assets} grouped /> : card?.reading ?? '•';
     return card?.text ?? card?.picture?.alt ?? id;
-  };
-  const reportPath = `/api/classroom/reports/${lesson.id}/${lesson.version}`;
-  const share = async (action: 'prepare' | 'remove' | number) => {
-    if (sharing === 'busy') return;
-    setSharing('busy');
-    setMessage('');
-    try {
-      if (action === 'prepare') {
-        setSharing(await api<{ revision: number; shared: boolean }>(reportPath, 'GET', undefined, undefined, owner));
-        return;
-      }
-      if (action === 'remove') await api(reportPath, 'DELETE', undefined, undefined, owner);
-      else await api('/api/classroom/reports', 'POST', { revision: action, progress }, undefined, owner);
-      setMessage(action === 'remove' ? 'Report removed.' : 'Report shared.');
-    } catch (error) { setMessage((error as Error).message); }
-    setSharing('idle');
   };
   const file = `${lesson.id}-v${lesson.version}`;
   return (
@@ -82,20 +63,8 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
               {row.due && <small className="due">{row.due <= today ? 'Review' : row.due}</small>}
             </div>
           ))}
-          <div className="line wrap">
-            {!window.LedgerPhone && <Button icon="week" look="soft" onClick={() => download(`${file}-report`, report(lesson, progress))}>Save report</Button>}
-            {source === 'assigned' && <>
-              <Button disabled={sharing !== 'idle' || !progress.events.length} onClick={() => share('prepare')}>Share report</Button>
-              <Button disabled={sharing !== 'idle'} onClick={() => share('remove')}>Unshare</Button>
-            </>}
-          </div>
-          {message && <p role="status">{message}</p>}
-          {typeof sharing === 'object' && (
-            <Dialog title={sharing.shared ? 'Replace the shared report?' : 'Share this report?'} onClose={() => setSharing('idle')}>
-              <p>Agents with report access can read your attempts and hints. No voice clips or handwriting.</p>
-              <Button look="primary" onClick={() => share(sharing.revision)}>Share</Button>
-            </Dialog>
-          )}
+          {source === 'assigned' && <p className="sub">Teachers with access to your practice history see these results automatically when you’re online.</p>}
+          {!window.LedgerPhone && <Button icon="week" look="soft" onClick={() => download(`${file}-report`, report(lesson, progress))}>Save report</Button>}
         </div>
       )}
       {tab === 'Words' && (
@@ -132,7 +101,7 @@ export const Notebook = ({ owner, volume, close, resume, review }: {
       {tab === 'Files' && (
         <div className="sheet records">
           <div className="line"><Spot /><h2>{lesson.course} · v{lesson.version}</h2></div>
-          {window.LedgerPhone ? <p>Progress stays in this app. To save files, practise in a browser instead.</p> : (
+          {window.LedgerPhone ? <p>To save files, practise in a browser instead.</p> : (
             <div className="line wrap">
               <Button icon="folder" look="soft" onClick={() => download(`${file}-backup`, copyOf(volume))}>Save backup</Button>
               <Button onClick={() => download(file, lesson)}>Save lesson</Button>

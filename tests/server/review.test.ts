@@ -45,7 +45,9 @@ test('keeps editions separate and reports the full row count even when focus is 
   assert.equal(editions[0].skillCount, 9);
   assert.equal(editions[0].focus.length, 8);
   assert.equal(editions[0].focus[0].item, 'san');
-  assert.deepEqual(editions[1], { lesson: next.id, version: next.version, skillCount: 0, focus: [] });
+  assert.deepEqual(editions[1], {
+    lesson: next.id, version: next.version, completed: 0, total: next.steps.length, finished: undefined, skillCount: 0, focus: [], days: [],
+  });
 });
 
 test('rejects invalid snapshots without echoing input', () => {

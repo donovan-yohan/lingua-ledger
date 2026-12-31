@@ -15,7 +15,7 @@ metadata:
 
 ## When to use
 
-Use to write or revise lessons, schedule reviewed work, manage time goals, or read a report the learner shared. Start with the [teaching workflow](templates/teach.md) (`ll prompt teach`), then the [draft](templates/draft.md) or [review](templates/review.md) instructions.
+Use to write or revise lessons, schedule reviewed work, manage time goals, or read practice history. Start with the [teaching workflow](templates/teach.md) (`ll prompt teach`), then the [draft](templates/draft.md) or [review](templates/review.md) instructions.
 
 ## Procedure
 
@@ -26,14 +26,14 @@ Use to write or revise lessons, schedule reviewed work, manage time goals, or re
 5. Run `ll validate FILE` and `ll render FILE`. Fix each reported field and rerun. Use **Classroom → Open file → Preview** for a local check. Save your draft with `ll draft FILE --rev N`. Verify `ll get ID draft` against your file. `ll preview ID` gives an optional, read-only preview link for the learner. Use revision `0` only for a new ID. Review at least one wrong answer, a hint, and a correct retry. A preview writes no attempts.
 6. You decide when the lesson is ready. Check `ll access` for `directPublishing: true`. If off, the learner can enable it once under **Settings → Teaching agents → Manage access**. Drafts do not appear in Classroom. Unless asked to stop at a draft, run `ll publish ID --reviewed --rev N` with the revision you checked. This puts it in the queue without a learner review. Use `--day YYYY-MM-DD` and `--position N` to schedule. `ll assign` reschedules the published edition, `ll withdraw` takes it off the active shelf, and `ll discard` removes the draft. Each takes the current `--rev N`. `assign` replaces both settings. Repeat the date or position to keep it. Omitted values mean available now and position 0. Verify with `ll lessons` and `ll get ID VERSION`.
 7. For a requested time goal, read `ll goals` and use its own revision, language IDs, and tags. `ll goal FILE --rev N` adds or updates by ID. Confirm with `ll goals`. A lesson objective is not a time goal. Never start or alter the practice clock.
-8. Use `ll reports ID` only with report permission, or ask for an exported report. Look at attempts by edition, item, and skill. Distinguish a miss, a retry, a hint, a trace, imitation, and unaided recall. Give a fresh example for a weak skill. Keep personal evidence out of new lesson files. `ll reports [ID]` returns up to 20 recent matching snapshots within 24 MiB. Sharing replaces the snapshot for that edition.
-9. Read `ll prompt review`. Pipe shared reports to `ll review -` for ranked evidence. Save `ll get ID VERSION` privately as SOURCE. Run `ll reports ID | ll revise SOURCE - NEW_ID TITLE` to prepare a separate local exercise. It keeps previously encountered cues, not learner data. Adapt the examples, then check and schedule the exercise as above.
+8. With report access, read `ll reports --time` and `ll reports [ID]` before planning follow-ups. Assigned attempts sync automatically, including earlier editions, wrong answers, retries, hints, skips and daily reviews. Never ask the learner to share each report. Follow the last row’s `next` with `ll reports --next CURSOR` until absent. Count a vocabulary review once across lessons. Use recorded study days and seconds, not gaps between answers.
+9. Read `ll prompt review`. Pipe `ll reports` to `ll review -` for daily counts and priorities. Save `ll get ID VERSION` privately as SOURCE. Run `ll reports ID | ll revise SOURCE - NEW_ID TITLE` to prepare a separate local exercise. It keeps previously encountered cues, not learner data. Adapt the examples, then check and schedule the exercise as above.
 
 ## Pitfalls
 
 - A conflict or a lost response requires a fresh read and comparison. Never blindly retry a write. A denied scope is not permission to use the learner's browser session.
 - Examples are references, not a default language or curriculum. For recurring lessons, use a stable ID for each planned slot and check the existing edition and schedule before writing. Publishing already assigns the lesson.
-- A missing report does not mean the learner skipped practice or never shared it. Do not infer pronunciation quality from self-assessment or mastery from tracing.
+- A missing report does not mean the learner skipped practice. A device may be offline. Do not infer pronunciation quality from self-assessment or mastery from tracing.
 
 ## Verification
 

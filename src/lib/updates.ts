@@ -17,10 +17,19 @@ export const keepOffline = (): void => {
   if (!('serviceWorker' in navigator)) return;
   const worker = navigator.serviceWorker;
   worker.addEventListener('controllerchange', () => {
-    void isOutdated().then((outdated) => {
-      siteIsNewer = outdated;
-      listeners.forEach((listener) => listener());
-    }).catch(() => undefined);
+    const controller = worker.controller;
+    if (!controller) return;
+    const checkCopy = () => {
+      if (controller.state !== 'activated') return;
+      void isOutdated().then((outdated) => {
+        if (worker.controller !== controller) return;
+        siteIsNewer = outdated;
+        listeners.forEach((listener) => listener());
+      }).catch(() => undefined);
+    };
+    // Until activation ends, caches.match can still return the previous page.
+    if (controller.state === 'activating') controller.addEventListener('statechange', checkCopy, { once: true });
+    else checkCopy();
   });
   worker.register('/offline.js').then(async (registration) => {
     const check = (): void => void registration.update().catch(() => undefined);

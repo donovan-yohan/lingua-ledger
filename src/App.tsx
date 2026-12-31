@@ -17,6 +17,7 @@ import { UpdateNotice } from './components/UpdateNotice';
 import { ConnectDesktopPage, SetupPage, SignInPage } from './components/Welcome';
 import { WhatsNewPage } from './components/WhatsNewPage';
 import { useAccount } from './lib/account';
+import { startClassroomSync } from './lib/classroomSync';
 import { clock, entryName } from './lib/format';
 import { smoothly, travels } from './lib/motion';
 import { usePhoneWake } from './lib/phone';
@@ -112,6 +113,10 @@ const App = () => {
   const ready = state.phase === 'ready' ? state : null;
   const settings = ready?.settings ?? null;
   const user = ready?.session.user ?? null;
+  const owner = user?.id;
+  useLayoutEffect(() => {
+    if (owner) return startClassroomSync(owner);
+  }, [owner]);
   const night = useNight(settings?.theme ?? 'auto');
 
   // These fonts are large lists of small files, so fetch only the ones this learner reads.

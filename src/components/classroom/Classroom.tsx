@@ -66,7 +66,7 @@ const LessonPage = ({ initial, owner, close }: { initial: Session; owner: string
         <div className="sheet face"><Spot /><h1>Preview</h1>
           <Button look="primary" onClick={close}>Close preview</Button></div>
       ) : (
-        <Notebook owner={owner} volume={volume} close={close} resume={() => setNotebook(false)}
+        <Notebook volume={volume} close={close} resume={() => setNotebook(false)}
           review={(queue) => void change({ ...begin(lesson, progress.events, queue), repeat: queue ? 'review' : 'again' })} />
       )}
     </div>

@@ -1,20 +1,22 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { MAX_ATTEMPTS, assess, begin, fits, progressSchema, settled, summarize, type report } from '../shared/learning.ts';
+import { assess, begin, fits, progressSchema, settled, summarize, type report } from '../shared/learning.ts';
 import { lessonId, skill, type Lesson } from '../shared/lesson.ts';
 
-const count = z.int().min(0).max(MAX_ATTEMPTS);
+// The input byte limit applies to a whole page. An edition can contain several devices’ notebooks.
+const count = z.int().nonnegative();
 const row = z.strictObject({
   item: lessonId, skill, wrong: count, firstMisses: count, retries: count,
-  errors: z.record(lessonId, z.int().positive().max(MAX_ATTEMPTS)),
+  errors: z.record(lessonId, z.int().positive()),
   hints: count, guided: count, independent: count, helped: count, skipped: count, practiced: count,
   due: z.iso.date().nullable(), interval: z.int().min(0).max(11), lastDay: z.iso.date().nullable(),
 });
 const snapshot = z.strictObject({
   format: z.literal('lingua-report/1'), lesson: lessonId, title: z.string().trim().min(1).max(64),
   version: z.int().positive().max(1_000_000), sharedAt: z.int().positive().optional(),
+  finished: z.boolean().optional(), next: z.string().regex(/^_(all|lesson)-\d{1,16}$/).optional(),
   current: progressSchema.shape.current, completed: count, total: z.int().min(1).max(160),
-  skills: z.array(row).max(160), attempts: progressSchema.shape.events,
+  skills: z.array(row).max(160), attempts: z.array(progressSchema.shape.events.element),
 }) satisfies z.ZodType<ReturnType<typeof report>>;
 
 type Evidence = z.infer<typeof row>;
@@ -49,7 +51,7 @@ function consistent({ attempts, version, skills, completed, total }: Snapshot) {
 }
 
 function readReports(input: unknown) {
-  const parsed = z.array(snapshot).max(20).safeParse(Array.isArray(input) ? input : [input]);
+  const parsed = z.array(snapshot).max(100).safeParse(Array.isArray(input) ? input : [input]);
   if (!parsed.success || new Set(parsed.data.map((r) => `${r.lesson}:${r.version}`)).size !== parsed.data.length ||
     !parsed.data.every(consistent)) throw new ReviewError('Invalid lingua-report/1 data.');
   return parsed.data;
@@ -59,10 +61,20 @@ const rank = (a: Evidence, b: Evidence) => priority(b) - priority(a) || b.firstM
   (a.due ?? '9999-12-31').localeCompare(b.due ?? '9999-12-31');
 
 export function reviewPlan(input: unknown) {
-  const editions = readReports(input).map(({ lesson, version, skills }) => ({
-    lesson, version, skillCount: skills.length, focus: skills.sort(rank).slice(0, 8).map(evidence),
-  }));
-  return { editions };
+  const reports = readReports(input);
+  const editions = reports.map(({ lesson, version, skills, attempts, completed, total, finished }) => {
+    const days = Map.groupBy(attempts, (event) => event.day);
+    return {
+      lesson, version, completed, total, finished, skillCount: skills.length, focus: skills.sort(rank).slice(0, 8).map(evidence),
+      days: Array.from(days, ([day, events]) => ({
+        day, correct: events.filter((event) => event.result === 'correct').length,
+        wrong: events.filter((event) => event.result === 'wrong').length,
+        steps: new Set(events.map((event) => event.step)).size,
+      })),
+    };
+  });
+  const next = reports.at(-1)?.next;
+  return next ? { editions, next } : { editions };
 }
 
 export function revisionLesson(source: Lesson, input: unknown, id: string, title: string): Lesson {

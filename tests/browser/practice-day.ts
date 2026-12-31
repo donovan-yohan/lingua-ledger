@@ -743,11 +743,11 @@ const day = async (): Promise<void> => {
   await click('Pause lesson');
   await says('the learner is back at their own lesson', 'On this device');
   const italian = lessonSchema.parse(JSON.parse(readFileSync('examples/verbi.json', 'utf8')));
-  // Keep the throwaway teaching key inside this one browser call, off disk and out of the trace.
+  // Keep the throwaway key inside the page, off disk and out of the trace.
   const delivery = await browser<boolean>(`return await p.evaluate(async (lesson) => {
     const headers = { 'Content-Type': 'application/json' };
     const key = await fetch('/api/classroom/keys', { method: 'POST', headers,
-      body: JSON.stringify({ name: 'Tutor', reports: false, goals: false, approvalRequired: false }) });
+      body: JSON.stringify({ name: 'Tutor', reports: true, goals: false, approvalRequired: false }) });
     if (!key.ok) return false;
     const { token } = await key.json();
     const send = (method, suffix, body) => fetch('/api/agent/lessons/' + lesson.id + suffix, {
@@ -760,6 +760,14 @@ const day = async (): Promise<void> => {
     const { revision } = await saved.json();
     const sent = await send('POST', '/publish', { revision, reviewed: true, position: 1, startDay: null });
     if (!sent.ok) return false;
+    window.teacherResults = async (selector = '') => {
+      const result = await fetch('/api/agent/reports' + selector, {
+        credentials: 'omit', headers: { Authorization: 'Bearer ' + token },
+      });
+      if (!result.ok) throw new Error('Could not read the assigned lesson history.');
+      return result.json();
+    };
+    if ((await window.teacherResults()).length) return false;
     document.dispatchEvent(new Event('visibilitychange'));
     return true;
   }, ${quoted(italian)});`);
@@ -780,6 +788,15 @@ const day = async (): Promise<void> => {
   await click('Next');
   await says('the next question opens', '2 / 4');
   await click('Next');
+  await click('A pencil and notebook', 'radio');
+  await click('Check');
+  await says('the learner gets feedback before trying again', 'Riprova');
+  await browser(`await p.waitForFunction(async () => (await window.teacherResults())[0]?.attempts.length === 3);`);
+  check('the connected teacher sees the mistake before the learner leaves the question', await browser<boolean>(`return await p.evaluate(async () => {
+    const [report] = await window.teacherResults();
+    const miss = report.attempts[2];
+    return report.current === 'pick' && miss.result === 'wrong' && miss.choice === 'write' && !!miss.day && miss.at > 0;
+  });`));
   await click('An open book', 'radio');
   await click('Check');
   await says('the picture matches', 'Bravo!');
@@ -794,6 +811,17 @@ const day = async (): Promise<void> => {
   check('the assigned lesson counts in Italian, not the last language used', finishedLesson.length === 1 &&
     finishedLesson[0].languages[0].id === 'it' && finishedLesson[0].activity === 'lesson' &&
     finishedLesson[0].tags.includes('classroom') && counted(finishedLesson[0]));
+  await browser(`await p.waitForFunction(async () => (await window.teacherResults())[0]?.finished);`);
+  check('all attempts and the measured time reach the teacher without sending a report', await browser<boolean>(`return await p.evaluate(async (seconds) => {
+    const reports = await window.teacherResults();
+    const times = await window.teacherResults('?id=_time');
+    delete window.teacherResults;
+    const report = reports[0];
+    return reports.length === 1 && report.lesson === 'verbi' && report.completed === 4 &&
+      report.attempts.map(a => a.result).join() === 'seen,seen,wrong,correct,correct' &&
+      report.attempts[3].choice === 'read' && !document.body.innerText.includes('Share report') &&
+      times.some(t => t.lesson === 'verbi' && t.version === 1 && t.seconds === seconds && t.language === 'it');
+  }, ${entrySeconds(finishedLesson[0], Date.now())});`));
   await click('Back to classroom');
   await says('the finished lesson leaves the queue', 'Finished lessons');
   await size(320, 700);

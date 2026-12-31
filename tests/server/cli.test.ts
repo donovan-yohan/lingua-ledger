@@ -77,7 +77,7 @@ it('provides offline, machine-readable authoring tools and prompts without crede
   await expect(cli('http://not-local.invalid')('lessons')).rejects.toHaveProperty('error', expect.stringContaining('HTTPS'));
 }, 15_000);
 
-it('uses the CLI over HTTP to revise a lesson, assign it, read shared results and manage a real goal', async () => {
+it('uses the CLI over HTTP to revise a lesson, assign it, read automatic results and manage a real goal', async () => {
   const db = openDatabase(':memory:');
   const dir = mkdtempSync(join(tmpdir(), 'ledger-cli-'));
   let app: ReturnType<typeof createApp>;
@@ -134,14 +134,18 @@ it('uses the CLI over HTTP to revise a lesson, assign it, read shared results an
     const question = lesson.steps[2];
     const missed = note(begin(lesson, [], [question.id]), question, 'wrong', 'write');
     const page = note(missed, question, 'correct', 'read');
-    const { revision } = await (await browser('classroom/reports/verbi/1')).json();
-    expect((await browser('classroom/reports', 'POST', { revision, progress: page })).status).toBe(204);
+    expect((await browser('classroom/progress', 'POST', { progress: page })).status).toBe(204);
     const shared = await ll('reports', 'verbi');
-    expect(shared).toMatchObject([{ completed: 1, skills: [{ independent: 0, retries: 1 }] }]);
+    expect(shared).toMatchObject([{ completed: 1, attempts: page.events, skills: [{ independent: 0, retries: 1 }] }]);
+    expect(await reader('reports')).toEqual(shared);
+    expect(await reader('reports', '--time')).toEqual([]);
+    expect(await reader('reports', '--next', '_lesson-1')).toEqual(shared);
     const evidence = join(dir, 'report.json');
     writeFileSync(evidence, JSON.stringify(shared));
     const local = cli();
-    expect((await local('review', evidence)).editions[0].focus[0]).toMatchObject({
+    const plan = (await local('review', evidence)).editions[0];
+    expect(plan.days).toEqual([{ day: page.events[0].day, correct: 1, wrong: 1, steps: 1 }]);
+    expect(plan.focus[0]).toMatchObject({
       item: 'read', firstMisses: 1, topWrongChoice: { id: 'write', count: 1 },
     });
     const drill = await local('revise', file, evidence, 'ripasso', 'Ripasso');

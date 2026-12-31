@@ -14,7 +14,8 @@ const help = {
   lessons: ['access', 'lessons', 'get ID [draft|VERSION]', 'draft FILE --rev N', 'preview ID', 'publish ID --reviewed --rev N [--day YYYY-MM-DD] [--position N]',
     'assign ID --rev N [--day YYYY-MM-DD] [--position N]', 'withdraw ID --rev N', 'discard ID --rev N'],
   goals: ['goals', 'goal FILE --rev N', 'pin ID --rev N', 'unpin --rev N', 'remove-goal ID --rev N'],
-  review: ['reports [ID]', 'review REPORTS', 'revise SOURCE REPORTS NEW_ID TITLE', 'Use - for reports on standard input.'],
+  review: ['reports [ID]', 'reports --time', 'reports --next CURSOR', 'review REPORTS', 'revise SOURCE REPORTS NEW_ID TITLE',
+    'Read attempts and practice time directly. Use - for reports on standard input.'],
   publication: 'Drafts stay out of Classroom. Check your work, then publish the saved revision to queue it now or on --day. --reviewed is your check as the teacher. See ll prompt teach.',
   connection: 'LL_URL and LL_TOKEN. Use --rev 0 for a new draft. Read the current revision before editing.',
 };
@@ -30,7 +31,7 @@ const file = (path: string) => {
 const json = (bytes: Buffer): unknown => {
   try { return JSON.parse(bytes.toString('utf8')); } catch { return fail('Invalid JSON.'); }
 };
-// The server caps report bytes before adding the array and up to 20 sharedAt fields.
+// Allow the page envelope and continuation on a full-size notebook.
 const reports = async (path: string) => {
   const limit = MAX_PROGRESS_BYTES + 1024;
   if (path !== '-' && !statSync(path).isFile()) return fail('Choose a report file or use - for standard input.');
@@ -70,6 +71,7 @@ const run = async () => {
   const { positionals: [command = 'help', ...args], values } = parseArgs({
     args: process.argv.slice(plan ? 3 : 2), allowPositionals: true, options: {
       rev: { type: 'string' }, day: { type: 'string' }, position: { type: 'string' }, reviewed: { type: 'boolean' },
+      time: { type: 'boolean' }, next: { type: 'string' },
       source: { type: 'string' }, license: { type: 'string' }, help: { type: 'boolean' },
     },
   });
@@ -138,7 +140,15 @@ const run = async () => {
     }
     case 'lessons': case 'goals': case 'access': check(0); return send(command);
     case 'preview': check(1); parse(lessonId, first); return send('lessons');
-    case 'reports': check(0, 1); return send(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
+    case 'reports': {
+      if (values.time) { check(0, 0, ['time']); return send('reports?id=_time'); }
+      if (values.next !== undefined) {
+        check(0, 0, ['next']);
+        return send(`reports?id=${parse(z.string().regex(/^_(all|lesson)-\d{1,16}$/), values.next)}`);
+      }
+      check(0, 1);
+      return send(first ? `reports?id=${parse(lessonId, first)}` : 'reports');
+    }
     case 'get': {
       check(1, 2);
       const suffix = second === undefined ? '' : `?version=${second === 'draft' ? second : number(second, 'VERSION')}`;

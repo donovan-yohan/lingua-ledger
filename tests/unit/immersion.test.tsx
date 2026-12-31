@@ -132,7 +132,7 @@ it('does not give away future words or readings in the notebook or due review', 
   const progress = note(begin(lesson), step, 'wrong', 'yi');
   const same = { ...lesson, steps: [...lesson.steps, { ...step, id: 'later' }] };
   expect(dueSteps(same, progress.events, progress.events[0].day)).toEqual([step.id]);
-  const show = (p: Progress) => <Notebook owner="guest" volume={{ source: 'file', lesson, progress: p, revision: 1 }}
+  const show = (p: Progress) => <Notebook volume={{ source: 'file', lesson, progress: p, revision: 1 }}
     close={vi.fn()} resume={vi.fn()} review={vi.fn()} />;
   const { container, rerender } = render(show(progress));
   expect(container.textContent).not.toMatch(/一|二|三|sān|èr|yī/);

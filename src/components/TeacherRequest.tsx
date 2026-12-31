@@ -41,7 +41,7 @@ export const TeacherRequest = ({ user, night, id }: { user: Learner; night: bool
           <h1>Update {request.name}’s access?</h1>
           <p>Signed in as <b>{user.name}</b>. Only continue if you asked this teacher to replace their key.</p>
           <p>For 90 days, they can read, edit, schedule and withdraw lessons. They can publish straight to your Classroom.</p>
-          <p>They can also manage goals, see your languages and active tags, and read reports you share.</p>
+          <p>They can manage goals and see your languages and active tags. They’ll automatically see your practice times and every attempt on assigned lessons and reviews, including earlier work.</p>
           <Button look="primary" disabled={state === 'sending'} onClick={() => void connect(request.replace)}>Replace key</Button>
         </>
       )}

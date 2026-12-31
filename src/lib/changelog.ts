@@ -9,6 +9,17 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.10.0',
+    date: '2026-12-31',
+    added: [
+      'Teachers who can read your reports now see your practice history automatically. They can see when you practised, the time you logged and every attempt on assigned lessons and reviews.',
+      'Earlier answers and offline practice sync when you open Lingua Ledger online on the device you used. You don’t need to send a report.',
+    ],
+    fixed: [
+      'An open page could miss the notice that a new version was ready to use.',
+    ],
+  },
+  {
     version: '0.9.0',
     date: '2026-12-30',
     added: [

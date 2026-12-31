@@ -15,6 +15,7 @@ import * as classroom from '../../src/lib/classroom';
 const ORIGIN = 'http://localhost:8787';
 const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
 let network: 'up' | 'down';
+let server: ReturnType<typeof createApp>;
 
 /** The real screens against the real server, in one process. */
 beforeEach(() => {
@@ -22,7 +23,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   network = 'up';
-  const server = createApp({
+  server = createApp({
     db: openDatabase(':memory:'), origin: ORIGIN, devLogin: true, fetch: async () => Response.json({ title: '日本語の会話' }),
   });
   let cookie = '';
@@ -57,6 +58,52 @@ const signIn = async (...languages: string[]) => {
   return view;
 };
 const split = (label: string) => screen.getAllByText(new RegExp(`^${label}`))[0].textContent;
+
+it('lets the connected teacher see an assigned lesson and daily review without asking the learner to send anything', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  await signIn('Italian');
+  const lesson = lessonSchema.parse({ ...verbi, steps: [verbi.steps[2]] });
+  const key = await (await fetch('/api/classroom/keys', {
+    method: 'POST', body: JSON.stringify({ name: 'Tutor', goals: false, reports: true }),
+  })).json();
+  const teacher = (path: string, method = 'GET', data?: unknown) => server.request(`/api/agent/${path}`, {
+    method, body: JSON.stringify(data), headers: { Origin: ORIGIN, Authorization: `Bearer ${key.token}` },
+  });
+  expect((await teacher('lessons/verbi', 'PUT', { revision: 0, lesson })).status).toBe(200);
+  expect((await teacher('lessons/verbi/publish', 'POST', { revision: 1, reviewed: true, position: 0, startDay: null })).status).toBe(200);
+  const history = async () => (await teacher('reports')).json();
+  expect(await history()).toEqual([]);
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await user.click(screen.getByRole('link', { name: 'Classroom' }));
+  await user.click(await screen.findByRole('button', { name: 'Start' }));
+  await screen.findByText('Quale immagine?');
+  await pass(4_000);
+  await user.click(screen.getByRole('radio', { name: 'A pencil and notebook' }));
+  await press('Check');
+  await screen.findByText('Riprova');
+  const mistake = { result: 'wrong', choice: 'write', step: 'pick', day: '2026-12-22', at: expect.any(Number) };
+  await waitFor(async () => expect(await history()).toMatchObject([{ lesson: 'verbi', current: 'pick', attempts: [mistake] }]));
+  await pass(2_000);
+  await press('Skip');
+  await screen.findByText('0 / 1');
+  await press('Back to classroom');
+  await user.click(await screen.findByRole('button', { name: 'Review due (1)' }));
+  await screen.findByText('Quale immagine?');
+  await pass(7_000);
+  await user.click(screen.getByRole('radio', { name: 'An open book' }));
+  await press('Check');
+  await user.click(await screen.findByRole('button', { name: 'Next' }));
+  await screen.findByText(/Review finished/);
+  await waitFor(async () => expect(await history()).toMatchObject([{
+    lesson: 'verbi', version: 1, current: null, completed: 1, total: 1,
+    attempts: [mistake, { result: 'skipped' }, { result: 'correct', choice: 'read', review: true }],
+    finished: true,
+  }]));
+  await waitFor(async () => expect(await (await teacher('reports?id=_time')).json()).toMatchObject([
+    { kind: 'lesson', lesson: 'verbi', version: 1, seconds: 6, day: '2026-12-22', language: 'it' },
+    { kind: 'review', seconds: 7, day: '2026-12-22', language: 'it' },
+  ]));
+});
 
 it('logs lesson and review time against the right language and tags, but never times the notebook', async () => {
   vi.stubGlobal('crypto', webcrypto);
@@ -162,8 +209,8 @@ it('closes the account before local cleanup and lets the learner retry only the 
 it('retires a private panel on account replacement and sends new requests only for the next learner', async () => {
   await signIn();
   await user.click(screen.getByRole('link', { name: 'Settings' }));
-  await press('Shared reports');
-  expect(await screen.findByText('No reports shared.')).toBeVisible();
+  await press('Manage access');
+  expect(await screen.findByLabelText('See practice history')).toBeChecked();
   await fetch('/api/session/dev', { method: 'POST', body: JSON.stringify({ name: 'Bo' }) });
   const session = await (await fetch('/api/session')).json();
   const headers = { 'X-Ledger-User': session.user.id };
