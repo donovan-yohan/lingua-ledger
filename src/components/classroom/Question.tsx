@@ -18,6 +18,7 @@ interface Props {
   progress: Progress;
   step: Step;
   mode: 'preview' | 'practice';
+  round?: { index: number; total: number };
   saving: boolean;
   change: (progress: Progress) => Promise<boolean>;
   close: () => void;
@@ -25,7 +26,7 @@ interface Props {
   toggleReading: () => void;
 }
 
-export const Question = ({ lesson, progress, step, mode, saving, change, close, reading, toggleReading }: Props) => {
+export const Question = ({ lesson, progress, step, mode, round, saving, change, close, reading, toggleReading }: Props) => {
   const preview = mode === 'preview';
   const history = here(progress);
   const done = history.find(settled);
@@ -56,6 +57,7 @@ export const Question = ({ lesson, progress, step, mode, saving, change, close, 
     (done ? primary : input ?? choice)?.focus();
   }, [latest, done, saving]);
   const index = progress.queue.indexOf(step.id);
+  const position = round ?? { index, total: progress.queue.length };
   const next = (updated: Progress) => change({ ...updated, current: progress.queue[index + 1] ?? null });
   const item = lesson.cards.find((card) => card.id === step.item)!;
   const isModel = step.skill === 'observe' || step.skill === 'speak';
@@ -97,16 +99,16 @@ export const Question = ({ lesson, progress, step, mode, saving, change, close, 
           {preview ? <IconButton name="Close preview" icon="close" disabled={saving} onClick={close} /> :
             <Action compact action="pause" icon="close" disabled={saving} onClick={close} />}
           {preview && <b className="live">Preview</b>}
-          <Bar to={index / progress.queue.length} label={labels?.progress ?? 'Lesson progress'} />
+          <Bar to={position.index / position.total} label={labels?.progress ?? (round ? 'Review progress' : 'Lesson progress')} />
           {preview ? (
             <select aria-label="Preview step" value={step.id} onChange={(event) => void change({ ...progress, current: event.target.value })}>
               {lesson.steps.map((one, i) => <option value={one.id} key={one.id}>{i + 1}{one.prompt && ` · ${one.prompt}`}</option>)}
             </select>
-          ) : !immersive && <small>{index + 1} / {progress.queue.length}</small>}
+          ) : !immersive && <small>{position.index + 1} / {position.total}</small>}
         </header>
         <div ref={exercise} className={`sheet exercise ${step.skill}`}>
           <h1 lang={step.prompt || labels?.question ? lesson.locale : 'en'} tabIndex={-1} ref={heading}
-            className={step.prompt || step.sticker ? '' : 'silent'} aria-label={step.prompt ? undefined : `${labels?.question ?? 'Question'} ${index + 1}`}>
+            className={step.prompt || step.sticker ? '' : 'silent'} aria-label={step.prompt ? undefined : `${labels?.question ?? 'Question'} ${position.index + 1}`}>
             {(!immersive || step.sticker) && <Spot activity={step.sticker ?? spots[step.skill]} />}{step.prompt}
           </h1>
           <Renderer response={openUI(step)} library={library} isStreaming={false} publishObservability={false} />
@@ -124,8 +126,8 @@ export const Question = ({ lesson, progress, step, mode, saving, change, close, 
             ) : null)}
           </div>
           <footer className="spread">
-            <Action compact action="previous" icon="prev" disabled={index === 0 || saving}
-              onClick={() => change({ ...progress, current: progress.queue[index - 1] })} />
+            {round ? <span /> : <Action compact action="previous" icon="prev" disabled={index === 0 || saving}
+              onClick={() => change({ ...progress, current: progress.queue[index - 1] })} />}
             <Action action={action} icon={action === 'check' ? 'check' : 'next'} look="primary" onClick={answer}
               onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
               disabled={saving || sound.capture !== 'off' || (!done && !canCheck)} />

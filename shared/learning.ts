@@ -6,6 +6,7 @@ const attempt = z.strictObject({
   id: z.uuid(), run: z.uuid(), step: lessonId, item: lessonId, version: z.int().positive(), skill,
   at: z.int().positive(), day: z.iso.date(), guided: z.boolean(),
   result: z.enum(['hint', 'wrong', 'correct', 'seen', 'spoken', 'skipped']),
+  review: z.literal(true).optional(),
   choice: lessonId.optional(),
   stroke: z.enum(['direction', 'count', 'order', 'shape']).optional(),
 });
@@ -16,6 +17,7 @@ export const MAX_PROGRESS_BYTES = 24 * 1024 * 1024;
 export const progressSchema = z.strictObject({
   lesson: lessonId, version: z.int().positive(), run: z.uuid(), queue: z.array(lessonId).min(1).max(160),
   current: lessonId.nullable(), events: z.array(attempt).max(MAX_ATTEMPTS),
+  repeat: z.enum(['again', 'review']).optional(),
 });
 export type Progress = z.infer<typeof progressSchema>;
 
@@ -25,6 +27,19 @@ export const begin = (lesson: Lesson, events: Attempt[] = [], queue = lesson.ste
 export const here = (progress: Progress) => progress.events.filter((event) => event.run === progress.run && event.step === progress.current);
 export const settled = (event: Attempt) => event.result === 'seen' || event.result === 'spoken' || event.result === 'correct';
 const autoHint = (step: Step) => step.view.some((part) => part.type === 'Hint' && part.when === 'missed');
+/** Old notebooks have no replay marker. Only an earlier full run, not a daily review, counts. */
+export const finishedBefore = (progress: Progress, total: number): boolean => {
+  const runs = new Map<string, Set<string>>();
+  for (const event of progress.events) {
+    if (event.review || event.run === progress.run || (!settled(event) && event.result !== 'skipped')) continue;
+    const reached = runs.get(event.run) ?? new Set<string>();
+    reached.add(event.step);
+    if (reached.size === total) return true;
+    runs.set(event.run, reached);
+  }
+  return false;
+};
+
 export const note = (progress: Progress, step: Step, result: Attempt['result'], answer?: string | { stroke: NonNullable<Attempt['stroke']> }, at = Date.now()): Progress => {
   const previous = here(progress);
   if (progress.current !== step.id || previous.some(settled)) return progress;
@@ -51,6 +66,8 @@ export const fits = (lesson: Lesson, progress: Progress): boolean => {
   const finished = new Set<string>();
   const hints = new Set<string>();
   const skipped = new Set<string>();
+  const introduced = new Set<string>();
+  const runs = new Map<string, string | null>();
   const queue = new Map(progress.queue.map((id, i) => [id, i]));
   const cursor = progress.current === null ? queue.size : queue.get(progress.current)!;
   let started = false;
@@ -64,13 +81,21 @@ export const fits = (lesson: Lesson, progress: Progress): boolean => {
     if (awaitingHint && (key !== awaitingHint || event.result !== 'hint')) return false;
     if (event.result === 'hint' && autoHint(step) && !awaitingHint) return false;
     awaitingHint = event.result === 'wrong' && !hints.has(key) && autoHint(step) ? key : undefined;
-    if (event.run === progress.run) {
+    const reviewStep = event.review ? step.id : null;
+    if (runs.has(event.run) && runs.get(event.run) !== reviewStep) return false;
+    runs.set(event.run, reviewStep);
+    if (event.review) {
+      // A daily review can sit between two lesson answers. It never unlocks a lesson step.
+      if (event.run === progress.run || !introduced.has(step.id) || event.guided ||
+        step.skill === 'observe' || step.skill === 'speak') return false;
+    } else if (event.run === progress.run) {
       const position = queue.get(event.step);
       if (position === undefined || position > unlocked) return false;
       started = true;
       // Previous can revisit any unlocked step, including one skipped earlier.
       if (position === unlocked && (settled(event) || event.result === 'skipped')) unlocked++;
     } else if (started) return false;
+    if (!event.review && (settled(event) || event.result === 'skipped')) introduced.add(step.id);
     ids.add(event.id);
     if (settled(event)) finished.add(key);
     if (event.result === 'hint' || event.result === 'skipped') {
@@ -88,7 +113,7 @@ export const fits = (lesson: Lesson, progress: Progress): boolean => {
       (event.result === 'spoken' && step.skill !== 'speak') ||
       (event.result === 'hint' && !step.view.some((part) => part.type === 'Hint'))) return false;
   }
-  return !awaitingHint && cursor <= unlocked;
+  return !awaitingHint && cursor <= unlocked && (!progress.repeat || finishedBefore(progress, lesson.steps.length));
 };
 
 interface SkillRecord {
@@ -110,10 +135,12 @@ interface SkillRecord {
 }
 
 /** A replay is free. An answer after a miss or a hint isn't an independent first answer. */
-export const summarize = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[]) => {
+export const assess = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[]) => {
   const records = new Map<string, SkillRecord>();
   const missed = new Set<string>();
   const hints = new Set<string>();
+  const pendingReview = new Map<string, 'wrong' | 'hint'>();
+  const outstanding = new Map<string, string>();
   const days = lesson.reviewDays ?? [1, 3, 7, 14, 30];
   for (const event of events) {
     const { item, skill, result, choice, day } = event;
@@ -133,14 +160,24 @@ export const summarize = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[])
       row.wrong++;
       if (choice) row.errors[choice] = (Object.hasOwn(row.errors, choice) ? row.errors[choice] : 0) + 1;
     }
+    // Returning through the notebook changes the run, not the help already given in a daily review.
+    if (event.review && (result === 'hint' || result === 'wrong') && pendingReview.get(id) !== 'hint') {
+      pendingReview.set(id, result);
+    }
+    const help = pendingReview.get(id);
+    const hinted = hints.has(key) || help === 'hint';
+    const retried = missed.has(key) || help === 'wrong';
+    if (result === 'wrong' || result === 'hint' || result === 'skipped') outstanding.set(id, event.step);
+    if (settled(event) && !event.guided && !hinted && !retried) outstanding.delete(id);
+    if (!event.guided && (result === 'correct' || result === 'skipped')) pendingReview.delete(id);
     if (event.guided && result === 'correct') row.guided++;
     if (event.guided || skill === 'observe' || skill === 'speak') continue;
     if (result === 'wrong' || result === 'hint' || result === 'skipped') {
       row.interval = 0;
       row.due = day;
     } else if (result === 'correct') {
-      if (hints.has(key)) row.helped++;
-      else if (missed.has(key)) row.retries++;
+      if (hinted) row.helped++;
+      else if (retried) row.retries++;
       else {
         row.independent++;
         if (!row.due || row.due <= day) {
@@ -151,8 +188,10 @@ export const summarize = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[])
     }
     row.lastDay = day;
   }
-  return [...records.values()];
+  return { skills: [...records.values()], outstanding };
 };
+
+export const summarize = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[]) => assess(lesson, events).skills;
 
 /** A notebook may repeat an introduced cue, but should never introduce a later spelling or reading. */
 export const notebookCards = (lesson: Lesson, events: Attempt[]): Card[] => {
@@ -198,11 +237,27 @@ export const notebookCards = (lesson: Lesson, events: Attempt[]): Card[] => {
   });
 };
 
+const dueSkills = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[], today: string) =>
+  summarize(lesson, events)
+    .filter((row) => row.due && row.due <= today)
+    .sort((a, b) => a.interval - b.interval || a.due!.localeCompare(b.due!));
+
+/** Review the last exercise actually reached, not a later spelling or a question still in progress. */
+export const dailySteps = (lesson: Pick<Lesson, 'reviewDays'>, events: Attempt[], today: string) => {
+  const last = new Map<string, Attempt>();
+  for (const event of events) if (!event.guided) last.set(`${event.item}:${event.skill}`, event);
+  return dueSkills(lesson, events, today).flatMap<{ step: string; run?: string }>(({ item, skill }) => {
+    const event = last.get(`${item}:${skill}`);
+    if (!event) return [];
+    if (settled(event) || event.result === 'skipped') return [{ step: event.step }];
+    // Leaving after a hint or miss must not turn the next try into unaided recall.
+    return event.review ? [{ step: event.step, run: event.run }] : [];
+  });
+};
+
 export const dueSteps = (lesson: Lesson, events: Attempt[], today: string) => {
   const visited = lesson.immersion && new Set(events.map((event) => event.step));
-  return summarize(lesson, events)
-    .filter((row) => row.due && row.due <= today)
-    .sort((a, b) => a.interval - b.interval || a.due!.localeCompare(b.due!))
+  return dueSkills(lesson, events, today)
     .flatMap((row) => {
       const fresh = lesson.steps.findLast((step) => step.item === row.item && step.skill === row.skill &&
         !isGuided(step) && (!visited || visited.has(step.id)));

@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import verbi from '../../examples/verbi.json';
-import { begin, note } from '../../shared/learning.ts';
+import { begin, fits, note, report } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 import Classroom from '../../src/components/classroom/Classroom';
 import { Notebook } from '../../src/components/classroom/Notebook';
@@ -59,6 +59,145 @@ it('preserves saved progress from the old example without offering it as a new l
   expect(container.querySelector('.book')).toBeNull();
   fireEvent.click(screen.getByText(`${lesson.title} · v1`));
   expect(await screen.findByRole('button', { name: 'Continue' })).toBeVisible();
+});
+
+it('puts unfinished lessons first in the teacher’s order, then files, without mixing editions', async () => {
+  const owner = 'queue';
+  const first = { ...lesson, steps: lesson.steps.slice(0, 1) };
+  const next = { ...lesson, id: 'next', title: 'Next' };
+  const updated = { ...lesson, id: 'updated', title: 'New edition', version: 2 };
+  for (const book of [first, { ...first, id: updated.id, title: 'Old edition' }]) {
+    await keepLesson(owner, book, 'assigned');
+    const copy = await openBook(owner, cover(book, 'assigned'));
+    await savePage(owner, copy, { ...note(copy.progress, book.steps[0], 'seen'), current: null });
+  }
+  await keepLesson(owner, first, 'file');
+  await keepLesson(owner, next, 'assigned');
+  const copy = await openBook(owner, cover(next, 'assigned'));
+  await savePage(owner, copy, { ...note(copy.progress, next.steps[0], 'seen'), current: next.steps[1].id });
+  vi.stubGlobal('fetch', async () => Response.json([first, updated, next].map((book) => cover(book, 'assigned'))));
+  room(owner);
+  await screen.findByRole('heading', { name: updated.title });
+  const active = screen.getAllByRole('article');
+  expect(active.map((card) => within(card).getByRole('heading').textContent)).toEqual([updated.title, next.title, first.title]);
+  expect(within(active[0]).getByRole('button', { name: 'Start' })).toBeVisible();
+  expect(within(active[1]).getByRole('button', { name: 'Continue' })).toBeVisible();
+  expect(within(active[2]).getByText(/On this device/)).toBeVisible();
+  const finished = screen.getByRole('region', { name: 'Finished lessons' });
+  expect(within(finished).getByRole('button', { name: /Leggere e scrivere/ })).toBeVisible();
+  fireEvent.click(screen.getByText('Earlier lessons'));
+  expect(screen.getByText('Old edition · v1')).toBeVisible();
+});
+
+it('keeps a finished lesson available for review without treating a skip as a correct answer', async () => {
+  const owner = 'review';
+  const book = { ...lesson, steps: [lesson.steps[2]] };
+  await keepLesson(owner, book, 'assigned');
+  const copy = await openBook(owner, cover(book, 'assigned'));
+  await savePage(owner, copy, { ...note(copy.progress, book.steps[0], 'skipped'), current: null });
+  vi.stubGlobal('fetch', async () => Response.json([cover(book, 'assigned')]));
+  room(owner);
+  const finished = await screen.findByRole('region', { name: 'Finished lessons' });
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Connect an agent' })).toBeNull();
+  fireEvent.click(within(finished).getByRole('button', { name: /Leggere e scrivere/ }));
+  expect(await screen.findByText('0 / 1')).toBeVisible();
+  expect(screen.getByText('1 skipped')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Review 1' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Pause lesson' }));
+  expect(await screen.findByRole('region', { name: 'Finished lessons' })).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+});
+
+it('keeps a daily miss on the record when the learner retries through the finished notebook', async () => {
+  const owner = 'daily-to-notebook';
+  const book = { ...lesson, steps: [lesson.steps[3]] };
+  const saved = cover(book, 'file');
+  await keepLesson(owner, book, 'file');
+  const copy = await openBook(owner, saved);
+  await savePage(owner, copy, { ...note(copy.progress, book.steps[0], 'skipped'), current: null });
+  vi.stubGlobal('fetch', async () => Response.json([]));
+  room(owner);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review due (1)' }));
+  fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'wrong' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  await screen.findByText('Riprova');
+  fireEvent.click(screen.getByRole('button', { name: 'Pause lesson' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Leggere e scrivere/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review 1' }));
+  fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'scrivere' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  await screen.findByText('Esatto!');
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByRole('button', { name: 'Back to classroom' });
+  const { progress } = await openBook(owner, saved);
+  expect(report(book, progress).skills[0]).toMatchObject({ wrong: 1, retries: 1, independent: 0 });
+  expect(screen.getByRole('button', { name: 'Review 1' })).toBeVisible();
+});
+
+it('reviews due exercises across lessons without moving either checkpoint or introducing a new cue', async () => {
+  const owner = 'daily';
+  const [picture, typed] = lesson.steps.slice(2);
+  const first = { ...lesson, steps: [picture, { ...picture, id: 'unseen', prompt: 'Later' }] };
+  const second = { ...lesson, id: 'also-italian', title: 'More Italian', steps: [typed] };
+  const pending = { ...lesson, id: 'later', title: 'Not yet', steps: [typed] };
+  const coverOf = (book: typeof lesson) => cover(book, 'assigned');
+  const local = async (book: typeof lesson) => openBook(owner, coverOf(book));
+  for (const book of [first, second, pending]) {
+    await keepLesson(owner, book, 'assigned');
+    const copy = await local(book);
+    await savePage(owner, copy, { ...note(copy.progress, book.steps[0], 'skipped'), current: book.steps[1]?.id ?? null });
+  }
+  const checkpoint = (await local(first)).progress;
+  vi.stubGlobal('fetch', async () => Response.json([coverOf(first), coverOf(second), { ...coverOf(pending), startDay: '2099-01-01' }]));
+  room(owner);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review due (2)' }));
+  expect(await screen.findByText('1 / 2')).toBeVisible();
+  expect(screen.queryByText('Later')).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: 'An open book' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  await screen.findByText('Bravo!');
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByText('2 / 2')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'wrong' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  await screen.findByText(typed.retry!);
+  fireEvent.click(screen.getByRole('button', { name: 'Pause lesson' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review due (1)' }));
+  fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'scrivere' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  await screen.findByText('Esatto!');
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByText(/1 still due/)).toBeVisible();
+  expect(await screen.findAllByRole('article')).toHaveLength(1);
+  const a = (await local(first)).progress;
+  const b = (await local(second)).progress;
+  expect(a).toMatchObject({ current: checkpoint.current, run: checkpoint.run, queue: checkpoint.queue });
+  expect(a.events.map((e) => e.result)).toEqual(['skipped', 'correct']);
+  expect(fits(first, a)).toBe(true);
+  expect(fits(first, note(a, first.steps[1], 'correct', 'read'))).toBe(true);
+  expect(b.current).toBeNull();
+  expect(b.events.map((e) => e.result)).toEqual(['skipped', 'wrong', 'correct']);
+  expect(report(second, b).skills[0].independent).toBe(0);
+  expect((await local(pending)).progress.events).toHaveLength(1);
+});
+
+it('keeps a replay begun on an older version under Finished lessons and groups reviews by language', async () => {
+  const owner = 'legacy-repeat';
+  const first = { ...lesson, steps: [lesson.steps[2]] };
+  const second = { ...first, id: 'another', locale: 'de', title: 'Deutsch' };
+  for (const book of [first, second]) {
+    await keepLesson(owner, book, 'file');
+    const copy = await openBook(owner, cover(book, 'file'));
+    const done = note(copy.progress, book.steps[0], 'skipped');
+    await savePage(owner, copy, begin(book, done.events));
+  }
+  vi.stubGlobal('fetch', async () => Response.json([]));
+  room(owner);
+  await screen.findByRole('button', { name: 'Italian · Review due (1)' });
+  expect(screen.getByRole('button', { name: 'German · Review due (1)' })).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(within(screen.getByRole('region', { name: 'Finished lessons' })).getAllByRole('button')).toHaveLength(2);
 });
 
 it('does not offer initial setup while checking assignments, or if only future work is scheduled', async () => {

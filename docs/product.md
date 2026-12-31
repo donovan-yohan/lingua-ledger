@@ -10,7 +10,7 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 - A task's activity can be corrected without moving another task's time.
 - A clock that ran for more than three hours asks whether it was forgotten.
 - Every language is supported. A bilingual session counts once overall and by its share in each language.
-- Leaving focus, closing the mini timer or changing pages never touches the clock.
+- Leaving focus, closing the mini timer or changing pages leaves a manual timer running. Starting an exercise counts as switching tasks.
 
 ## Decisions
 
@@ -31,8 +31,11 @@ Lingua Ledger answers two questions: what am I practicing right now, and where d
 ## Classroom
 
 - Classroom is the learner’s view of what the teacher sends. Start with no built-in lesson or assumed language. Offer agent setup and a way to make or open a lesson file.
+- Show unfinished lessons first, in the teacher’s order. Reaching the end moves a lesson to Finished lessons, where the learner can still see results, review or practise again. Skipping a question doesn’t earn credit for it.
 - The teacher chooses the questions, answers, feedback, review intervals and order. The teacher can start with pictures and sound, choose when to show words and readings, and offer help after a miss. The app checks lesson files and shows the same exercises in preview and practice.
-- A preview leaves no attempts. A lesson never starts, stops or adds to the practice clock. Trying again, using a hint, tracing and speaking after a model are different from remembering unaided.
+- **Review due** gathers previously encountered exercises by language across available lessons. Keep the teacher’s original cues, review days and separate records for each edition, item and skill. Save each answer without moving the lesson bookmark. Trying again, using a hint, tracing and speaking after a model are different from remembering unaided.
+- Signed-in practice counts automatically. A lesson uses its title and language with the Classroom tag. Reviews count as vocabulary with the Classroom, Review and Vocab tags. Respect renamed and removed tags. Ask before adding a language if the lesson has no clear match. A preview leaves no attempts. Guests, previews, browsing and reading a notebook never change the clock.
+- Count only time on the exercise, including listening, thinking and feedback. Pause any other running task at the start and leave it paused. Stop at exit, completion, when hidden or after five minutes without input. Don’t count sleep or resume over a newer timer. Keep partial sessions and reuse the day’s matching open entry. Never infer time from old answers.
 - Each edition keeps its own progress in this browser. Open an assigned lesson while online to keep it for offline practice. A classroom backup moves a copy to another device.
 - A teaching key works for one learner's lessons. Drafts are the teacher’s workspace. The learner grants publishing access once. The teacher checks a saved revision and publishes it straight to the queue, now or for a later study day. A new draft leaves the published edition alone. Changing goals and reading reports require separate permissions. The learner chooses which reports to share. Recordings and handwriting stay out of reports.
 

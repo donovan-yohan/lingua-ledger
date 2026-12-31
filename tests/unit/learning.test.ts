@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import dayOne from '../../examples/xiaoxuetang-day-1.json';
-import { begin, dueSteps, fits, note, report, strokeProblem, summarize } from '../../shared/learning.ts';
+import { begin, dailySteps, dueSteps, fits, note, report, strokeProblem, summarize } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 import { shiftDay, studyDay } from '../../shared/docket.ts';
 
@@ -8,6 +8,26 @@ const lesson = lessonSchema.parse(dayOne);
 const hear = lesson.steps.find((step) => step.id === 'hear-er')!;
 const at = new Date(2026, 11, 29, 2).getTime();
 const day = studyDay(at);
+
+it('schedules previously reached questions by skill and teacher interval, never by spelling alone', () => {
+  const plan = { ...lesson, reviewDays: [2, 5] };
+  const first = note(begin(plan, [], [hear.id]), hear, 'correct', 'er', at);
+  expect(dailySteps(plan, first.events, shiftDay(day, 1))).toEqual([]);
+  expect(dailySteps(plan, first.events, shiftDay(day, 2))).toEqual([{ step: hear.id }]);
+  const other = note(begin(plan, first.events, [hear.id]), hear, 'wrong', 'yi', at);
+  expect(dailySteps(plan, other.events, day)).toEqual([]);
+  const retry = { ...other.events.at(-1)!, review: true as const };
+  const reviewed = { ...first, events: [...first.events, retry] };
+  expect(fits(plan, reviewed)).toBe(true);
+  expect(dailySteps(plan, reviewed.events, day)).toEqual([{ step: hear.id, run: retry.run }]);
+  expect(fits(plan, { ...reviewed, events: [retry] })).toBe(false);
+  expect(fits(plan, { ...reviewed, events: [...first.events, { ...retry, run: first.run }] })).toBe(false);
+  expect(fits(plan, { ...reviewed, events: [...first.events, { ...retry, step: 'apply-er' }] })).toBe(false);
+  expect(fits(plan, { ...begin(plan), repeat: 'again' })).toBe(false);
+  const old = note(begin(plan), plan.steps[0], 'seen');
+  expect(fits(plan, { ...reviewed, events: [...old.events, ...first.events, { ...retry, run: old.run }] })).toBe(false);
+  expect(fits(plan, { ...reviewed, events: [...old.events, { ...retry, run: old.run }, ...first.events] })).toBe(false);
+});
 
 it('keeps the first wrong answer, hint and successful retry across a reload and reviews the skill separately', () => {
   const start = begin(lesson, [], [hear.id]);

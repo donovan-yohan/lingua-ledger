@@ -30,6 +30,7 @@ export const settingsSchema = z.strictObject({
         nativeName: z.string().max(60),
         color,
         active: z.boolean(),
+        classroomTag: id.optional(),
         // Missing from older backups, and from pages opened before tags existed.
         tags: z
           .array(z.strictObject({ id, name: z.string().trim().min(1).max(40), removed: z.boolean().optional() }))

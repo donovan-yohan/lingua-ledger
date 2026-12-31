@@ -212,7 +212,7 @@ const App = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      {docked && <MiniTimer />}
+      {docked && <MiniTimer hidePaused={location.pathname.startsWith('/classroom')} />}
     </>
   );
 

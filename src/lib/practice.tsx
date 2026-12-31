@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  entrySeconds, runningInterval, studyDay, type Activity, type Entry, type EntryDetails, type Interval,
+  entrySeconds, runningInterval, studyDay, timeExercise, type Activity, type Entry, type EntryDetails, type Exercise, type Interval,
 } from '../../shared/docket.ts';
 import { stepFor, type Step } from '../../shared/goals.ts';
 import type { Language, Settings } from '../../shared/settings.ts';
@@ -32,6 +32,7 @@ export interface Practice {
   dismissProgress: () => void;
   /** Returns the entry's id. A title already open today is picked up again instead of repeated. */
   start: (activity: Activity, languageId: string, title?: string) => string;
+  exercise: (details: Exercise) => ReturnType<typeof timeExercise>;
   resume: (entry: Entry) => void;
   pause: () => void;
   edit: (entry: Entry, patch: Partial<EntryDetails>, minutes?: number) => void;
@@ -126,6 +127,10 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
   const value: Practice = {
     userId, view, now, clock: store.now, today, settings, open, running, current, forgotten, lastRemoved, progress, dismissProgress, saveSettings,
     languages: settings.languages.filter((language) => language.active),
+    exercise: (details) => {
+      ending();
+      return timeExercise(store, details);
+    },
     start: (activity, languageId, title = '') => {
       ending();
       const day = studyDay(store.now());
@@ -195,6 +200,10 @@ export const PracticeProvider = ({ userId, settings, saveSettings, children }: {
 
   return <PracticeContext.Provider value={value}>{children}</PracticeContext.Provider>;
 };
+
+// Classroom also works for guests, without a ledger.
+// oxlint-disable-next-line react/only-export-components
+export const useOptionalPractice = () => useContext(PracticeContext);
 
 // The provider and its hook share one context instance on purpose.
 // oxlint-disable-next-line react/only-export-components

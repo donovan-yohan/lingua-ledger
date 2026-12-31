@@ -1,3 +1,10 @@
+import { recommendedTags, type Language } from '../../shared/settings.ts';
+
+const COLORS = ['#c0564a', '#d99a3d', '#5b8a72', '#4f7ea8', '#a2659b', '#8a6b4a', '#7a8f3c', '#c97a5b'];
+export const newLanguage = (id: string, name: string, nativeName: string, count: number): Language => ({
+  id, name, nativeName, color: COLORS[count % COLORS.length], active: true, tags: recommendedTags(id),
+});
+
 export interface LanguageCatalogEntry {
   code: string;
   name: string;

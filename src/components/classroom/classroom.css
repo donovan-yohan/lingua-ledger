@@ -1,4 +1,8 @@
 .classroom { overflow-wrap: anywhere; }
+.classroom > header h1 { margin-right: auto; }
+.classroom .review-due { max-width: 100%; white-space: normal; }
+.classroom .time-language { justify-items: center; grid-template-columns: minmax(0, 1fr); }
+.time-language .button { white-space: normal; }
 .first-lesson { overflow: hidden; }
 .first-lesson .face { padding: clamp(18px, 4vw, 32px) 16px 18px; gap: 8px; }
 .first-lesson h2 { font-size: clamp(23px, 4vw, 30px); letter-spacing: -.02em; }
@@ -16,6 +20,10 @@
 .book-name h2 { font-size: clamp(26px, 5vw, 36px); line-height: 1.25; }
 .book-name .track { max-width: 240px; margin-top: 10px; height: 7px; }
 .cover > .line { margin-left: auto; }
+.finished-lessons { display: grid; gap: 6px; }
+.finished-lessons .button { justify-content: flex-start; gap: 12px; padding: 8px 12px; text-align: start; white-space: normal; }
+.finished-lessons .icon { color: var(--key); }
+.finished-lessons small { display: block; }
 .question { display: grid; gap: 14px; }
 .lesson-head { gap: 14px; }
 .lesson-head small { font-weight: 700; white-space: nowrap; }
@@ -125,6 +133,7 @@ body:has(.question.immersive) .offline-note span,
 .skill-row .flash-art { width: 70px; height: 54px; }
 .skill-row small .flash-art { width: 42px; height: 32px; display: inline-block; vertical-align: middle; }
 @media (max-width: 550px) {
+  .classroom .review-due { width: 100%; }
   .immersive { gap: 12px; }
   .immersive .exercise { padding-block: 18px; }
   .immersive .lesson-blocks { min-height: clamp(235px, 43dvh, 370px); gap: 16px; }

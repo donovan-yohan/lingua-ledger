@@ -8,7 +8,13 @@ Use Classroom in a browser if you need to open or save files, print practice gri
 
 ## Keep your progress
 
-Open an assigned lesson once while online before you take it offline. Choose **Pause lesson** to leave, then **Continue** to pick up the same question. Use the practice timer separately if you want to count the time.
+Open an assigned lesson once while online before you take it offline. Choose **Pause lesson** to leave, then **Continue** to pick up the same question. When you reach the end, the lesson moves below the queue to **Finished lessons**. Tap its title to open your notebook.
+
+When you have vocabulary to practise, choose **Review due**. It brings together questions you’ve already seen in that language, without moving your place in any lesson. You can stop partway. A miss, hint or skip keeps that skill due. If you switch to the lesson notebook after a hint or miss, your next answer still counts as a retry or a helped answer. Recalling it without help spaces out the next review. Unless your teacher sets different intervals, the gaps are 1, 3, 7, 14 and then 30 days.
+
+When you’re signed in, starting an exercise pauses your other timer. Your daily ledger groups practice by lesson and language under **Classroom**. Reviews count as **Vocabulary** with the **Classroom**, **Review** and **Vocab** tags. If the app can’t match the language, choose one before you start. You can edit entries in Practice as usual.
+
+Time stops when you finish, leave, hide the page or go five minutes without interacting. Returning to the exercise resumes timing unless another task took over. A session belongs to the day it started, with a new day at 4 am. If you save the day or change the entry’s date, language, activity or tags, further practice goes into a separate entry. Previews, the lesson list and notebooks don’t count.
 
 The lesson notebook keeps attempts in this browser, separately for guests, each account, and each edition. Before you clear site data or change devices:
 
@@ -82,7 +88,7 @@ Every edit changes the revision. For recurring lessons, use a stable ID for each
 
 ## Prepare a revision exercise
 
-Use a report the learner has shared. `node cli/ll.ts reports verbi | node cli/ll.ts review -` ranks up to eight pairs of items and skills per edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. A spoken attempt can appear on this list even if the learner made no mistakes. You can also pass a saved report file instead of `-`.
+Use a report the learner has shared. For reports that include **Review due** answers, use the CLI from version 0.9.0 or later. `node cli/ll.ts reports verbi | node cli/ll.ts review -` ranks up to eight pairs of items and skills per edition. It separates the first miss from later tries and shows which wrong answer the learner chose most often. A spoken attempt can appear on this list even if the learner made no mistakes. You can also pass a saved report file instead of `-`.
 
 For example, to practise questions from edition 1 of `verbi`, work in a private folder with the CLI available as `ll`:
 

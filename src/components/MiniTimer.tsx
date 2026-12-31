@@ -34,9 +34,10 @@ export const FloatingTimer = () => {
 };
 
 /** The small timer: docked in a corner of other pages, or alone in its own window. */
-export const MiniTimer = ({ floating = false }: { floating?: boolean }) => {
-  const { current, open, today, settings, resume } = usePractice();
+export const MiniTimer = ({ floating = false, hidePaused = false }: { floating?: boolean; hidePaused?: boolean }) => {
+  const { current, running, open, today, settings, resume } = usePractice();
   const navigate = useNavigate();
+  if (hidePaused && !running) return null;
   const back = (): void => (floating ? leaveMini() : void navigate('/'));
   const hide = floating && window.ledgerDesktop && <IconButton icon="close" name="Hide" onClick={() => window.ledgerDesktop?.hideMini()} />;
   if (!current) {

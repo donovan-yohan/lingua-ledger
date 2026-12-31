@@ -1,10 +1,14 @@
+import 'fake-indexeddb/auto';
+import { webcrypto } from 'node:crypto';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { openDatabase } from '../../server/db.ts';
-import { creditedSeconds, type Docket } from '../../shared/docket.ts';
+import verbi from '../../examples/verbi.json';
+import { creditedSeconds, entrySeconds, type Docket } from '../../shared/docket.ts';
+import { lessonSchema } from '../../shared/lesson.ts';
 import App from '../../src/App.tsx';
 import * as classroom from '../../src/lib/classroom';
 
@@ -53,6 +57,55 @@ const signIn = async (...languages: string[]) => {
   return view;
 };
 const split = (label: string) => screen.getAllByText(new RegExp(`^${label}`))[0].textContent;
+
+it('logs lesson and review time against the right language and tags, but never times the notebook', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  await signIn('Italian');
+  const { session } = JSON.parse(localStorage.getItem('ledger:account')!);
+  const lesson = lessonSchema.parse({ ...verbi, steps: [verbi.steps[2]] });
+  await classroom.keepLesson(session.user.id, lesson, 'file');
+  const docket = async () => (await (await fetch('/api/docket')).json() as Docket).entries;
+  const seconds = async (wanted: number[]) => waitFor(async () => {
+    const entries = await docket();
+    expect(entries.map((row) => entrySeconds(row, Date.now()))).toEqual(wanted);
+  });
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await press('Read, Japanese');
+  await pass(5_000);
+  await user.click(screen.getByRole('link', { name: 'Classroom' }));
+  await user.click(await screen.findByRole('button', { name: 'Start' }));
+  await screen.findByText('Quale immagine?');
+  await pass(4_000);
+  await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+  await pass(60_000);
+  await seconds([5, 4]);
+  await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+  await pass(8_000);
+  await press('Skip');
+  await screen.findByText('0 / 1');
+  await pass(30_000);
+  await seconds([5, 12]);
+  await press('Back to classroom');
+  await user.click(await screen.findByRole('button', { name: 'Review due (1)' }));
+  await screen.findByText('Quale immagine?');
+  await pass(7_000);
+  await user.click(screen.getByRole('radio', { name: 'An open book' }));
+  await press('Check');
+  await user.click(await screen.findByRole('button', { name: 'Next' }));
+  await screen.findByText(/Review finished/);
+  await seconds([5, 12, 7]);
+  const rows = await docket();
+  expect(rows.slice(1)).toMatchObject([
+    { title: lesson.title, activity: 'lesson', languages: [{ id: 'it' }], tags: ['classroom'] },
+    { title: 'Vocabulary review', activity: 'vocabulary', languages: [{ id: 'it' }], tags: ['classroom', 'review', 'vocab'] },
+  ]);
+  expect(rows.flatMap((row) => row.taps).every((tap) => tap.stoppedAt !== null)).toBe(true);
+  const { settings } = await (await fetch('/api/settings')).json();
+  expect(settings.languages[1].tags).toContainEqual({ id: 'classroom', name: 'Classroom' });
+  expect(settings.languages[0].tags).not.toContainEqual({ id: 'classroom', name: 'Classroom' });
+  await user.click(screen.getByRole('link', { name: 'Practice' }));
+  expect(await screen.findByText('Vocabulary review')).toBeVisible();
+});
 
 it('closes private controls on sign-out elsewhere, even if a settings response is still on the way', async () => {
   await signIn();
