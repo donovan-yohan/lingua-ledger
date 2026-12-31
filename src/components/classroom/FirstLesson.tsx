@@ -34,6 +34,7 @@ export const FirstLesson = ({ owner, night, openFile }: Props) => {
       </div>
       {help && <Dialog title="Make a lesson" onClose={() => setHelp(false)}>
         <p>Tell your agent which language you’re learning, what you want to practise and how much text to show.</p>
+        <p>Try asking: “Show me how words I know fit together. Let me tap the pictures, then quiz me without the highlights.”</p>
         <p>A connected agent can send the lesson straight to Classroom. You can also make a lesson file yourself or ask for one.</p>
         <a className="button soft" href={guide} target="_blank" rel="noreferrer">Lesson file guide</a>
         {window.LedgerPhone ? <p>Open lesson files in a browser. Your agent’s lessons work in this app.</p> : <>

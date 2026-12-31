@@ -77,6 +77,24 @@ it('provides offline, machine-readable authoring tools and prompts without crede
   await expect(cli('http://not-local.invalid')('lessons')).rejects.toHaveProperty('error', expect.stringContaining('HTTPS'));
 }, 15_000);
 
+it('previews the exact parts, pictures, readings and reveal order without emitting embedded files', async () => {
+  const ll = cli();
+  const lesson = lessonSchema.parse(await ll('example', 'parts'));
+  expect(lesson.assets).toHaveLength(6);
+  expect(lesson.assets.every((one) => one.mime === 'image/webp')).toBe(true);
+  expect((await ll('catalog')).parts.example).toBe('ll example parts');
+  const plan = await ll('render', 'examples/parts.json');
+  expect(plan[0].blocks[0]).toMatchObject({ type: 'Parts', when: 'start', meaning: 'volcano', readings: ['huǒ', 'shān'],
+    face: { text: '火山', reading: 'huǒshān', picture: { asset: 'volcano' } },
+    parts: [{ form: '火', face: { picture: { asset: 'fire' } } }, { form: '山', face: { picture: { asset: 'mountain' } } }],
+  });
+  expect(plan[1].blocks[0].parts.map((part: { strokes: number[] }) => part.strokes)).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
+  expect(plan[3].blocks[2]).toMatchObject({ type: 'Parts', when: 'correct', face: { text: '火山' } });
+  expect(plan[3].onCorrect).toBe('root = Exercise([Parts("volcano", "picture-word-reading")])');
+  expect(JSON.stringify(plan)).not.toContain('"data"');
+  for (const task of ['teach', 'draft', 'design', 'review']) expect((await ll('prompt', task)).prompt).toContain('Parts');
+}, 15_000);
+
 it('uses the CLI over HTTP to revise a lesson, assign it, read automatic results and manage a real goal', async () => {
   const db = openDatabase(':memory:');
   const dir = mkdtempSync(join(tmpdir(), 'ledger-cli-'));

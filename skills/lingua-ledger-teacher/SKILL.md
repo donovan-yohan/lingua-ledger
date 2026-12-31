@@ -1,7 +1,7 @@
 ---
 name: lingua-ledger-teacher
 description: "Use when authoring Lingua Ledger lessons and goals."
-version: 0.3.0
+version: 0.4.0
 author: "Donovan Yohan, Hermes Agent"
 license: MIT
 platforms: [linux, macos, windows]
@@ -28,6 +28,14 @@ Use to write or revise lessons, schedule reviewed work, manage time goals, or re
 7. For a requested time goal, read `ll goals` and use its own revision, language IDs, and tags. `ll goal FILE --rev N` adds or updates by ID. Confirm with `ll goals`. A lesson objective is not a time goal. Never start or alter the practice clock.
 8. With report access, read `ll reports --time` and `ll reports [ID]` before planning follow-ups. Assigned attempts sync automatically, including earlier editions, wrong answers, retries, hints, skips and daily reviews. Never ask the learner to share each report. Follow the last row’s `next` with `ll reports --next CURSOR` until absent. Count a vocabulary review once across lessons. Use recorded study days and seconds, not gaps between answers.
 9. Read `ll prompt review`. Pipe `ll reports` to `ll review -` for daily counts and priorities. Save `ll get ID VERSION` privately as SOURCE. Run `ll reports ID | ll revise SOURCE - NEW_ID TITLE` to prepare a separate local exercise. It keeps previously encountered cues, not learner data. Adapt the examples, then check and schedule the exercise as above.
+
+## Build on familiar parts
+
+Use `ll example parts` and `ll prompt design` when a new word or character contains something the learner knows. Pick one useful connection. Check the meaning and pronunciation of the **whole** in context. A component can suggest a sound or a shape, not necessarily a meaning. Label a memory aid as such. Skip an uncertain analysis.
+
+1. Reuse familiar cards. Supply a distinct picture for the new meaning and a picture for each concrete part. For a sound, use the actual reading rather than an unrelated image. Keep the asset credits with the lesson.
+2. Put a `composition` on the whole card. Use `Parts` in an `observe` step. Check that each tap highlights the intended letters or strokes, including repeated parts. Nothing in the app looks up a word or divides it for you.
+3. Reuse one of the parts in a different word. Later, ask for the whole from a fresh cue without the breakdown. On a graded question, `Parts` appears only after success. Exploring it earns no recall credit.
 
 ## Pitfalls
 

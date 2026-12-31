@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import dayOne from '../../examples/xiaoxuetang-day-1.json';
+import parts from '../../examples/parts.json';
 import { immersionExample } from '../../examples/immersion.ts';
 import { begin, dueSteps, fits, note, report, type Progress } from '../../shared/learning.ts';
 import { lessonSchema, type Lesson } from '../../shared/lesson.ts';
@@ -21,9 +22,96 @@ const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name 
 const click = (name: string) => fireEvent.click(button(name));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it('moves from sound and images to labels and words only at the authored moments', async () => {
-  const lesson = example();
+it('lets the learner compare parts, including two uses of one card, without submitting answers', async () => {
+  vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:test'; } static revokeObjectURL() {} });
+  const lesson = lessonSchema.parse(parts);
   const saved = vi.fn();
+  const { container } = render(<Page lesson={lesson} saved={saved} />);
+  const fire = await screen.findByRole('button', { name: /huǒ/ });
+  const mountain = screen.getByRole('button', { name: /shān/ });
+  expect(screen.getByText('volcano')).toBeVisible();
+  expect(container.querySelectorAll('.composition img')).toHaveLength(3);
+  fireEvent.click(fire);
+  expect(fire).toHaveAttribute('aria-pressed', 'true');
+  expect(container.querySelector('.whole [data-active]')).toHaveTextContent('火');
+  expect(container.querySelector('.whole .phonetic [data-active]')).toHaveTextContent('huǒ');
+  fireEvent.click(mountain);
+  expect(fire).toHaveAttribute('aria-pressed', 'false');
+  expect(container.querySelector('.whole [data-active]')).toHaveTextContent('山');
+  fireEvent.click(mountain);
+  expect(container.querySelector('.whole [data-active]')).toBeNull();
+  expect(saved).not.toHaveBeenCalled();
+  click('Next');
+  const trees = await screen.findAllByRole('button', { name: /mù/ });
+  expect(trees).toHaveLength(2);
+  expect(trees[0]).not.toHaveAccessibleName(trees[1].getAttribute('aria-label')!);
+  fireEvent.click(trees[1]);
+  expect(trees[0]).toHaveAttribute('aria-pressed', 'false');
+  expect(container.querySelectorAll('.whole [data-active] polyline')).toHaveLength(4);
+  expect(container.querySelector('.whole [data-active] polyline')).toHaveAttribute('points', '48,31 92,31');
+  expect(saved).toHaveBeenCalledOnce();
+  expect(saved.mock.calls[0][0].events).toMatchObject([{ result: 'seen', item: 'volcano' }]);
+});
+
+it('shows parts only after success, never on a wrong answer or a skipped question', async () => {
+  vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:test'; } static revokeObjectURL() {} });
+  const lesson = lessonSchema.parse(parts);
+  const start = begin(lesson, [], ['find-volcano', 'find-forest']);
+  const saved = vi.fn();
+  render(<Page lesson={lesson} saved={saved} start={start} />);
+  await screen.findByRole('radio', { name: '山林' });
+  expect(screen.queryByText('huǒshān')).toBeNull();
+  pick('山林'); click('Check');
+  await screen.findByText('再试试');
+  expect(screen.queryByText('huǒshān')).toBeNull();
+  expect(screen.queryByText('fire')).toBeNull();
+  click('Skip');
+  await screen.findByText('选一张图'); click('Previous');
+  await screen.findByRole('radio', { name: '山林' });
+  expect(screen.queryByText('fire')).toBeNull();
+  cleanup();
+  render(<Page lesson={lesson} saved={saved} start={start} />);
+  await screen.findByRole('radio', { name: '火山' });
+  pick('火山'); click('Check');
+  const fire = await screen.findByRole('button', { name: /huǒ/ });
+  fireEvent.click(fire);
+  expect(fire).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryAllByRole('radio')).toHaveLength(0);
+  expect(screen.getByRole('img', { name: '山顶喷出红色的岩浆' })).toBeVisible();
+  expect(report(lesson, saved.mock.calls.at(-1)![0]).skills[0]).toMatchObject({ independent: 1, hints: 0 });
+});
+
+it('connects a Japanese reading in context to the same part read on its own', async () => {
+  const lesson = lessonSchema.parse({ ...parts, locale: 'ja', immersion: {}, assets: [], cards: [
+    { id: 'fire', text: '火', reading: 'ひ' }, { id: 'mountain', text: '山', reading: 'やま' },
+    { id: 'volcano', text: '火山', reading: 'かざん', composition: { kind: 'text', readings: ['か', 'ざん'],
+      parts: [{ card: 'fire', mode: 'word-reading' }, { card: 'mountain', mode: 'word-reading' }] } },
+  ], steps: [{ id: 'read', skill: 'observe', item: 'volcano', view: [{ type: 'Parts', card: 'volcano', mode: 'word-reading' }] }] });
+  const { container } = render(<Page lesson={lesson} saved={vi.fn()} />);
+  const mountain = await screen.findByRole('button', { name: /山 やま/ });
+  expect(mountain).toHaveAccessibleDescription('ざん');
+  fireEvent.click(mountain);
+  expect(container.querySelector('.joined [data-active]')).toHaveTextContent('山');
+  expect(container.querySelector('.whole .phonetic [data-active]')).toHaveTextContent('ざん');
+  expect(container.querySelector('.whole .phonetic')).toHaveTextContent('かざん');
+});
+
+it('can highlight the final letter of a Hangul syllable without splitting its text', async () => {
+  const lesson = lessonSchema.parse({ ...parts, locale: 'ko', immersion: {}, assets: [], cards: [
+    { id: 's', text: 'ㅅ' }, { id: 'a', text: 'ㅏ' }, { id: 'n', text: 'ㄴ' },
+    { id: 'san', text: '산', strokes: [[[30, 9], [24, 34], [7, 53]], [[26, 26], [50, 51]],
+      [[68, 7], [68, 66]], [[68, 34], [90, 34]], [[22, 64], [22, 89], [75, 89]]],
+      composition: { kind: 'strokes', parts: [{ card: 's', strokes: [1, 2], mode: 'word' },
+        { card: 'a', strokes: [3, 4], mode: 'word' }, { card: 'n', strokes: [5], mode: 'word' }] } },
+  ], steps: [{ id: 'read', skill: 'observe', item: 'san', view: [{ type: 'Parts', card: 'san', mode: 'word' }] }] });
+  const { container } = render(<Page lesson={lesson} saved={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /ㄴ/ }));
+  expect(screen.getByText('산').closest('[lang]')).toHaveAttribute('lang', 'ko');
+  expect(container.querySelectorAll('.whole [data-active] polyline')).toHaveLength(1);
+  expect(container.querySelector('.whole [data-active] polyline')).toHaveAttribute('points', '22,64 22,89 75,89');
+});
+
+const recording = () => {
   const clips: HTMLAudioElement[] = [];
   vi.stubGlobal('Audio', class {
     pause() {}
@@ -32,7 +120,32 @@ it('moves from sound and images to labels and words only at the authored moments
     load() {}
   });
   vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:test'; } static revokeObjectURL() {} });
-  const finish = () => act(() => { clips.at(-1)!.onended?.(new Event('ended')); });
+  return () => act(() => { clips.at(-1)!.onended?.(new Event('ended')); });
+};
+
+it('waits for playback before introducing the whole and its parts together', async () => {
+  const source = example();
+  const lesson = lessonSchema.parse({ ...source, cards: source.cards.map((card) => card.id !== 'er' ? card : {
+    ...card, composition: { kind: 'strokes', parts: [1, 2].map((n) => ({ card: 'yi', mode: 'word', strokes: [n] })) },
+  }), steps: [{ id: 'watch', item: 'er', skill: 'observe', view: [
+    { type: 'Listen', card: 'er' }, { type: 'Parts', card: 'er', mode: 'word' },
+  ] }] });
+  const finish = recording();
+  const { container } = render(<Page lesson={lesson} saved={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: '听' }));
+  expect(container.querySelector('.composition')).toBeNull();
+  expect(button('下一个')).toBeDisabled();
+  finish();
+  expect(await screen.findByText('二')).toBeVisible();
+  expect(screen.getAllByText('一')).toHaveLength(2);
+  expect(button('下一个')).toBeEnabled();
+  expect(container.textContent).not.toMatch(/èr|yī/);
+});
+
+it('moves from sound and images to labels and words only at the authored moments', async () => {
+  const lesson = example();
+  const saved = vi.fn();
+  const finish = recording();
   const { container } = render(<Page lesson={lesson} saved={saved} />);
   await screen.findAllByRole('radio');
   const order = () => screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'));
@@ -86,6 +199,35 @@ it('offers a picture first, then an automatic word hint only after a miss and re
   await waitFor(() => expect(button('确认')).toBeDisabled());
   pick('两个苹果'); click('确认');
   expect(report(lesson, saved.mock.calls[2][0]).skills[0]).toMatchObject({ wrong: 2, helped: 1, hints: 1, independent: 0 });
+});
+
+it.each(['\n', '\r', '\r\n'])('accepts two lines separated by %j and reveals the parts only after Check', async (breakText) => {
+  const lesson = lessonSchema.parse({ ...parts, locale: 'ko', assets: [], cards: [
+    { id: 'cue', text: '⛰️ 🌋' }, { id: 'mountain', text: '산' }, { id: 'volcano', text: '화산' },
+    { id: 'pair', text: `산${breakText}화산`, composition: { kind: 'text', parts: [
+      { card: 'mountain', mode: 'word', form: `산${breakText}` }, { card: 'volcano', mode: 'word' },
+    ] } },
+  ], steps: [{ id: 'recall', prompt: '한 줄에 한 단어씩 쓰세요', skill: 'type', item: 'pair', answer: 'pair', view: [
+    { type: 'Word', card: 'cue' }, { type: 'Type' }, { type: 'Parts', card: 'pair', mode: 'word' },
+  ] }] });
+  const saved = vi.fn();
+  const { container } = render(<Page lesson={lesson} saved={saved} />);
+  const field = await screen.findByRole('textbox', { name: 'Answer' });
+  fireEvent.change(field, { target: { value: '산화산' } });
+  click('Check');
+  await waitFor(() => expect(field).toHaveValue(''));
+  expect(container.querySelector('.composition')).toBeNull();
+  fireEvent.change(field, { target: { value: '산' } });
+  expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(true);
+  expect(saved).toHaveBeenCalledOnce();
+  fireEvent.change(field, { target: { value: '산\n화산' } });
+  expect(field).toHaveValue('산\n화산');
+  click('Check');
+  fireEvent.click(await screen.findByRole('button', { name: /화산/ }));
+  expect(container.querySelector('.joined [data-active]')).toHaveTextContent('화산');
+  const progress = saved.mock.calls[1][0];
+  expect(fits(lesson, progress)).toBe(true);
+  expect(report(lesson, progress).skills[0]).toMatchObject({ wrong: 1, retries: 1, independent: 0 });
 });
 
 it('keeps keyboard retries on the answer without submitting a character still being composed', async () => {

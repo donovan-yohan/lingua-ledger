@@ -1,7 +1,7 @@
 ---
 name: lingua-ledger-design
 description: "Use when designing Lingua Ledger exercises or UI."
-version: 0.1.0
+version: 0.2.0
 author: "Donovan Yohan, Hermes Agent"
 license: MIT
 platforms: [linux, macos, windows]
@@ -24,6 +24,15 @@ Use for lesson layout, artwork, prompts, or changes to the shared controls. For 
 3. Use `step.sticker` only to change the default activity illustration. Use `card.picture.sticker` for an illustrated cue or option. The catalog also lists small countable objects. Give each picture a distinct `alt` describing what a sighted learner sees, never the answer key. Use real selectable text for words.
 4. Use similar weight, size, and contrast across choices. A different count should be the clue, not a different color. Pick each `Choose.mode` deliberately: `picture`, `picture-word`, then `word` is one path. Delay the choices with `when: "heard"` if the learner should hear the clip first. Readings can be part of the face, a `Hint` on request or after a miss, or a `Reveal` on success. Keep them off screen during unaided recall.
 5. Validate and render the document with `node cli/ll.ts validate FILE` and `node cli/ll.ts render FILE`. Check **Classroom → Open file → Preview** at narrow and desktop widths in both themes. Run the question once wrong, once with help, and once fresh. Check the order after shuffling.
+
+## Show how parts fit
+
+Run `node cli/ll.ts example parts`. Use a `Parts` block with `card` set to the whole and a `mode` that includes `word`. Set each part’s own face mode. Choose a short `label` for its contribution and `meaning` for the whole only if the learner needs those cues. Check the pictures at phone size. Keep text and highlights out of the images.
+
+- For a word, use `composition.kind: "text"`. Lay out the parts in reading order. Set `form` only where the written piece differs from its card, including spaces. Keep joined letters and accents intact.
+- Use `composition.readings` to highlight the sounds in a word alongside the spelling. Supply one run per part, matching the whole reading exactly. For Japanese 火山, use `["か", "ざん"]` even if the separate cards read ひ and やま. Omit the split if it would be misleading.
+- For one character or syllable block, use `kind: "strokes"`. Supply the whole card’s stroke model. List the stroke numbers for each part, starting at 1. Check the model against the written form. Never guess the split from a font.
+- Tap each part, then tap it again to see the whole. Check that a listening step waits for playback and a graded step waits for a correct answer.
 
 ## When changing the app
 

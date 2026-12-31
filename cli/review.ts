@@ -109,14 +109,20 @@ export function revisionLesson(source: Lesson, input: unknown, id: string, title
   if (!targets.size) throw new ReviewError('No outstanding misses, hints or skips in this report.');
   const steps = source.steps.filter((step) => targets.has(step.id));
   const ids = new Set(steps.map((step) => step.item));
+  const wholes = new Set<string>();
   for (const step of steps) {
     if (step.answer) ids.add(step.answer);
     for (const part of step.view) {
       if ('card' in part) ids.add(part.card);
+      if (part.type === 'Parts') wholes.add(part.card);
       if (part.type === 'Choose') for (const card of part.cards) ids.add(card);
     }
   }
-  const cards = source.cards.filter((card) => ids.has(card.id));
+  for (const card of source.cards) {
+    if (wholes.has(card.id)) for (const piece of card.composition!.parts) ids.add(piece.card);
+  }
+  const cards = source.cards.filter((card) => ids.has(card.id)).map(({ composition, ...card }) =>
+    wholes.has(card.id) ? { ...card, composition } : card);
   const assets = source.assets.filter(({ id }) => cards.some(({ audio, picture }) =>
     audio === id || (picture && 'asset' in picture && picture.asset === id)));
   const { objectives: _objectives, ...lesson } = source;
