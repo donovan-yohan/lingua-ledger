@@ -89,6 +89,22 @@ test('resolves a skip answered unaided after Previous but keeps skips and retrie
   assert.throws(() => revisionLesson(lesson, complete, 'again', '复习'), /No outstanding/);
 });
 
+test('a hint in daily review follows the same skill back to the notebook, but not a later fresh try', () => {
+  const step = lesson.steps.find((one) => one.id === 'hear-er')!;
+  const skipped = snapshot(['hear-er', ['skipped']]);
+  const hint = note(begin(lesson, [], [step.id]), step, 'hint').events[0];
+  const retry = begin(lesson, [...skipped.attempts, { ...hint, review: true }], [step.id]);
+  const corrected = note(retry, step, 'correct', 'er');
+  const helped = report(lesson, corrected);
+  assert.equal(helped.skills[0].independent, 0);
+  assert.equal(helped.skills[0].helped, 1);
+  assert.equal(helped.skills[0].due, hint.day);
+  assert.deepEqual(revisionLesson(lesson, helped, 'again', '复习').steps.map((one) => one.id), [step.id]);
+  const fresh = report(lesson, note(begin(lesson, corrected.events, [step.id]), step, 'correct', 'er'));
+  assert.equal(fresh.skills[0].independent, 1);
+  assert.throws(() => revisionLesson(lesson, fresh, 'again', '复习'), /No outstanding/);
+});
+
 test('refuses to turn a hinted retry into an independent answer', () => {
   const data = snapshot(['hear-er', ['hint'], ['correct', 'er']]);
   data.skills[0].helped = 0;

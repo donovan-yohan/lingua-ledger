@@ -5,7 +5,7 @@ Track language practice that happens in pieces. Start listening, pause for lunch
 ![The practice screen at night](docs/practice.png)
 
 - **One clock, many tasks.** Starting or resuming something pauses whatever was running. Unfinished tasks wait for you.
-- **Classroom.** Listen, pick a picture or practise writing. In a supported browser, record and play back your voice. Your progress stays on this device and never adds time to your ledger.
+- **Classroom.** Listen, pick a picture, practise writing or review vocabulary from your lessons. In a supported browser, record and play back your voice. Progress stays on this device. When you’re signed in, practice time goes into your ledger automatically.
 - **Focus.** One task and its time. Escape or **Exit focus** brings everything back, and the clock never notices.
 - **Tags.** Mark any task with your own tags, a separate list for each language. Start from kanji, vocab, pitch accent and others, or make one for your textbook.
 - **Review day.** Check each task, correct the minutes, add anything you missed, and save it all together.

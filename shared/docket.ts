@@ -104,6 +104,7 @@ export type DocketOp =
   | { type: 'start'; entryId: string; intervalId: string; at: number; stops: string[]; details: EntryDetails }
   | { type: 'resume'; entryId: string; intervalId: string; at: number; stops: string[] }
   | { type: 'pause'; at: number; stops: string[] }
+  | { type: 'measure'; entryId: string; intervalId: string; startedAt: number; at: number; details: EntryDetails }
   | { type: 'add'; entryId: string; at: number; seconds: number; details: EntryDetails }
   | { type: 'edit'; entryId: string; at: number; patch: Partial<EntryDetails> & { correction?: Omit<Correction, 'at'> } }
   | { type: 'remove'; entryId: string; at: number; stops: string[] }
@@ -317,6 +318,24 @@ export const applyOp = (entries: readonly Entry[], op: DocketOp): Entry[] => {
         : finish(update([op.entryId], (entry) => ({ taps: [...entry.taps, tap(op.intervalId)] })), op.stops);
     case 'pause':
       return finish(entries, op.stops);
+    case 'measure': {
+      // Classroom sends only time already spent. A crash cannot leave a clock ticking.
+      if (op.at <= op.startedAt) return [...entries];
+      const row = entries.find((entry) => entry.id === op.entryId);
+      const previous = row?.taps.find(({ id }) => id === op.intervalId);
+      if (previous) {
+        if (previous.startedAt !== op.startedAt || previous.stoppedAt === null) throw new Refused('That stretch has changed.');
+        if (previous.stoppedAt >= op.at) return [...entries];
+        // Keep the original start so a checkpoint cannot take time from another clock started later.
+        return settle(update([op.entryId], (entry) => ({
+          taps: entry.taps.map((one) => one === previous ? { ...one, stoppedAt: op.at } : one),
+        })));
+      }
+      if (entries.some((entry) => entry.taps.some(({ id }) => id === op.intervalId))) throw new Refused('That stretch already exists.');
+      const measured = { id: op.intervalId, startedAt: op.startedAt, stoppedAt: op.at };
+      return settle(row ? update([row.id], (entry) => ({ taps: [...entry.taps, measured] })) :
+        [...entries, newEntry(op.entryId, op.details, op.startedAt, { taps: [measured] })]);
+    }
     case 'add':
       return known(op.entryId)
         ? [...entries]
@@ -367,4 +386,86 @@ export const stamp = (entries: readonly Entry[], change: Change, at: number): Do
     default:
       return { ...change, at: moment };
   }
+};
+
+export interface Exercise {
+  /** Same lesson edition or vocabulary review, independent of any title edits. */
+  key: string;
+  title: string;
+  activity: 'lesson' | 'vocabulary';
+  language: string;
+  tags: readonly string[];
+}
+
+export const EXERCISE_CHECKPOINT = 10_000;
+const EXERCISE_IDLE = 5 * 60_000;
+
+/** One session, possibly several visible stretches. Only the initial Start can pause a different task. */
+export const timeExercise = (store: {
+  now: () => number; getView: () => { entries: Entry[] }; send: (change: Change) => void;
+}, exercise: Exercise) => {
+  const entries = store.getView().entries;
+  const start = Math.max(store.now(), latest(entries) + 1);
+  const day = studyDay(start);
+  const { key, title, activity, language, tags } = exercise;
+  const details = { title, activity, day, languages: [{ id: language, weight: 1 }], tags: [...tags], note: '', link: '' };
+  const prefix = `class:${key}:`;
+  const matches = (entry: Entry) => entry.id.startsWith(prefix) && entry.day === day && entry.status === 'open' &&
+    entry.languages.length === 1 && entry.languages[0].id === language && entry.activity === activity &&
+    entry.tags.length === tags.length && tags.every((id) => entry.tags.includes(id));
+  const newId = () => `${prefix}${crypto.randomUUID()}`;
+  const same = entries.findLast(matches);
+  let entryId = same?.id ?? newId();
+  if (entries.some(runningInterval)) store.send({ type: 'pause', at: start });
+
+  let last = start;
+  let idleAt = start + EXERCISE_IDLE;
+  let shown = true;
+  const mine = new Set<string>();
+  const beginStretch = () => {
+    const intervalId = crypto.randomUUID();
+    mine.add(intervalId);
+    return { startedAt: last, intervalId };
+  };
+  let stretch: ReturnType<typeof beginStretch> | null = beginStretch();
+  let retired = false;
+  let recorded = !!same;
+  return (visible: boolean, interaction = false) => {
+    if (retired) return;
+    const now = store.now();
+    const suspended = now - last > 2 * EXERCISE_CHECKPOINT;
+    if (interaction && stretch && !suspended && now < idleAt) {
+      idleAt = now + EXERCISE_IDLE;
+      return;
+    }
+    const current = store.getView().entries;
+    const row = current.find((entry) => entry.id === entryId);
+    if (recorded && (!row || row.status === 'removed')) { retired = true; return; }
+    if (row && !matches(row)) {
+      // The learner saved the day or reassigned this row elsewhere. Leave their work intact.
+      const replacement = current.findLast(matches);
+      entryId = replacement?.id ?? newId();
+      recorded = !!replacement;
+      if (stretch) stretch = beginStretch();
+    }
+    // A switch while hidden, including a timer started and stopped elsewhere, wins on return.
+    let takeover = Infinity;
+    for (const entry of current) for (const tap of entry.taps) {
+      if (tap.startedAt >= start && !mine.has(tap.id)) takeover = Math.min(takeover, tap.startedAt);
+    }
+    retired = takeover < Infinity;
+    // Two missed checkpoints mean the page was suspended. Don't bill the gap when it wakes up.
+    const waking = suspended && !!stretch;
+    if (suspended) stretch = null;
+    const at = Math.min(now, takeover, idleAt);
+    if (stretch && at > last) {
+      store.send({ type: 'measure', entryId, ...stretch, at, details });
+      recorded = true;
+    }
+    last = Math.max(last, now);
+    if (!visible || now >= idleAt) stretch = null;
+    if (visible && (!shown || waking || interaction)) idleAt = now + EXERCISE_IDLE;
+    shown = visible;
+    if (visible && !stretch && !retired && now < idleAt) stretch = beginStretch();
+  };
 };

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
-import { entrySeconds, runningInterval, type Change } from '../../shared/docket.ts';
+import { entrySeconds, runningInterval, type Change, type EntryDetails } from '../../shared/docket.ts';
 import { createDocketStore } from '../../src/lib/docketStore.ts';
 
 const ORIGIN = 'http://localhost:8787';
@@ -197,6 +197,35 @@ const offline = async (act: () => void, ...stores: ReturnType<typeof device>[]) 
   for (const store of stores) await store.sync();
   network = 'up';
 };
+
+it('persists a bounded classroom stretch across a lost reply, offline corrections and a new device', async () => {
+  const storage = memoryStorage();
+  const phone = device(storage);
+  const details: EntryDetails = { activity: 'lesson', tags: ['classroom'], title: 'Words', note: '', link: '',
+    languages: [{ id: 'ja', weight: 1 }], day: '2026-12-22' };
+  const measure = (minute: number, intervalId = 'stretch', start = 10): Change => ({
+    type: 'measure', entryId: 'daily', intervalId, startedAt: at(start), at: at(minute), details,
+  });
+  network = 'reply-lost';
+  phone.send(begin('book', 0), pause(10), measure(13));
+  expect(await phone.sync()).toBe('offline');
+  await offline(() => phone.send(measure(18), measure(15)), phone);
+  const reloaded = device(storage);
+  expect(await reloaded.sync()).toBe('synced');
+  expect(reloaded.getView().refusal).toBeNull();
+  const laptop = device();
+  await laptop.sync();
+  expect(totals(laptop)).toEqual({ book: 10, daily: 8 });
+  const row = laptop.getView().entries.find((entry) => entry.id === 'daily')!;
+  expect(row).toMatchObject(details);
+  expect(row.taps).toEqual([{ id: 'stretch', startedAt: at(10), stoppedAt: at(18) }]);
+  expect(runningInterval(row)).toBeUndefined();
+  laptop.send({ type: 'edit', entryId: 'daily', at: at(19), patch: { title: 'My title' } }, measure(22, 'more', 20));
+  await laptop.sync();
+  await reloaded.sync();
+  expect(totals(reloaded)).toEqual({ book: 10, daily: 10 });
+  expect(reloaded.getView().entries.find((entry) => entry.id === 'daily')?.title).toBe('My title');
+});
 
 it('keeps the time on both sides of another device\'s practice', async () => {
   const [phone, laptop] = [device(), device()];

@@ -16,7 +16,7 @@ export interface Cover {
   startDay: string | null;
 }
 export interface Book extends Cover { source: Source }
-export interface Page { progress: Progress; revision: number }
+export interface Page { progress: Progress; revision: number; reviewDays?: number[] }
 export interface Volume extends Page { lesson: Lesson; source: Source }
 export const cover = (lesson: Lesson, source: Source): Book => ({
   id: lesson.id, version: lesson.version, course: lesson.course, title: lesson.title,
@@ -63,6 +63,12 @@ export const shelf = async (owner: string) => {
   const ids = (await keys<string>(store)).filter((name) => name.startsWith(`${owner}:cover:`));
   const books = (await getMany<Book>(ids, store)).filter((book) => book !== undefined);
   const pages = await getMany<Page>(books.map((book) => progressKey(owner, book)), store);
+  // Old checkpoints kept the schedule only in the lesson. Read those locally, one media bundle at a time.
+  for (const [index, page] of pages.entries()) {
+    if (page?.progress.events.length && !Object.hasOwn(page, 'reviewDays')) {
+      page.reviewDays = (await get<Lesson>(key(owner, 'lesson', books[index]), store))?.reviewDays;
+    }
+  }
   return books.map((book, i) => ({ book, page: pages[i] }));
 };
 export const assignments = (owner: string) => get<Cover[]>(indexKey(owner), store);
@@ -114,9 +120,27 @@ export const savePage = async (owner: string, volume: Volume, progress: Progress
   const id = progressKey(owner, book);
   await change<Page>(owner, id, (books, old) => {
     if ((old?.revision ?? 0) !== revision) throw new Error('Progress changed in another tab. Reopen the lesson.');
-    books.put(next, id);
+    books.put({ ...next, reviewDays: lesson.reviewDays }, id);
   });
   return { source, lesson, ...next };
+};
+
+export interface ReviewItem {
+  book: Book;
+  revision: number;
+  step: string;
+  run?: string;
+}
+
+export const reviewQuestion = (volume: Volume, item: ReviewItem) => {
+  const progress = begin(volume.lesson, volume.progress.events, [item.step]);
+  return { volume, progress: { ...progress, run: item.run ?? progress.run } };
+};
+
+export const openReview = async (owner: string, item: ReviewItem, signal?: AbortSignal) => {
+  const volume = await openBook(owner, item.book, signal);
+  if (volume.revision !== item.revision) throw new Error('Progress changed in another tab. Reopen Classroom.');
+  return reviewQuestion(volume, item);
 };
 
 const backup = z.strictObject({ format: z.literal('lingua-classroom/1'), lesson: lessonSchema, progress: progressSchema });

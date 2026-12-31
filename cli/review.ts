@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { MAX_ATTEMPTS, begin, fits, progressSchema, settled, summarize, type report } from '../shared/learning.ts';
+import { MAX_ATTEMPTS, assess, begin, fits, progressSchema, settled, summarize, type report } from '../shared/learning.ts';
 import { lessonId, skill, type Lesson } from '../shared/lesson.ts';
 
 const count = z.int().min(0).max(MAX_ATTEMPTS);
@@ -65,29 +65,15 @@ export function reviewPlan(input: unknown) {
   return { editions };
 }
 
-// Retry only cues the learner has actually reached. A later clean answer retires a difficulty.
-function unresolved({ attempts, skills }: Snapshot) {
-  const targets = new Map<string, string>();
-  const assisted = new Set<string>();
-  for (const a of attempts) {
-    const key = `${a.item}:${a.skill}`;
-    const encounter = `${a.run}:${a.step}`;
-    if (a.result === 'hint' || a.result === 'wrong' || a.result === 'skipped') {
-      if (a.result !== 'skipped') assisted.add(encounter);
-      targets.set(key, a.step);
-    } else if (settled(a) && !a.guided && !assisted.has(encounter)) targets.delete(key);
-  }
-  return new Set(skills.sort(rank).flatMap((r) => targets.get(`${r.item}:${r.skill}`) ?? []).slice(0, 8));
-}
-
 export function revisionLesson(source: Lesson, input: unknown, id: string, title: string): Lesson {
   if (id === source.id) throw new ReviewError('Choose a new lesson ID for revision.');
   const data = readReports(input).find((r) => r.lesson === source.id && r.version === source.version);
-  if (!data || data.title !== source.title || data.total !== source.steps.length ||
-    !fits(source, begin(source, data.attempts)) || !isDeepStrictEqual(data.skills, summarize(source, data.attempts))) {
+  const assessment = data && assess(source, data.attempts);
+  if (!data || !assessment || data.title !== source.title || data.total !== source.steps.length ||
+    !fits(source, begin(source, data.attempts)) || !isDeepStrictEqual(data.skills, assessment.skills)) {
     throw new ReviewError('Use the exact lesson ID and published edition from the report.');
   }
-  const targets = unresolved(data);
+  const targets = new Set(assessment.skills.sort(rank).flatMap((r) => assessment.outstanding.get(`${r.item}:${r.skill}`) ?? []).slice(0, 8));
   if (!targets.size) throw new ReviewError('No outstanding misses, hints or skips in this report.');
   const steps = source.steps.filter((step) => targets.has(step.id));
   const ids = new Set(steps.map((step) => step.item));

@@ -1,19 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { begin, type Progress } from '../../../shared/learning.ts';
+import { begin, dailySteps, finishedBefore, type Progress } from '../../../shared/learning.ts';
 import { lessonSchema, type Lesson } from '../../../shared/lesson.ts';
 import { api } from '../../lib/api';
 import {
   assignments, bookId, copyOf, cover, download, keepLesson, openBook, readClassroomFile, refresh, savePage, shelf,
-  type Book, type Cover, type Volume,
+  openReview, type Book, type Cover, type ReviewItem, type Volume,
 } from '../../lib/classroom';
+import { languageCode, lessonLanguage, suggestedLanguage } from '../../lib/classroomTime';
+import { useOptionalPractice } from '../../lib/practice';
 import { Spot } from '../art';
 import { Bar, Button, Dialog, IconButton } from '../controls';
 import { Access } from '../Teachers';
+import { DailyReview, type Round } from './DailyReview';
 import { FirstLesson } from './FirstLesson';
 import { Nook } from './illustrations';
 import { Notebook } from './Notebook';
 import { Question } from './Question';
+import { TimedExercise } from './TimedExercise';
 import { useStudyDay } from './useStudyDay';
 import './classroom.css';
 
@@ -53,15 +57,17 @@ const LessonPage = ({ initial, owner, close }: { initial: Session; owner: string
     <div className="page classroom">
       {error && <p role="alert">{error}</p>}
       {step && !notebook ? (
-        <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} step={step} saving={saving}
-          mode={initial.mode === 'notebook' ? 'practice' : initial.mode}
-          change={change} close={close} reading={reading} toggleReading={() => setReading((value) => !value)} />
+        <TimedExercise volume={volume} review={progress.repeat === 'review'} preview={temporary} close={close}>
+          <Question key={`${progress.run}:${step.id}`} lesson={lesson} progress={progress} step={step} saving={saving}
+            mode={temporary ? 'preview' : 'practice'}
+            change={change} close={close} reading={reading} toggleReading={() => setReading((value) => !value)} />
+        </TimedExercise>
       ) : temporary ? (
         <div className="sheet face"><Spot /><h1>Preview</h1>
           <Button look="primary" onClick={close}>Close preview</Button></div>
       ) : (
         <Notebook owner={owner} volume={volume} close={close} resume={() => setNotebook(false)}
-          review={(queue) => void change(begin(lesson, progress.events, queue))} />
+          review={(queue) => void change({ ...begin(lesson, progress.events, queue), repeat: queue ? 'review' : 'again' })} />
       )}
     </div>
   );
@@ -93,12 +99,16 @@ const Draft = ({ owner }: { owner: string }) => {
 
 type Local = Awaited<ReturnType<typeof shelf>>;
 type Incoming = Awaited<ReturnType<typeof readClassroomFile>>;
-const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter: (session: Session) => void }) => {
+type Visit = Session | Round;
+const Library = ({ owner, night, enter, message }: {
+  owner: string; night: boolean; enter: (session: Visit) => void; message?: string;
+}) => {
   const [local, setLocal] = useState<Local>([]);
   const [assigned, setAssigned] = useState<Cover[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [reloadId, setReload] = useState(0);
   const today = useStudyDay();
+  const languages = useOptionalPractice()?.settings.languages ?? [];
   const [error, setError] = useState('');
   const [opening, setOpening] = useState(false);
   const [incoming, setIncoming] = useState<Incoming>();
@@ -161,37 +171,50 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
       download(`${lesson.id}-before-restore`, copyOf(existing));
     }
     const volume = progress ? await savePage(owner, existing, progress) : existing;
-    enter({ mode: 'practice', volume });
+    enter({ mode: progress ? 'notebook' : 'practice', volume });
   });
   const live: Book[] = assigned.map((one) => ({ ...one, source: 'assigned' }));
   const books = [
     ...live.filter((book) => !book.startDay || book.startDay <= today),
     ...local.filter(({ book }) => book.source === 'file').map(({ book }) => book),
   ];
-  const saved = new Map(local.map(({ book, page }) => [bookId(book), page]));
+  const saved = useMemo(() => new Map(local.map(({ book, page }) => [bookId(book), {
+    page, due: page ? dailySteps(page, page.progress.events, today) : [],
+    finished: page && (page.progress.current === null || finishedBefore(page.progress, book.steps)),
+  }])), [local, today]);
+  const unfinished: Book[] = [];
+  const finished: Book[] = [];
+  const reviews = new Map<string, ReviewItem[]>();
+  for (const book of books) {
+    const { page, due, finished: done } = saved.get(bookId(book)) ?? {};
+    if (done) finished.push(book);
+    else unfinished.push(book);
+    if (!page || !due?.length) continue;
+    const language = lessonLanguage(languages, book.locale)?.id ?? languageCode(book.locale);
+    const items = reviews.get(language) ?? [];
+    for (const item of due) items.push({ ...item, book, revision: page.revision });
+    reviews.set(language, items);
+  }
   const past = local.filter(({ book, page }) => book.source === 'example' ? !!page :
     book.source === 'assigned' && !live.some((other) => bookId(other) === bookId(book)));
   const later = live.filter((book) => book.startDay && book.startDay > today);
+  const caption = (book: Book) => book.source === 'file' ? `${book.course} · On this device` : book.course;
   const row = (book: Book, i: number) => {
-    const page = saved.get(bookId(book));
-    const current = page?.progress.current;
-    const started = !!page?.progress.events.length;
-    const done = current === null;
-    const remaining = current && page ? page.progress.queue.indexOf(current) : 0;
-    const caption = book.source === 'file' ? 'On this device' : null;
+    const progress = saved.get(bookId(book))?.page?.progress;
+    const started = !!progress?.events.length;
     return (
       <article className="book sheet" key={bookId(book)}>
         {i === 0 && <Nook night={night} />}
         <div className="cover">
           <div className="book-name">
-            <small>{book.course}{caption && ` · ${caption}`}</small>
+            <small>{caption(book)}</small>
             <h2 lang={book.locale}>{book.title}</h2>
-            {started && <Bar label="Lesson progress" to={done ? 1 : remaining / page.progress.queue.length} />}
+            {started && progress.current && <Bar label="Lesson progress" to={progress.queue.indexOf(progress.current) / progress.queue.length} />}
           </div>
           <div className="line">
             <IconButton icon="dots" name={`Notebook: ${book.title}`} disabled={opening} onClick={() => open(book, 'notebook')} />
-            <Button look="primary" icon={done ? 'week' : 'play'} disabled={opening} onClick={() => open(book, 'practice')}>
-              {done ? 'Progress' : started ? 'Continue' : 'Start'}
+            <Button look="primary" icon="play" disabled={opening} onClick={() => open(book, 'practice')}>
+              {started ? 'Continue' : 'Start'}
             </Button>
           </div>
         </div>
@@ -200,7 +223,7 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
   };
   return (
     <div className="page classroom">
-      <header className="spread">
+      <header className="spread wrap">
         <h1>Classroom</h1>
         <input ref={picker} type="file" hidden accept=".json,application/json" aria-label="Lesson or backup"
           onChange={(event) => {
@@ -209,14 +232,31 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
             if (file) void run(async () => setIncoming(await readClassroomFile(file)));
           }} />
         {!window.LedgerPhone && <IconButton icon="folder" name="Open file" disabled={opening} onClick={() => picker.current?.click()} />}
+        {[...reviews].map(([language, items]) => (
+          <Button key={language} icon="retry" look="soft" className="review-due" disabled={opening}
+            onClick={() => run(async (visit) => enter({ items, first: await openReview(owner, items[0], visit) }))}>
+            {reviews.size > 1 && `${suggestedLanguage(languages, language).name} · `}Review due ({items.length})
+          </Button>
+        ))}
       </header>
+      {message && <p role="status">{message}</p>}
       {window.LedgerPhone && <p className="sub">Progress stays in this app. For backups and voice recording, practise in a browser.</p>}
       {error && !incoming && <p role="alert">{error}</p>}
       {status === 'unavailable' && <p role="status">Couldn’t check for lessons. <Button onClick={() => setReload((n) => n + 1)}>Try again</Button></p>}
       {!books.length && !later.length && (status === 'loading' ? <p role="status">Checking for lessons…</p> :
         status === 'ready' && <FirstLesson owner={owner} night={night} openFile={() => picker.current?.click()} />)}
-      {books.map(row)}
+      {unfinished.map(row)}
       {later.map((book) => <div className="spread" key={bookId(book)}><b>{book.title}</b><small>{book.startDay}</small></div>)}
+      {finished.length > 0 && (
+        <section className="finished-lessons" aria-labelledby="finished-title">
+          <h2 id="finished-title">Finished lessons</h2>
+          {finished.map((book) => (
+            <Button key={bookId(book)} icon="week" disabled={opening} onClick={() => open(book, 'notebook')}>
+              <span><small>{caption(book)}</small><span lang={book.locale}>{book.title}</span></span>
+            </Button>
+          ))}
+        </section>
+      )}
       {past.length > 0 && <details><summary>Earlier lessons</summary>
         {past.map(({ book }) => <Button key={bookId(book)} onClick={() => open(book, 'notebook')}>{book.title} · v{book.version}</Button>)}
       </details>}
@@ -236,9 +276,12 @@ const Library = ({ owner, night, enter }: { owner: string; night: boolean; enter
 };
 
 const Room = ({ owner, night }: { owner: string; night: boolean }) => {
-  const [session, setSession] = useState<Session>();
-  return session ? <LessonPage owner={owner} initial={session} close={() => setSession(undefined)} /> :
-    <Library owner={owner} night={night} enter={setSession} />;
+  const [session, setSession] = useState<Visit>();
+  const [message, setMessage] = useState<string>();
+  const close = (result?: string) => { setMessage(result); setSession(undefined); };
+  if (!session) return <Library owner={owner} night={night} enter={setSession} message={message} />;
+  if ('items' in session) return <DailyReview owner={owner} round={session} close={close} />;
+  return <LessonPage owner={owner} initial={session} close={() => close()} />;
 };
 const Connect = ({ owner }: { owner: string }) => {
   const navigate = useNavigate();

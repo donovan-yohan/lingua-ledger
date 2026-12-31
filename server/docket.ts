@@ -32,6 +32,7 @@ const op = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('start'), entryId: id, intervalId: id, at: time, stops: tapIds, details }),
   z.strictObject({ type: z.literal('resume'), entryId: id, intervalId: id, at: time, stops: tapIds }),
   z.strictObject({ type: z.literal('pause'), at: time, stops: tapIds }),
+  z.strictObject({ type: z.literal('measure'), entryId: id, intervalId: id, startedAt: time, at: time, details }),
   z.strictObject({ type: z.literal('add'), entryId: id, at: time, seconds: seconds.min(1), details }),
   z.strictObject({
     type: z.literal('edit'),

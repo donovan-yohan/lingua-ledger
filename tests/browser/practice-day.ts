@@ -545,6 +545,7 @@ const day = async (): Promise<void> => {
   await click('Check');
   await says('preview checks the typed answer', 'Esatto!');
   await click('Close preview');
+  check('browsing and previewing leave the ledger alone', quoted(await stored()) === quoted(ledger));
   await addOwnLesson();
   await says('practice starts at the first question', '1 / 24');
   check('the character waits for the recording', await browser<boolean>(`return await p.evaluate(() =>
@@ -573,6 +574,11 @@ const day = async (): Promise<void> => {
   await says('earlier answers stay available without a second attempt', '1 / 24');
   await click('Pause lesson');
   check('the preview left no lesson behind', !(await text()).includes('Leggere e scrivere'));
+  const partial = await stored();
+  const classroom = (rows: Entry[]) => rows.filter((row) => row.tags.includes('classroom'));
+  const counted = (row: Entry) => row.taps.length > 0 && row.taps.every((tap) => tap.stoppedAt !== null && tap.stoppedAt > tap.startedAt);
+  check('continuing after a reload combines both stretches in one entry', partial.length === ledger.length + 1 &&
+    classroom(partial).length === 1 && classroom(partial)[0].taps.length >= 2 && counted(classroom(partial)[0]));
 
   part('From pictures to words');
   const orchard = join(work, 'orchard.json');
@@ -605,6 +611,7 @@ const day = async (): Promise<void> => {
   await click('Close preview');
   await browser(`await p.locator('.book').first().waitFor();`);
   check('previewing a picture lesson leaves the shelf unchanged', await browser<number>(`return await p.locator('.book').count();`) === 1);
+  check('the picture preview adds no time', quoted(await stored()) === quoted(partial));
   await browser(`await p.setInputFiles('input[aria-label="Lesson or backup"]', [${quoted(orchard)}]);`);
   await click('Add lesson');
   const question = () => browser<string>(`return await p.evaluate(() => document.querySelector('.question').textContent);`);
@@ -653,13 +660,42 @@ const day = async (): Promise<void> => {
   await says('the learner can ask for a reading', 'yī');
   check('asking for a reading returns focus to a word', await choiceFocused());
   await click('暂停');
-  check('the practice clock and entries did not change', quoted(await stored()) === quoted(ledger));
+  const lessons = classroom(await stored());
+  check('both lessons count once in Mandarin', lessons.length === 2 && lessons.every((row) =>
+    row.activity === 'lesson' && row.languages[0].id === 'cmn' && counted(row)) &&
+    lessons.some((row) => row.title === sample.title) && lessons.some((row) => row.title === '苹果'));
+  await says('the missed question is due, not the unfinished one', 'Review due (1)');
+  await fits('Review due on a phone');
+  await shot('11-review-due');
+  await click('Review due (1)');
+  await listen();
+  check('review repeats the original listening exercise without adding text', await question() === '' &&
+    await browser<number>(`return await p.locator('.choice .flash-art').count();`) === 3);
+  await click('两个苹果', 'radio');
+  await click('确认');
+  await browser(`await p.locator('.reveal').waitFor();`);
+  await click('下一个');
+  await says('the round ends after one independent answer', 'Review finished · 1 recalled without help');
+  await browser(`await p.locator('.book').first().waitFor();`);
+  check('the lesson stays in progress and no more review is due', !(await text()).includes('Review due') &&
+    await browser<number>(`return await p.getByRole('button', { name: 'Continue', exact: true }).count();`) === 2);
+  const reviews = classroom(await stored()).filter((row) => row.activity === 'vocabulary');
+  check('one vocabulary review counts in Mandarin with the review and vocab tags', reviews.length === 1 &&
+    reviews[0].languages[0].id === 'cmn' && reviews[0].tags.includes('review') && reviews[0].tags.includes('vocab') && counted(reviews[0]));
+  await size(320, 640);
+  await go('/');
+  await says('Today shows the logged review', 'Vocabulary review');
+  await fits('Today with Classroom entries on a small phone');
+  check('the vocabulary label fits above its controls', await browser<boolean>(`return await p.evaluate(() => {
+    const label = [...document.querySelectorAll('.practice .row .label')].find((el) => el.querySelector('.name')?.textContent === 'Vocabulary review');
+    return !!label && label.getBoundingClientRect().bottom <= label.parentElement.querySelector('.transport').getBoundingClientRect().top;
+  });`));
   await size(1280, 800);
 
   part("What's new");
   await go('/settings');
   await click('See what changed', 'link');
-  await says('it says what changed', 'connect a teaching agent');
+  await says('it says what changed', 'Review due');
   await fits("What's new");
   await shot('12-whats-new');
   await size(390, 844);
@@ -735,6 +771,41 @@ const day = async (): Promise<void> => {
   });`));
   await fits('Teacher delivery');
   await shot('13-teacher-delivery');
+
+  part('Finishing a lesson');
+  await click('Start');
+  await says('an unlisted language needs a choice before timing starts', 'Which language are you practising?');
+  await fits('Choosing the lesson language');
+  await click('Add Italian');
+  await click('Next');
+  await says('the next question opens', '2 / 4');
+  await click('Next');
+  await click('An open book', 'radio');
+  await click('Check');
+  await says('the picture matches', 'Bravo!');
+  await click('Next');
+  await fill('Answer', 'scrivere');
+  await click('Check');
+  await says('the final answer matches', 'Esatto!');
+  await click('Next');
+  await says('the notebook shows all four steps', '4 / 4');
+  const finishedLedger = await stored();
+  const finishedLesson = finishedLedger.filter((row) => row.title === italian.title);
+  check('the assigned lesson counts in Italian, not the last language used', finishedLesson.length === 1 &&
+    finishedLesson[0].languages[0].id === 'it' && finishedLesson[0].activity === 'lesson' &&
+    finishedLesson[0].tags.includes('classroom') && counted(finishedLesson[0]));
+  await click('Back to classroom');
+  await says('the finished lesson leaves the queue', 'Finished lessons');
+  await size(320, 700);
+  await fits('Finished lessons on a small phone');
+  await shot('13-finished-lessons');
+  await browser('await p.reload();');
+  await says('finished lessons are still available after a reload', 'Finished lessons');
+  check('only the unfinished lesson has a practice card', await browser<boolean>(`return await p.evaluate(() =>
+    document.querySelectorAll('.book').length === 1 && document.querySelector('.book small')?.textContent.includes('On this device'));`));
+  await browser(`await p.locator('.finished-lessons button').click();`);
+  await says('opening a finished lesson shows the saved results instead of restarting it', '4 / 4');
+  check('reopening the finished notebook adds no time', quoted(await stored()) === quoted(finishedLedger));
 
   part('Leaving');
   await go('/settings');

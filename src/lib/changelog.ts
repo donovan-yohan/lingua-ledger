@@ -9,6 +9,18 @@ export interface Release {
 /** What changed, newest first, in words for learners. How to write these is in AGENTS.md, under Releases. */
 export const RELEASES: Release[] = [
   {
+    version: '0.9.0',
+    date: '2026-12-30',
+    added: [
+      'Choose Review due in Classroom to practise vocabulary from several lessons without losing your place.',
+      'When you’re signed in, Classroom logs time for lessons and reviews in your daily ledger. Starting an exercise pauses your other timer. Previews don’t count.',
+    ],
+    fixed: [
+      'Classroom now shows your first unfinished lesson at the top, with finished lessons below.',
+      'On small phones, Review day now fits on the screen and task names have more room.',
+    ],
+  },
+  {
     version: '0.8.0',
     date: '2026-12-30',
     added: [

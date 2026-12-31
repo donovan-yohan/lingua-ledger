@@ -16,6 +16,8 @@ export interface Language {
   active: boolean;
   /** What the learner can mark practice with in this language, in the order shown. */
   tags: Tag[];
+  /** Keeps a pre-existing Classroom tag attached even after the learner renames it. */
+  classroomTag?: string;
 }
 
 export interface Settings {
@@ -67,6 +69,7 @@ export const mergeSettings = (base: Settings | null, mine: Settings, theirs: Set
     nativeName: newer(old?.nativeName, own.nativeName, other.nativeName),
     color: newer(old?.color, own.color, other.color),
     active: newer(old?.active, own.active, other.active),
+    classroomTag: newer(old?.classroomTag, own.classroomTag, other.classroomTag),
     tags: mergeList(old?.tags ?? [], own.tags, other.tags, (oldTag, ownTag, otherTag) => {
       const removed = newer(oldTag?.removed, ownTag.removed, otherTag.removed);
       return { id: otherTag.id, name: newer(oldTag?.name, ownTag.name, otherTag.name), ...(removed ? { removed } : {}) };
