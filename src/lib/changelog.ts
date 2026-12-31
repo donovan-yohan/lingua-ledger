@@ -13,7 +13,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-30',
     added: [
       'Choose Review due in Classroom to practise vocabulary from several lessons without losing your place.',
-      'When you’re signed in, Classroom logs time for lessons and reviews in your daily ledger. Previews don’t count.',
+      'When you’re signed in, Classroom logs time for lessons and reviews in your daily ledger. Starting an exercise pauses your other timer. Previews don’t count.',
     ],
     fixed: [
       'Classroom now shows your first unfinished lesson at the top, with finished lessons below.',
