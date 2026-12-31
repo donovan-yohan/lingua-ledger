@@ -14,6 +14,7 @@ export const RELEASES: Release[] = [
     added: [
       'Teachers who can read your reports now see your practice history automatically. They can see when you practised, the time you logged and every attempt on assigned lessons and reviews.',
       'Earlier answers and offline practice sync when you open Lingua Ledger online on the device you used. You don’t need to send a report.',
+      'Practice history is on by default for new teaching keys. You can revoke a teacher’s access in Settings → Teaching agents → Manage access, but you can’t unshare individual reports.',
     ],
     fixed: [
       'An open page could miss the notice that a new version was ready to use.',

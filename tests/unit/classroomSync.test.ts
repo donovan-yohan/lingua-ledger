@@ -4,10 +4,11 @@ import dayOne from '../../examples/xiaoxuetang-day-1.json';
 import { begin, dailySteps, note } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 import { actAs } from '../../src/lib/api';
-import { cover, eraseClassroom, keepLesson, openBook, reviewQuestion, savePage, shelf, type Source } from '../../src/lib/classroom';
+import { cover, eraseClassroom, keepLesson, openBook, reviewQuestion, savePage, shelf, type Page, type Source } from '../../src/lib/classroom';
 import { startClassroomSync } from '../../src/lib/classroomSync';
 
 const lesson = lessonSchema.parse(dayOne);
+const payload = ({ progress, revision }: Page) => JSON.stringify({ progress, pageRevision: revision });
 const open = async (owner: string, version: number, source: Source = 'assigned') => {
   const edition = { ...lesson, version };
   await keepLesson(owner, edition, source);
@@ -50,10 +51,10 @@ it('backfills only this learner’s assigned editions with activity without open
   const finished = await savePage(owner, done, { ...done.progress, queue: [lesson.steps[0].id], current: null });
   start(owner);
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  expect(fetch.mock.calls).toEqual([partial, finished].map(({ progress }) => [
+  expect(fetch.mock.calls).toEqual([partial, finished].map((page) => [
     '/api/classroom/progress', expect.objectContaining({
       method: 'POST', headers: { 'X-Ledger-User': owner, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ progress }),
+      body: payload(page),
     }),
   ]));
 });
@@ -71,7 +72,7 @@ it('keeps practising through a held upload and sends the latest committed replay
   expect(fetch).toHaveBeenCalledOnce();
   held.resolve(success());
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ progress: latest.progress }));
+  expect(fetch.mock.calls[1][1].body).toBe(payload(latest));
 });
 
 it('backfills old and new work on reconnect after an offline start', async () => {
@@ -84,7 +85,7 @@ it('backfills old and new work on reconnect after an offline start', async () =>
   online.mockReturnValue(true);
   window.dispatchEvent(new Event('online'));
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  expect(fetch.mock.calls.map(([, init]) => init.body)).toEqual([old, recent].map(({ progress }) => JSON.stringify({ progress })));
+  expect(fetch.mock.calls.map(([, init]) => init.body)).toEqual([old, recent].map(payload));
 });
 
 it('retries a failed POST quietly while online, without resending acknowledged editions', async () => {
@@ -100,7 +101,7 @@ it('retries a failed POST quietly while online, without resending acknowledged e
     expect(fetch).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(60_000);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-    expect(fetch.mock.calls[2][1].body).toBe(JSON.stringify({ progress: failed.progress }));
+    expect(fetch.mock.calls[2][1].body).toBe(payload(failed));
   } finally { vi.useRealTimers(); }
 });
 
@@ -117,7 +118,7 @@ it('retries a failed index read even if an individual save also needs retrying',
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(60_000);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-    expect(fetch.mock.calls.map(([, init]) => init.body)).toContain(JSON.stringify({ progress: previous.progress }));
+    expect(fetch.mock.calls.map(([, init]) => init.body)).toContain(payload(previous));
   } finally { vi.useRealTimers(); }
 });
 
@@ -134,12 +135,12 @@ it('retires queued work when the account changes, even if the old response arriv
   await answer(owner, 3);
   const next = await answer('next', 1);
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ progress: next.progress }));
+  expect(fetch.mock.calls[1][1].body).toBe(payload(next));
   stop?.();
   start(owner);
   held.resolve(success());
   const last = await answer(owner, 4);
-  await vi.waitFor(() => expect(fetch.mock.calls.at(-1)?.[1].body).toBe(JSON.stringify({ progress: last.progress })));
+  await vi.waitFor(() => expect(fetch.mock.calls.at(-1)?.[1].body).toBe(payload(last)));
   expect(fetch).toHaveBeenCalledTimes(6);
 });
 
@@ -184,7 +185,7 @@ it('backs off the backlog on connection loss and recovers the stored pages after
   start(owner);
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
   expect(fetch.mock.calls.slice(1).map(([, init]) => init.body)).toEqual(
-    [old, recent].map(({ progress }) => JSON.stringify({ progress })),
+    [old, recent].map(payload),
   );
 });
 
@@ -200,5 +201,5 @@ it('uploads a daily review saved after startup with the original bookmark and ev
   const events = [...saved.progress.events, { ...reviewed, review: true as const }];
   await savePage(owner, saved, { ...saved.progress, events });
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ progress: { ...saved.progress, events } }));
+  expect(fetch.mock.calls[1][1].body).toBe(JSON.stringify({ progress: { ...saved.progress, events }, pageRevision: saved.revision + 1 }));
 });

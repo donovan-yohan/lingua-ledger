@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { entrySeconds } from '../shared/docket.ts';
-import { begin, finishedBefore, fits, MAX_PROGRESS_BYTES, report, type Attempt, type Progress } from '../shared/learning.ts';
+import { begin, finishedBefore, fits, MAX_ATTEMPTS, MAX_PROGRESS_BYTES, report, reportCursor, type Attempt, type Progress } from '../shared/learning.ts';
 import type { Lesson } from '../shared/lesson.ts';
 import { transaction, type Db } from './db.ts';
 import { readEntries } from './docket.ts';
 
 type History = ReturnType<typeof report> & { finished?: boolean };
+type Stored = History & { pageRevision?: number };
+type Checkpoint = { progress: Progress; pageRevision?: number; revision?: number };
+type Report = History & { sharedAt: number; next?: string; part?: { offset: number; total: number; revision: number } };
 
 // Devices keep independent notebooks. Keep each device's order even when its clock moves back.
 function combine(previous: Attempt[], incoming: Attempt[]) {
@@ -26,7 +29,21 @@ function combine(previous: Attempt[], incoming: Attempt[]) {
   return merged.concat(previous.slice(cursor));
 }
 
-export const saveProgress = (db: Db, owner: string, progress: Progress, revision?: number) => transaction(db, () => {
+// Only compare device-local revisions when both bookmarks follow the same attempt.
+function bookmark(old: Stored | null, { progress, pageRevision }: Checkpoint, last?: Attempt) {
+  const current = progress.current;
+  if (!old || last?.id !== old.attempts.at(-1)?.id) return { current, pageRevision };
+  const previous = { current: old.current, pageRevision: old.pageRevision };
+  if (last?.id !== progress.events.at(-1)?.id) return previous;
+  if (old.pageRevision !== undefined || pageRevision !== undefined) {
+    return (pageRevision ?? -1) > (old.pageRevision ?? -1) ? { current, pageRevision } : previous;
+  }
+  if (old.current === null || (current !== null && progress.queue.indexOf(current) <= progress.queue.indexOf(old.current))) return previous;
+  return { current };
+}
+
+export const saveProgress = (db: Db, owner: string, checkpoint: Checkpoint) => transaction(db, () => {
+  const { progress, revision } = checkpoint;
   const target = [owner, progress.lesson, progress.version];
   const row = db.prepare(`SELECT e.content, e.report_revision, r.value FROM editions e
     LEFT JOIN shared_reports r USING (user_id, lesson_id, version)
@@ -35,22 +52,16 @@ export const saveProgress = (db: Db, owner: string, progress: Progress, revision
   if (revision !== undefined && revision !== row.report_revision) return 409;
   const lesson: Lesson = JSON.parse(String(row.content));
   if (!fits(lesson, progress)) return 422;
-  const old: History | null = row.value ? JSON.parse(String(row.value)) : null;
+  const old: Stored | null = row.value ? JSON.parse(String(row.value)) : null;
   const events = old ? combine(old.attempts, progress.events) : progress.events;
   if (!events || (old && !fits(lesson, begin(lesson, events)))) return 409;
-  const last = events.at(-1);
-  const latest = !old || (last && last.id !== old.attempts.at(-1)?.id);
+  const { current, pageRevision } = bookmark(old, checkpoint, events.at(-1));
   const finished = progress.current === null || finishedBefore(progress, lesson.steps.length) ||
     old?.finished === true || old?.current === null;
-  // Next moves the bookmark without adding an answer. A redelivered answer must not undo Next.
-  let current = progress.current;
-  if (!latest && (last?.id !== progress.events.at(-1)?.id || old.current === null ||
-    (current !== null && progress.queue.indexOf(current) <= progress.queue.indexOf(old.current)))) current = old.current;
   // A legacy snapshot has no completion flag. Once the notebook syncs it is no longer a disposable snapshot.
   const synced = revision === undefined || old?.finished !== undefined;
-  const value = JSON.stringify({ ...report(lesson, { ...progress, current, events }), finished: synced ? finished : undefined });
+  const value = JSON.stringify({ ...report(lesson, { ...progress, current, events }), finished: synced ? finished : undefined, pageRevision });
   if (value === row.value) return 204;
-  if (Buffer.byteLength(value) > MAX_PROGRESS_BYTES) return 413;
   db.prepare(`UPDATE editions SET report_revision = report_revision + 1
     WHERE user_id = ? AND lesson_id = ? AND version = ?`).run(...target);
   db.prepare(`INSERT INTO shared_reports (user_id, lesson_id, version, shared_at, value) VALUES (?, ?, ?, ?, ?)
@@ -79,29 +90,49 @@ export function practiceTime(db: Db, owner: string) {
   });
 }
 
-// A page always contains whole editions. The next selector starts at the first omitted one.
+// Reserve space for the continuation. Multi-device editions can exceed one upload.
+const pageBytes = MAX_PROGRESS_BYTES - 128;
 export function history(db: Db, owner: string, selector?: string) {
   let lesson = selector ?? null;
   let before = null;
-  const continuation = /^_(all|lesson)-(\d{1,16})$/.exec(selector ?? '');
+  const continuation = reportCursor.exec(selector ?? '');
+  const offset = Number(continuation?.[3] ?? 0);
   if (continuation) {
     before = Number(continuation[2]);
     const start = db.prepare('SELECT lesson_id FROM shared_reports WHERE user_id = ? AND rowid = ?').get(owner, before);
     if (!start) return [];
     lesson = continuation[1] === 'lesson' ? String(start.lesson_id) : null;
   }
-  const rows = db.prepare(`SELECT rowid, shared_at, value FROM shared_reports
-    WHERE user_id = ? AND (? IS NULL OR lesson_id = ?) AND (? IS NULL OR rowid <= ?) ORDER BY rowid DESC`)
+  const rows = db.prepare(`SELECT r.rowid AS id, r.shared_at, r.value, e.report_revision FROM shared_reports r
+    JOIN editions e USING (user_id, lesson_id, version) WHERE r.user_id = ? AND (? IS NULL OR r.lesson_id = ?)
+    AND (? IS NULL OR r.rowid <= ?) ORDER BY r.rowid DESC`)
     .iterate(owner, lesson, lesson, before, before);
-  const result: (History & { sharedAt: number; next?: string })[] = [];
+  const result: Report[] = [];
   let bytes = 2;
   for (const row of rows) {
+    const cursor = `_${lesson ? 'lesson' : 'all'}-${row.id}`;
     bytes += Buffer.byteLength(String(row.value)) + 40;
-    if (result.length && (bytes > MAX_PROGRESS_BYTES || result.length >= 100)) {
-      result[result.length - 1].next = `_${lesson ? 'lesson' : 'all'}-${row.rowid}`;
+    if (result.length && (result[0].part || bytes > pageBytes || result.length >= 100)) {
+      result[result.length - 1].next = cursor;
       break;
     }
-    result.push({ ...JSON.parse(String(row.value)), sharedAt: Number(row.shared_at) });
+    const { pageRevision: _local, ...saved }: Stored = JSON.parse(String(row.value));
+    const record: Report = { ...saved, sharedAt: Number(row.shared_at) };
+    if (bytes > pageBytes || offset) {
+      const revision = Number(row.report_revision);
+      const total = saved.attempts.length;
+      if (offset >= total || (offset && revision !== Number(continuation?.[4]))) return null;
+      record.part = { offset, total, revision };
+      let size = Math.min(total - offset, MAX_ATTEMPTS);
+      record.attempts = saved.attempts.slice(offset, offset + size);
+      while (Buffer.byteLength(JSON.stringify(record)) > pageBytes) {
+        if (size === 1) throw new Error('A single attempt does not fit on a report page.');
+        size = Math.floor(size / 2);
+        record.attempts = record.attempts.slice(0, size);
+      }
+      if (offset + size < total) return [{ ...record, next: `${cursor}-${offset + size}-${revision}` }];
+    }
+    result.push(record);
   }
   return result;
 }

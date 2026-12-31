@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { begin, note } from '../../shared/learning.ts';
+import { reviewPlan } from '../../cli/review.ts';
+import { begin, MAX_ATTEMPTS, MAX_PROGRESS_BYTES, note } from '../../shared/learning.ts';
 import { lessonSchema } from '../../shared/lesson.ts';
 import { createApp } from '../../server/app.ts';
 import { openDatabase, type Db } from '../../server/db.ts';
@@ -307,6 +308,63 @@ it('combines saved attempts across devices, old reports and late retries without
   expect((await a.browser(`classroom/keys/${a.key.id}`, 'DELETE')).status).toBe(204);
   expect((await a.agent('agent/reports')).status).toBe(401);
 });
+
+it('shows Previous without letting a delayed copy undo a newer bookmark', async () => {
+  const a = await learner('Amy', false, true);
+  await a.agent(path, 'PUT', { revision: 0, lesson });
+  await a.agent(`${path}/publish`, 'POST', publish);
+  const [one, two, three] = lesson.steps;
+  const first = note(begin(lesson), one, 'seen');
+  const second = note({ ...first, current: two.id }, two, 'seen');
+  const send = async (current: string, pageRevision: number) => {
+    const progress = { ...second, current };
+    expect((await a.browser('classroom/progress', 'POST', { progress, pageRevision })).status).toBe(204);
+    return (await a.agent('agent/reports')).body[0];
+  };
+  const next = await send(three.id, 3);
+  expect(next.current).toBe(three.id);
+  expect(next).not.toHaveProperty('pageRevision');
+  const previous = await send(two.id, 4);
+  expect(previous).toMatchObject({ current: two.id, attempts: second.events });
+  expect(await send(three.id, 3)).toEqual(previous);
+  expect((await send(three.id, 5)).current).toBe(three.id);
+});
+
+it('accepts two full notebooks and pages a single large edition without repeating or omitting answers', async () => {
+  const a = await learner('Amy', false, true);
+  const b = await learner('Bo', false, true);
+  const step = { ...lesson.steps[3], id: 'hear-er-'.padEnd(64, 'x') };
+  const edition = { ...lesson, steps: [step] };
+  expect((await a.agent(path, 'PUT', { revision: 0, lesson: edition })).status).toBe(200);
+  expect((await a.agent(`${path}/publish`, 'POST', publish)).status).toBe(200);
+  const notebook = (at: number) => {
+    const start = note(begin(edition), step, 'wrong', 'yi', at);
+    const events = Array.from({ length: MAX_ATTEMPTS - 1 }, () => ({ ...start.events[0], id: crypto.randomUUID() }));
+    return note({ ...start, events }, step, 'correct', 'er', at + 1);
+  };
+  const one = notebook(1000);
+  const two = notebook(2000);
+  expect(Buffer.byteLength(JSON.stringify(one.events)) + Buffer.byteLength(JSON.stringify(two.events))).toBeGreaterThan(MAX_PROGRESS_BYTES);
+  const upload = async (progress: typeof one) => (await a.browser('classroom/progress', 'POST', { progress })).status;
+  expect(await upload(one)).toBe(204);
+  expect(await upload(two)).toBe(204);
+  const first = (await a.agent('agent/reports')).body;
+  const page = first[0];
+  expect(page.part).toMatchObject({ offset: 0, total: MAX_ATTEMPTS * 2 });
+  expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(MAX_PROGRESS_BYTES);
+  const route = `agent/reports?id=${page.next}`;
+  expect((await b.agent(route)).body).toEqual([]);
+  const last = (await a.agent(route)).body[0];
+  expect(last.part).toEqual({ ...page.part, offset: page.attempts.length });
+  expect(last.next).toBeUndefined();
+  expect([...page.attempts, ...last.attempts].map((event) => event.id)).toEqual([...one.events, ...two.events].map((event) => event.id));
+  expect(page.skills[0]).toMatchObject({ wrong: 2 * (MAX_ATTEMPTS - 1), retries: 2, independent: 0 });
+  expect(reviewPlan([page, last]).editions[0].days).toEqual([
+    { day: one.events[0].day, steps: 1, correct: 2, wrong: 2 * (MAX_ATTEMPTS - 1) },
+  ]);
+  expect(await upload(note(begin(edition), step, 'correct', 'er', 500))).toBe(204);
+  expect((await a.agent(route)).status).toBe(409);
+}, 30_000);
 
 it('shows only the learner’s recorded lesson and review time, even before any answers arrive', async () => {
   const a = await learner('Amy', false, true);

@@ -28,7 +28,7 @@ export const startClassroomSync = (owner: string) => {
   const send = async (key: string) => {
     const page = await get<Page>(key, classroomStore);
     if (!active() || !page?.progress.events.length || sent.get(key) === page.revision) return;
-    await api('/api/classroom/progress', 'POST', { progress: page.progress }, 30_000, owner);
+    await api('/api/classroom/progress', 'POST', { progress: page.progress, pageRevision: page.revision }, 30_000, owner);
     sent.set(key, page.revision);
   };
   const drain = async () => {

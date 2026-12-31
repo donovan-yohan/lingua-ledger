@@ -19,8 +19,8 @@ const keyOptions = z.strictObject({
 });
 const revision = z.int().nonnegative();
 const enablePublishing = z.strictObject({ directPublishing: z.literal(true) });
-const checkpoint = z.strictObject({ progress: progressSchema });
-const share = checkpoint.extend({ revision });
+const checkpoint = z.strictObject({ progress: progressSchema, pageRevision: revision.optional() });
+const share = z.strictObject({ progress: progressSchema, revision });
 const draft = z.strictObject({ revision, lesson: lessonSchema });
 const schedule = z.strictObject({ revision, startDay: day.nullable(), position: z.int().min(0).max(100_000) });
 const publish = schedule.extend({ reviewed: z.literal(true) });
@@ -116,12 +116,11 @@ export const classroomRoutes = (db: Db) => {
     if (!c.get('stillSignedIn')()) return c.json({ error: 'Please sign in again.' }, 401);
     const body = (c.req.param('action') === 'progress' ? checkpoint : share).safeParse(data);
     if (!body.success) return c.json({ error: 'Invalid progress.' }, 400);
-    const expected = 'revision' in body.data && typeof body.data.revision === 'number' ? body.data.revision : undefined;
-    const status = saveProgress(db, c.get('user').id, body.data.progress, expected);
+    const status = saveProgress(db, c.get('user').id, body.data);
     if (status === 204) return c.body(null, 204);
     if (status === 404) return c.json(missing, 404);
     if (status === 409) return c.json(conflict, 409);
-    return c.json({ error: 'Check the lesson edition and notebook size.' }, status);
+    return c.json({ error: 'Check the lesson edition.' }, status);
   });
   app.delete('/reports/:id/:version', (c) => {
     const target = [c.get('user').id, c.req.param('id'), c.req.param('version')];
@@ -244,7 +243,9 @@ export const teacherRoutes = (db: Db, mayEnter: (user: { email: string }) => boo
     const { owner, reports } = c.get('grant');
     if (!reports) return c.json({ error: 'Reports are not enabled for this key.' }, 403);
     const selector = c.req.query('id');
-    return c.json(selector === '_time' ? practiceTime(db, owner) : history(db, owner, selector));
+    if (selector === '_time') return c.json(practiceTime(db, owner));
+    const page = history(db, owner, selector);
+    return page ? c.json(page) : c.json({ error: 'Practice changed. Read this lesson again.' }, 409);
   });
   app.get('/goals', (c) => {
     const { owner, goals } = c.get('grant');
